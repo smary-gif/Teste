@@ -68,73 +68,72 @@ export function TopEnterpriseBar({
               ADM · {activeAdminLabel || 'Liderança'}
             </button>
           )}
-          {lockTraineeSwitch ? (
-            <span className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--ink)]">
-              <UserCheck className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
-              <span>{activeCollaborator}</span>
-            </span>
-          ) : (
-            <>
-              <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--muted)]">
+          {!isAdmin &&
+            (lockTraineeSwitch ? (
+              <span className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--ink)]">
                 <UserCheck className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
-                <span className="hidden md:inline whitespace-nowrap">
-                  {isAdmin ? 'Trainee:' : 'Colaboradora:'}
-                </span>
-                <select
-                  value={activeCollaborator}
-                  onChange={(e) => onChangeCollaborator(e.target.value)}
-                  aria-label="Selecionar colaboradora em treinamento"
-                  className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-bold text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
-                >
-                  {collaborators.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {adding ? (
-                <form onSubmit={handleSubmit} className="inline-flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    autoFocus
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    placeholder="Digite seu nome..."
-                    aria-label="Nome da colaboradora"
-                    className="w-36 rounded-lg border border-[var(--accent)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--ink)] focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-2.5 py-1 text-xs font-semibold whitespace-nowrap"
+                <span>{activeCollaborator}</span>
+              </span>
+            ) : (
+              <>
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--muted)]">
+                  <UserCheck className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+                  <span className="hidden md:inline whitespace-nowrap">Colaboradora:</span>
+                  <select
+                    value={activeCollaborator}
+                    onChange={(e) => onChangeCollaborator(e.target.value)}
+                    aria-label="Selecionar colaboradora em treinamento"
+                    className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-bold text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
                   >
-                    Salvar
-                  </button>
+                    {collaborators.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {adding ? (
+                  <form onSubmit={handleSubmit} className="inline-flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      autoFocus
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      placeholder="Digite seu nome..."
+                      aria-label="Nome da colaboradora"
+                      className="w-36 rounded-lg border border-[var(--accent)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--ink)] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-2.5 py-1 text-xs font-semibold whitespace-nowrap"
+                    >
+                      Salvar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdding(false);
+                        setNewName('');
+                      }}
+                      aria-label="Cancelar"
+                      className="h-6 w-6 rounded-md border border-[var(--line)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </form>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => {
-                      setAdding(false);
-                      setNewName('');
-                    }}
-                    aria-label="Cancelar"
-                    className="h-6 w-6 rounded-md border border-[var(--line)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                    onClick={() => setAdding(true)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)] whitespace-nowrap"
                   >
-                    <X className="h-3 w-3" />
+                    <UserPlus className="h-3.5 w-3.5 text-[var(--accent)]" />
+                    <span>Colocar meu nome</span>
                   </button>
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setAdding(true)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)] whitespace-nowrap"
-                >
-                  <UserPlus className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  <span>{isAdmin ? 'Adicionar trainee' : 'Colocar meu nome'}</span>
-                </button>
-              )}
-            </>
-          )}
+                )}
+              </>
+            ))}
 
           {googleUser ? (
             <div

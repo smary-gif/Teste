@@ -133,6 +133,31 @@ export function AdminMonitorModal({
   const cronoEntries = selectedCrono ? Object.entries(selectedCrono.subs || {}) : [];
   const dominaCount = cronoEntries.filter(([, v]) => v.nivel === 'Domina').length;
 
+  const getAllGrades = (name: string) => {
+    const p = traineeByPerson[name] || EMPTY_TRAINEE_PROGRESS();
+    const rec = reciclagemByPerson[name];
+    const tr = trilhaData[name];
+    const vals: number[] = [];
+    (['d1', 'd2', 'd3', 'final'] as TraineeStageKey[]).forEach((k) => {
+      const s = p.best[k];
+      if (typeof s === 'number') vals.push(s);
+    });
+    if (typeof rec?.examBest === 'number') vals.push(rec.examBest);
+    Object.values(tr?.quiz || {}).forEach((q) => {
+      if (typeof q === 'number') vals.push(q);
+    });
+    const avg = vals.length
+      ? Math.round(vals.reduce((acc, n) => acc + n, 0) / vals.length)
+      : null;
+    return { vals, avg };
+  };
+
+  const selectedGrades = getAllGrades(selectedName);
+  const trilhaQuizzes = Object.entries(selectedTrilha?.quiz || {});
+  const cronoObsList = cronoEntries
+    .filter(([, v]) => v.obs && v.obs.trim())
+    .map(([subName, v]) => ({ subName, obs: v.obs!.trim() }));
+
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
@@ -218,6 +243,7 @@ export function AdminMonitorModal({
                 const sub = getSubsector(name);
                 const isSel = name === selectedName;
                 const lockInfo = getTraineeLockStatus(name);
+                const { avg } = getAllGrades(name);
 
                 return (
                   <button
@@ -243,8 +269,9 @@ export function AdminMonitorModal({
                           {sub}
                         </span>
                         <span className="text-[10px] font-mono-num text-[var(--muted)] block mt-0.5">
-                          Provas {s.completedStages}/4 · Trilha {s.trilhaPct}% · Rec.{' '}
-                          {recRaw.examBest !== undefined ? `${recRaw.examBest}%` : rec.status}
+                          {avg !== null ? `Média ${avg}% · ` : 'Sem notas · '}
+                          Provas {s.completedStages}/4 · Trilha {s.trilhaPct}%
+                          {recRaw.examBest !== undefined ? ` · Rec. ${recRaw.examBest}%` : ''}
                         </span>
                       </div>
                     </div>
@@ -288,6 +315,12 @@ export function AdminMonitorModal({
                     <StatusBadge tone={selectedLock.unlocked ? 'ok' : 'warn'}>
                       {selectedLock.unlocked ? 'Trainee Liberado' : 'Trainee com Cadeado'}
                     </StatusBadge>
+                    {selectedGrades.avg !== null && (
+                      <StatusBadge tone={selectedGrades.avg >= 70 ? 'ok' : 'warn'}>
+                        Média geral: {selectedGrades.avg}% ({selectedGrades.vals.length}{' '}
+                        {selectedGrades.vals.length === 1 ? 'nota' : 'notas'})
+                      </StatusBadge>
+                    )}
                   </div>
                   <p className="text-xs text-[var(--muted)] mt-0.5">
                     Etapa atual: <strong className="text-[var(--ink)]">{selectedSummary.currentStageLabel}</strong> · {selectedLock.reason}
@@ -517,6 +550,75 @@ export function AdminMonitorModal({
                 )}
               </div>
             </div>
+
+            {/* 3. Notas de Quizzes da Trilha & Observações Registradas */}
+            {(trilhaQuizzes.length > 0 ||
+              selectedCrono?.obsGeral ||
+              selectedRecRaw.obsLideranca ||
+              cronoObsList.length > 0 ||
+              selectedRecRaw.calibracoes.length > 0) && (
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 space-y-2.5">
+                <strong className="text-xs font-bold text-[var(--ink)] block">
+                  Notas da Trilha & Observações da Liderança
+                </strong>
+
+                {trilhaQuizzes.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {trilhaQuizzes.map(([stageKey, val]) => (
+                      <span
+                        key={stageKey}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold"
+                      >
+                        <span className="text-[var(--muted)] uppercase">{stageKey}:</span>
+                        <strong className="font-mono-num text-[var(--accent)]">{val}%</strong>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {selectedCrono?.obsGeral && (
+                  <p className="text-[11px] text-[var(--ink)] bg-[var(--surface)] rounded-lg border border-[var(--line)] px-3 py-2">
+                    <strong>Obs. Cronograma:</strong> {selectedCrono.obsGeral}
+                  </p>
+                )}
+
+                {selectedRecRaw.obsLideranca && (
+                  <p className="text-[11px] text-[var(--ink)] bg-[var(--surface)] rounded-lg border border-[var(--line)] px-3 py-2">
+                    <strong>Obs. Reciclagem:</strong> {selectedRecRaw.obsLideranca}
+                  </p>
+                )}
+
+                {cronoObsList.length > 0 && (
+                  <div className="space-y-1">
+                    {cronoObsList.map((item) => (
+                      <p
+                        key={item.subName}
+                        className="text-[11px] text-[var(--muted)] bg-[var(--surface)] rounded-lg border border-[var(--line)] px-3 py-1.5"
+                      >
+                        <strong className="text-[var(--ink)]">{item.subName}:</strong> {item.obs}
+                      </p>
+                    ))}
+                  </div>
+                )}
+
+                {selectedRecRaw.calibracoes.length > 0 && (
+                  <div className="space-y-1">
+                    {selectedRecRaw.calibracoes.map((c) => (
+                      <p
+                        key={c.id}
+                        className="text-[11px] text-[var(--muted)] bg-[var(--surface)] rounded-lg border border-[var(--line)] px-3 py-1.5"
+                      >
+                        <strong className="text-[var(--ink)]">Calibração ({c.tema}):</strong>{' '}
+                        {c.observacao}{' '}
+                        <span className="font-mono-num">
+                          ({c.resolvido ? 'Resolvido' : 'Em aberto'})
+                        </span>
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--line)]">
               <div className="flex flex-wrap gap-2">

@@ -4,6 +4,8 @@ import {
   Calendar,
   Captions,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Columns3,
   Download,
   Loader2,
@@ -86,6 +88,54 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+interface SceneSlate {
+  kind: 'intro' | 'step' | 'rule';
+  badge: string;
+  stepIdx: number;
+  title: string;
+  subtitle: string;
+  detail: string;
+}
+
+function buildSceneSlates(scene: SubsectorVideoScene): SceneSlate[] {
+  const stepSlates: SceneSlate[] = scene.highlights.map((hl, idx) => ({
+    kind: 'step',
+    badge: `PASSO 0${idx + 1} DE 0${scene.highlights.length}`,
+    stepIdx: idx,
+    title: hl,
+    subtitle: `${scene.screenLabel} · Etapa ${idx + 1}`,
+    detail: scene.narration,
+  }));
+
+  return [
+    {
+      kind: 'intro',
+      badge: 'TELA DO PORTAL · VISÃO GERAL',
+      stepIdx: -1,
+      title: scene.title,
+      subtitle: scene.screenLabel,
+      detail: `Sequência em ${scene.highlights.length} passos práticos dentro do atendimento ClickCannabis.`,
+    },
+    ...stepSlates,
+    {
+      kind: 'rule',
+      badge: 'PONTO DE ATENÇÃO CLICKCANNABIS',
+      stepIdx: scene.highlights.length,
+      title: 'Regra de Ouro Operacional',
+      subtitle: scene.screenLabel,
+      detail: scene.callout,
+    },
+  ];
+}
+
+function getActiveSlateInfo(slates: SceneSlate[], sceneProgress: number) {
+  const clamped = Math.min(0.9999, Math.max(0, sceneProgress));
+  const raw = clamped * slates.length;
+  const idx = Math.min(slates.length - 1, Math.floor(raw));
+  const localProgress = raw - idx;
+  return { idx, slate: slates[idx], localProgress };
+}
+
 function renderSceneToCanvas(
   ctx: CanvasRenderingContext2D,
   script: SubsectorVideoScript,
@@ -95,87 +145,129 @@ function renderSceneToCanvas(
 ) {
   const W = 1280;
   const H = 720;
+  const slates = buildSceneSlates(scene);
+  const { idx: slateIdx, slate, localProgress } = getActiveSlateInfo(slates, sceneProgress);
+  const slideShift = localProgress < 0.14 ? Math.round((1 - localProgress / 0.14) * 56) : 0;
 
   const grad = ctx.createLinearGradient(0, 0, W, H);
-  grad.addColorStop(0, '#0b2216');
+  grad.addColorStop(0, '#0a1f14');
   grad.addColorStop(1, '#123322');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
   ctx.fillStyle = 'rgba(255,255,255,0.06)';
-  ctx.fillRect(0, 0, W, 76);
+  ctx.fillRect(0, 0, W, 74);
 
   ctx.fillStyle = '#8fe89c';
   ctx.font = '700 22px system-ui, sans-serif';
-  ctx.fillText('ClickCannabis · Central de Treinamentos', 48, 46);
+  ctx.fillText('ClickCannabis · Passo a Passo Operacional', 48, 45);
 
   ctx.fillStyle = '#cbead2';
   ctx.font = '600 18px monospace';
-  const counter = `Cena ${sceneIdx + 1}/${script.scenes.length}`;
-  ctx.fillText(counter, W - ctx.measureText(counter).width - 48, 46);
+  const counter = `Cena ${sceneIdx + 1}/${script.scenes.length} · Slate ${slateIdx + 1}/${slates.length}`;
+  ctx.fillText(counter, W - ctx.measureText(counter).width - 48, 45);
 
-  ctx.fillStyle = '#8fe89c';
-  ctx.font = '700 18px system-ui, sans-serif';
-  ctx.fillText(scene.screenLabel, 48, 128);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '700 36px system-ui, sans-serif';
-  const titleLines = wrapCanvasLines(ctx, scene.title, W - 96);
-  let yCursor = 176;
-  for (const tl of titleLines) {
-    ctx.fillText(tl, 48, yCursor);
-    yCursor += 44;
-  }
-
-  const cardCount = Math.max(1, scene.highlights.length);
-  const gap = 20;
-  const cardW = (W - 96 - gap * (cardCount - 1)) / cardCount;
-  const cardY = yCursor + 22;
-  scene.highlights.forEach((hl, i) => {
-    const cx = 48 + i * (cardW + gap);
-    drawRoundedRect(ctx, cx, cardY, cardW, 124, 16);
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  // Slate Progress Pills Bar
+  const pillGap = 10;
+  const pillW = (W - 96 - pillGap * (slates.length - 1)) / slates.length;
+  slates.forEach((s, si) => {
+    const px = 48 + si * (pillW + pillGap);
+    const done = si < slateIdx;
+    const active = si === slateIdx;
+    drawRoundedRect(ctx, px, 94, pillW, 34, 10);
+    ctx.fillStyle = active
+      ? '#4cc77a'
+      : done
+        ? 'rgba(76, 199, 122, 0.25)'
+        : 'rgba(255, 255, 255, 0.08)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(143,232,156,0.38)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.fillStyle = '#8fe89c';
-    ctx.font = '700 16px monospace';
-    ctx.fillText(`PASSO 0${i + 1}`, cx + 22, cardY + 38);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '600 22px system-ui, sans-serif';
-    const hlLines = wrapCanvasLines(ctx, hl, cardW - 44);
-    hlLines.slice(0, 2).forEach((l, li) => {
-      ctx.fillText(l, cx + 22, cardY + 74 + li * 28);
-    });
+    ctx.fillStyle = active ? '#052110' : done ? '#8fe89c' : '#9cc5a8';
+    ctx.font = '700 13px monospace';
+    const label =
+      s.kind === 'intro' ? '00 TELA' : s.kind === 'rule' ? 'REGRA' : `PASSO 0${s.stepIdx + 1}`;
+    ctx.fillText(label, px + 14, 116);
   });
 
-  const callY = cardY + 152;
-  drawRoundedRect(ctx, 48, callY, W - 96, 86, 16);
-  ctx.fillStyle = 'rgba(251, 236, 210, 0.14)';
+  // Animated Passing Slate Card
+  ctx.save();
+  ctx.globalAlpha = localProgress < 0.12 ? Math.max(0.25, localProgress / 0.12) : 1;
+  const cardX = 48 + slideShift;
+  const cardY = 152;
+  const cardW = W - 96;
+  const cardH = 304;
+
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 20);
+  ctx.fillStyle =
+    slate.kind === 'rule' ? 'rgba(251, 236, 210, 0.14)' : 'rgba(255, 255, 255, 0.08)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(240, 179, 84, 0.5)';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle =
+    slate.kind === 'rule' ? 'rgba(240, 179, 84, 0.7)' : 'rgba(143, 232, 156, 0.55)';
+  ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  ctx.fillStyle = '#f0b354';
-  ctx.font = '700 16px system-ui, sans-serif';
-  ctx.fillText('Ponto de atenção ClickCannabis', 72, callY + 32);
-  ctx.fillStyle = '#f7efe1';
-  ctx.font = '500 20px system-ui, sans-serif';
-  const callLines = wrapCanvasLines(ctx, scene.callout, W - 144);
-  ctx.fillText(callLines[0] || '', 72, callY + 62);
+  ctx.fillStyle = slate.kind === 'rule' ? '#f0b354' : '#8fe89c';
+  ctx.font = '700 17px monospace';
+  ctx.fillText(slate.badge, cardX + 34, cardY + 46);
 
-  drawRoundedRect(ctx, 48, H - 142, W - 96, 102, 14);
-  ctx.fillStyle = 'rgba(6, 18, 11, 0.85)';
+  ctx.fillStyle = '#cbead2';
+  ctx.font = '500 18px system-ui, sans-serif';
+  ctx.fillText(slate.subtitle, cardX + 34, cardY + 78);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 38px system-ui, sans-serif';
+  const slateTitleLines = wrapCanvasLines(ctx, slate.title, cardW - 68);
+  let ty = cardY + 132;
+  for (const tl of slateTitleLines.slice(0, 2)) {
+    ctx.fillText(tl, cardX + 34, ty);
+    ty += 46;
+  }
+
+  ctx.fillStyle = slate.kind === 'rule' ? '#f8e7c9' : '#dcf2e3';
+  ctx.font = '500 22px system-ui, sans-serif';
+  const detailLines = wrapCanvasLines(ctx, slate.detail, cardW - 68);
+  detailLines.slice(0, 2).forEach((dl, di) => {
+    ctx.fillText(dl, cardX + 34, ty + 16 + di * 30);
+  });
+  ctx.restore();
+
+  // Bottom Checklist Strip of all passos
+  const stepGap = 14;
+  const stepCount = Math.max(1, scene.highlights.length);
+  const stepW = (W - 96 - stepGap * (stepCount - 1)) / stepCount;
+  scene.highlights.forEach((hl, idx) => {
+    const sx = 48 + idx * (stepW + stepGap);
+    const isCur = slate.kind === 'step' && slate.stepIdx === idx;
+    const isDone = slate.stepIdx > idx;
+    drawRoundedRect(ctx, sx, 478, stepW, 74, 12);
+    ctx.fillStyle = isCur
+      ? 'rgba(76, 199, 122, 0.24)'
+      : isDone
+        ? 'rgba(76, 199, 122, 0.1)'
+        : 'rgba(255, 255, 255, 0.05)';
+    ctx.fill();
+    ctx.strokeStyle = isCur ? '#4cc77a' : 'rgba(143, 232, 156, 0.25)';
+    ctx.lineWidth = isCur ? 2 : 1;
+    ctx.stroke();
+
+    ctx.fillStyle = isCur || isDone ? '#8fe89c' : '#9cc5a8';
+    ctx.font = '700 13px monospace';
+    ctx.fillText(`${isDone ? '✓ ' : ''}PASSO 0${idx + 1}`, sx + 16, 504);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 16px system-ui, sans-serif';
+    const hlShort = wrapCanvasLines(ctx, hl, stepW - 32)[0] || '';
+    ctx.fillText(hlShort, sx + 16, 532);
+  });
+
+  // Subtitle Strip
+  drawRoundedRect(ctx, 48, H - 144, W - 96, 104, 14);
+  ctx.fillStyle = 'rgba(6, 18, 11, 0.88)';
   ctx.fill();
   ctx.fillStyle = '#eef8f1';
-  ctx.font = '500 21px system-ui, sans-serif';
+  ctx.font = '500 20px system-ui, sans-serif';
   const subLines = wrapCanvasLines(ctx, scene.narration, W - 144);
   subLines.slice(0, 3).forEach((sl, si) => {
-    ctx.fillText(sl, 72, H - 106 + si * 28);
+    ctx.fillText(sl, 72, H - 108 + si * 28);
   });
 
   ctx.fillStyle = 'rgba(255,255,255,0.16)';
@@ -472,6 +564,13 @@ export function SubsectorVideoPlayer({
     stopAudio();
     setElapsedSec(0);
     setSceneIdx(clamped);
+  };
+
+  const handleGoSlate = (targetSlateIdx: number, totalSlates: number) => {
+    if (!scene || totalSlates <= 0) return;
+    const clamped = Math.max(0, Math.min(totalSlates - 1, targetSlateIdx));
+    const nextElapsed = (clamped / totalSlates) * scene.durationSec + 0.05;
+    setElapsedSec(Math.min(scene.durationSec - 0.1, nextElapsed));
   };
 
   const handleToggleFullscreen = () => {
@@ -771,13 +870,17 @@ export function SubsectorVideoPlayer({
             ? Stethoscope
             : MessageSquare;
 
+  const slates = useMemo(() => (scene ? buildSceneSlates(scene) : []), [scene]);
+  const sceneProgress = scene ? Math.min(0.9999, Math.max(0, elapsedSec / scene.durationSec)) : 0;
+  const { idx: activeSlateIdx, slate: activeSlate } = getActiveSlateInfo(slates, sceneProgress);
+
   return (
     <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden">
       {/* Header strip */}
       <div className="px-5 py-3.5 border-b border-[var(--line)] flex flex-wrap items-center justify-between gap-3">
         <div>
           <span className="text-[11px] font-bold text-[var(--accent)]">
-            Videoaula Explicativa · {script.totalLabel}
+            Videoaula Passo a Passo · {script.totalLabel} · Slates automáticos
             {recordedCount > 0 && ` · ${recordedCount}/${scenes.length} com sua voz`}
             {sceneHasSharedAudio && !sceneHasCustomVoice && ' · Áudio oficial compartilhado'}
             {voiceProfile?.enabled && ' · Voz IA personalizada ativa'}
@@ -846,9 +949,9 @@ export function SubsectorVideoPlayer({
         </div>
       )}
 
-      {/* 16:9 Cinema Frame */}
+      {/* 16:9 Cinema Frame with Passing Step-by-Step Slates */}
       <div ref={stageRef} className="bg-[#0b2115] text-[#eef8f1] flex flex-col">
-        <div className="relative aspect-video w-full p-4 md:p-7 flex flex-col justify-between bg-[radial-gradient(circle_at_top_right,rgba(76,199,122,0.16),transparent_55%)]">
+        <div className="relative aspect-video w-full p-4 md:p-6 flex flex-col justify-between bg-[radial-gradient(circle_at_top_right,rgba(76,199,122,0.18),transparent_55%)] overflow-hidden">
           {/* Top overlay bar inside frame */}
           <div className="flex items-center justify-between gap-3">
             <ClickCannabisLogo onDark subtitle={scene.screenLabel} />
@@ -870,53 +973,152 @@ export function SubsectorVideoPlayer({
                   <span>Carregando áudio...</span>
                 </span>
               )}
+              <span className="rounded-md bg-[rgba(255,255,255,0.08)] border border-[rgba(255,255,255,0.14)] px-2 py-0.5 text-[11px] text-[#8fe89c]">
+                Slate {activeSlateIdx + 1}/{slates.length}
+              </span>
               <span>
                 Cena {safeIdx + 1}/{scenes.length}
               </span>
             </div>
           </div>
 
-          {/* Center Animated Scene Content */}
-          <div className="my-auto py-3 space-y-4 max-w-[920px] w-full mx-auto">
-            <div className="flex items-start gap-3">
-              <div className="h-10 w-10 rounded-xl bg-[rgba(143,232,156,0.16)] border border-[rgba(143,232,156,0.35)] text-[#8fe89c] grid place-items-center shrink-0">
-                <VisualIcon className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-[11px] font-mono-num text-[#8fe89c]">{scene.screenLabel}</p>
-                <h4 className="text-lg md:text-2xl font-bold text-white leading-snug mt-0.5">
-                  {scene.title}
-                </h4>
-              </div>
-            </div>
-
-            {/* 3 Visual Action Step Cards */}
-            <div className="grid sm:grid-cols-3 gap-2.5">
-              {scene.highlights.map((hl, idx) => (
-                <div
-                  key={hl}
-                  className="rounded-xl border border-[rgba(143,232,156,0.28)] bg-[rgba(255,255,255,0.06)] px-3.5 py-3 space-y-1"
+          {/* Passing Slates Stepper Strip */}
+          <div className="max-w-[960px] w-full mx-auto pt-2 flex items-center gap-1.5">
+            {slates.map((s, si) => {
+              const isCur = si === activeSlateIdx;
+              const isPast = si < activeSlateIdx;
+              const shortLbl =
+                s.kind === 'intro'
+                  ? 'Tela'
+                  : s.kind === 'rule'
+                    ? 'Regra'
+                    : `Passo 0${s.stepIdx + 1}`;
+              return (
+                <button
+                  key={`${scene.id}-slate-${si}`}
+                  type="button"
+                  onClick={() => handleGoSlate(si, slates.length)}
+                  className={`flex-1 rounded-lg px-2 py-1 text-[10px] font-mono-num font-bold transition-all text-left truncate border ${
+                    isCur
+                      ? 'bg-[#4cc77a] text-[#052110] border-[#8fe89c] shadow-sm'
+                      : isPast
+                        ? 'bg-[rgba(76,199,122,0.2)] text-[#8fe89c] border-[rgba(143,232,156,0.35)]'
+                        : 'bg-[rgba(255,255,255,0.06)] text-[#a9ccb4] border-[rgba(255,255,255,0.12)] hover:border-[#8fe89c]'
+                  }`}
                 >
-                  <span className="text-[10px] font-mono-num font-bold text-[#8fe89c] block">
-                    PASSO 0{idx + 1}
-                  </span>
-                  <strong className="text-xs md:text-sm text-white block leading-snug">
-                    {hl}
-                  </strong>
+                  {isPast ? `✓ ${shortLbl}` : shortLbl}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Center Animated Passing Slate */}
+          <div className="my-auto py-2 max-w-[960px] w-full mx-auto space-y-2.5">
+            <div className="relative flex items-center gap-2">
+              <button
+                type="button"
+                disabled={activeSlateIdx <= 0}
+                onClick={() => handleGoSlate(activeSlateIdx - 1, slates.length)}
+                aria-label="Slate anterior"
+                className="hidden sm:grid h-8 w-8 rounded-full border border-[rgba(255,255,255,0.2)] bg-[rgba(0,0,0,0.25)] place-items-center text-[#d5f3dc] hover:border-[#8fe89c] disabled:opacity-30 shrink-0"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+
+              <div
+                key={`${scene.id}-active-slate-${activeSlateIdx}`}
+                className={`animate-slate-in flex-1 rounded-2xl border p-4 md:p-5 shadow-lg ${
+                  activeSlate?.kind === 'rule'
+                    ? 'border-[rgba(240,179,84,0.65)] bg-[rgba(251,236,210,0.13)]'
+                    : 'border-[rgba(143,232,156,0.45)] bg-[rgba(255,255,255,0.07)]'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`h-11 w-11 rounded-xl border grid place-items-center shrink-0 ${
+                      activeSlate?.kind === 'rule'
+                        ? 'bg-[rgba(240,179,84,0.2)] border-[rgba(240,179,84,0.5)] text-[#f0b354]'
+                        : 'bg-[rgba(143,232,156,0.18)] border-[rgba(143,232,156,0.4)] text-[#8fe89c]'
+                    }`}
+                  >
+                    {activeSlate?.kind === 'rule' ? (
+                      <AlertCircle className="h-5 w-5" />
+                    ) : (
+                      <VisualIcon className="h-5 w-5" />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className={`text-[11px] font-mono-num font-bold tracking-wide ${
+                          activeSlate?.kind === 'rule' ? 'text-[#f0b354]' : 'text-[#8fe89c]'
+                        }`}
+                      >
+                        {activeSlate?.badge}
+                      </span>
+                      <span className="text-[11px] text-[#cbead2] truncate">
+                        {activeSlate?.subtitle}
+                      </span>
+                    </div>
+                    <h4 className="text-lg md:text-2xl font-bold text-white leading-snug">
+                      {activeSlate?.title}
+                    </h4>
+                    <p
+                      className={`text-xs md:text-sm leading-relaxed ${
+                        activeSlate?.kind === 'rule' ? 'text-[#f8e7c9]' : 'text-[#d9f2e1]'
+                      }`}
+                    >
+                      {activeSlate?.detail}
+                    </p>
+                  </div>
                 </div>
-              ))}
+              </div>
+
+              <button
+                type="button"
+                disabled={activeSlateIdx >= slates.length - 1}
+                onClick={() => handleGoSlate(activeSlateIdx + 1, slates.length)}
+                aria-label="Próximo slate"
+                className="hidden sm:grid h-8 w-8 rounded-full border border-[rgba(255,255,255,0.2)] bg-[rgba(0,0,0,0.25)] place-items-center text-[#d5f3dc] hover:border-[#8fe89c] disabled:opacity-30 shrink-0"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
             </div>
 
-            {/* Operational Rule Callout */}
-            <div className="rounded-xl border border-[rgba(240,179,84,0.45)] bg-[rgba(251,236,210,0.1)] px-3.5 py-2.5 flex items-start gap-2 text-xs text-[#f8e7c9]">
-              <AlertCircle className="h-4 w-4 text-[#f0b354] shrink-0 mt-0.5" />
-              <p className="leading-relaxed">{scene.callout}</p>
+            {/* Step-by-Step Checklist Track synchronized with passing slates */}
+            <div className="grid sm:grid-cols-3 gap-2">
+              {scene.highlights.map((hl, idx) => {
+                const isActiveStep = activeSlate?.kind === 'step' && activeSlate.stepIdx === idx;
+                const isCompletedStep = activeSlate ? activeSlate.stepIdx > idx : false;
+                return (
+                  <button
+                    key={hl}
+                    type="button"
+                    onClick={() => handleGoSlate(idx + 1, slates.length)}
+                    className={`rounded-xl border px-3 py-2 text-left transition-all ${
+                      isActiveStep
+                        ? 'border-[#4cc77a] bg-[rgba(76,199,122,0.22)] ring-1 ring-[#8fe89c]/50'
+                        : isCompletedStep
+                          ? 'border-[rgba(143,232,156,0.35)] bg-[rgba(76,199,122,0.1)]'
+                          : 'border-[rgba(255,255,255,0.14)] bg-[rgba(255,255,255,0.04)] hover:border-[#8fe89c]/60'
+                    }`}
+                  >
+                    <span className="text-[10px] font-mono-num font-bold text-[#8fe89c] block">
+                      {isCompletedStep ? '✓ ' : isActiveStep ? '▶ ' : ''}PASSO 0{idx + 1}
+                    </span>
+                    <strong className="text-xs text-white block leading-snug truncate">
+                      {hl}
+                    </strong>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           {/* Live Subtitles */}
           {showSubtitles ? (
-            <div className="rounded-xl bg-[rgba(5,14,9,0.82)] border border-[rgba(255,255,255,0.12)] px-4 py-2.5 max-w-[88ch] mx-auto w-full text-center">
+            <div className="rounded-xl bg-[rgba(5,14,9,0.84)] border border-[rgba(255,255,255,0.12)] px-4 py-2 max-w-[88ch] mx-auto w-full text-center">
               <p className="text-xs md:text-sm text-[#f0faf3] leading-relaxed">{scene.narration}</p>
             </div>
           ) : (
@@ -978,7 +1180,7 @@ export function SubsectorVideoPlayer({
             </button>
 
             <span className="ml-1.5 font-mono-num text-[#cbead2] whitespace-nowrap">
-              Cena {safeIdx + 1}/{scenes.length}
+              Cena {safeIdx + 1}/{scenes.length} · Slide {activeSlateIdx + 1}/{slates.length}
             </span>
           </div>
 

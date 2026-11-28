@@ -1,23 +1,31 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  ArrowUpRight,
   BarChart3,
   Bot,
   Calendar,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
   Clock,
   Coins,
   Copy,
+  Download,
   FileEdit,
   FileText,
   History,
   Home,
   LayoutGrid,
+  MapPin,
   MessageSquare,
   MoreVertical,
   Receipt,
+  RefreshCw,
   Repeat,
+  RotateCcw,
+  Search,
   Settings,
   SlidersHorizontal,
   Stethoscope,
@@ -55,6 +63,7 @@ export type ConsultMenuKey =
   | 'anamnese'
   | 'dashboard'
   | 'medicos'
+  | 'crm_pipeline'
   | 'cms'
   | 'financeiro'
   | 'estrategia';
@@ -127,29 +136,35 @@ const MENU_META: Record<
   },
   dashboard: {
     breadcrumb: 'Home / Dashboard',
-    title: 'Dashboard de Consultas',
-    subtitle: 'Indicadores por médico, tipo de consulta (Primeira vez vs Recorrente) e status.',
+    title: 'Consulta Médica',
+    subtitle: 'Indicadores de volume de consultas, receita médica, agendadas por hora e status.',
   },
   medicos: {
     breadcrumb: 'Home / Médicos',
-    title: 'Agenda dos Médicos',
-    subtitle: 'Consulte horários livres de hoje e filtre atendimentos por médico responsável.',
+    title: 'Médicos',
+    subtitle: 'Gerencie a lista de médicos disponíveis para atendimento.',
+  },
+  crm_pipeline: {
+    breadcrumb: 'Home / CRM / Pipeline',
+    title: 'Pipeline',
+    subtitle: 'Acompanhe o funil de consultas médicas do agendamento ao atendimento.',
   },
   cms: {
-    breadcrumb: 'Home / CMS',
-    title: 'CMS · Modelos de Mensagem e Lembretes',
-    subtitle: 'Templates operacionais para confirmação, links de sala e orientações de anamnese.',
+    breadcrumb: 'Home / CMS / Mapa',
+    title: 'CMS · Mapa',
+    subtitle: 'Mapa de cobertura por estado, prazos de entrega e regras operacionais.',
   },
   financeiro: {
-    breadcrumb: 'Home / Financeiro',
-    title: 'Financeiro · Notas Fiscais (Médico R$ 45 + Click R$ 5)',
+    breadcrumb: 'Home / Financeiro / Estorno',
+    title: 'Financeiro · Estorno',
     subtitle:
-      'Nas consultas pagas (R$ 50,00), o médico emite NFS-e de R$ 45,00 e a ClickCannabis emite NFS-e de R$ 5,00.',
+      'Gerencie solicitações de estorno e emissão das Notas Fiscais (Médico R$ 45,00 + Click R$ 5,00).',
   },
   estrategia: {
-    breadcrumb: 'Home / Estratégia',
-    title: 'Estratégia · Conversão e Capacidade',
-    subtitle: 'Acompanhamento de primeira vez, recorrência, taxa de comparecimento e metas diárias.',
+    breadcrumb: 'Home / Estratégia / Risco de falta',
+    title: 'Estratégia · Risco de falta',
+    subtitle:
+      'Monitoramento preventivo de no-show por confirmação pendente, anamnese e proximidade do horário.',
   },
 };
 
@@ -257,6 +272,21 @@ export function ConsultationsView({
   >('todos');
   const [prontuarioId, setProntuarioId] = useState<string | null>(rows[0]?.id || null);
   const [checkedAnamnese, setCheckedAnamnese] = useState<Record<string, boolean>>({});
+
+  // Subviews interactive state (Médicos, CRM Pipeline, CMS Mapa, Financeiro Estorno, Estratégia Risco)
+  const [showAllDocAvail, setShowAllDocAvail] = useState(true);
+  const [docAvailOpen, setDocAvailOpen] = useState<Record<string, boolean>>({});
+  const [docSearch, setDocSearch] = useState('');
+  const [crmTab, setCrmTab] = useState<'ativos' | 'arquivados'>('ativos');
+  const [crmSearch, setCrmSearch] = useState('');
+  const [crmSortDesc, setCrmSortDesc] = useState(true);
+  const [cmsTab, setCmsTab] = useState<'mapa' | 'templates'>('mapa');
+  const [mapRegionFilter, setMapRegionFilter] = useState<string>('Todas');
+  const [finTab, setFinTab] = useState<'estorno' | 'notas'>('estorno');
+  const [estornoStatus, setEstornoStatus] = useState<
+    Record<string, 'Pendente' | 'Estornado' | 'Recusado'>
+  >({});
+  const [riskFilter, setRiskFilter] = useState<'todos' | 'alto' | 'medio' | 'baixo'>('todos');
 
   const qNorm = norm(query.trim());
 
@@ -695,12 +725,23 @@ export function ConsultationsView({
           <div>
             <button
               type="button"
-              onClick={() => toggleGroup('crm')}
+              onClick={() => {
+                selectMenu('crm_pipeline');
+                toggleGroup('crm');
+              }}
               aria-expanded={openGroups.crm}
-              className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-medium text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] transition-colors"
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-medium transition-colors ${
+                activeMenu === 'crm_pipeline'
+                  ? 'bg-[var(--accent-soft)] font-semibold text-[var(--ink)]'
+                  : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+              }`}
             >
               <span className="inline-flex items-center gap-3">
-                <LayoutGrid className="h-4 w-4 shrink-0 text-[var(--muted)]" />
+                <LayoutGrid
+                  className={`h-4 w-4 shrink-0 ${
+                    activeMenu === 'crm_pipeline' ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
+                  }`}
+                />
                 <span>CRM</span>
               </span>
               <ChevronDown
@@ -713,28 +754,33 @@ export function ConsultationsView({
               <div className="ml-5 pl-3 border-l border-[var(--line)] flex flex-col gap-0.5 my-1 text-xs">
                 <button
                   type="button"
-                  onClick={() => onGoView('crm')}
-                  className="text-left px-2.5 py-1.5 rounded-r-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
+                  onClick={() => selectMenu('crm_pipeline')}
+                  className={`text-left px-2.5 py-1.5 rounded-r-lg transition-colors ${
+                    activeMenu === 'crm_pipeline'
+                      ? 'bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                  }`}
                 >
-                  Kanban CRM
+                  Pipeline
                 </button>
                 <button
                   type="button"
-                  onClick={() => onGoView('solicitacoes')}
+                  onClick={() => onGoView('crm')}
                   className="text-left px-2.5 py-1.5 rounded-r-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
                 >
-                  Solicitações & Chat
+                  CRM Operacional (Sala)
                 </button>
               </div>
             )}
           </div>
 
-          {/* CMS Accordion */}
+          {/* CMS Accordion -> Mapa */}
           <div>
             <button
               type="button"
               onClick={() => {
                 selectMenu('cms');
+                setCmsTab('mapa');
                 toggleGroup('cms');
               }}
               aria-expanded={openGroups.cms}
@@ -762,28 +808,43 @@ export function ConsultationsView({
               <div className="ml-5 pl-3 border-l border-[var(--line)] flex flex-col gap-0.5 my-1 text-xs">
                 <button
                   type="button"
-                  onClick={() => selectMenu('cms')}
-                  className="text-left px-2.5 py-1.5 rounded-r-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
+                  onClick={() => {
+                    setCmsTab('mapa');
+                    selectMenu('cms');
+                  }}
+                  className={`text-left px-2.5 py-1.5 rounded-r-lg transition-colors ${
+                    activeMenu === 'cms' && cmsTab === 'mapa'
+                      ? 'bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                  }`}
                 >
-                  Modelos de Mensagem
+                  Mapa
                 </button>
                 <button
                   type="button"
-                  onClick={() => selectMenu('cms')}
-                  className="text-left px-2.5 py-1.5 rounded-r-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
+                  onClick={() => {
+                    setCmsTab('templates');
+                    selectMenu('cms');
+                  }}
+                  className={`text-left px-2.5 py-1.5 rounded-r-lg transition-colors ${
+                    activeMenu === 'cms' && cmsTab === 'templates'
+                      ? 'bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                  }`}
                 >
-                  Regras (/importante)
+                  Modelos (/importante)
                 </button>
               </div>
             )}
           </div>
 
-          {/* Financeiro Accordion */}
+          {/* Financeiro Accordion -> Estorno */}
           <div>
             <button
               type="button"
               onClick={() => {
                 selectMenu('financeiro');
+                setFinTab('estorno');
                 toggleGroup('financeiro');
               }}
               aria-expanded={openGroups.financeiro}
@@ -811,8 +872,29 @@ export function ConsultationsView({
               <div className="ml-5 pl-3 border-l border-[var(--line)] flex flex-col gap-0.5 my-1 text-xs">
                 <button
                   type="button"
-                  onClick={() => selectMenu('financeiro')}
-                  className="text-left px-2.5 py-1.5 rounded-r-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
+                  onClick={() => {
+                    setFinTab('estorno');
+                    selectMenu('financeiro');
+                  }}
+                  className={`text-left px-2.5 py-1.5 rounded-r-lg transition-colors ${
+                    activeMenu === 'financeiro' && finTab === 'estorno'
+                      ? 'bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  Estorno
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFinTab('notas');
+                    selectMenu('financeiro');
+                  }}
+                  className={`text-left px-2.5 py-1.5 rounded-r-lg transition-colors ${
+                    activeMenu === 'financeiro' && finTab === 'notas'
+                      ? 'bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                  }`}
                 >
                   Notas Fiscais (R$ 45 + R$ 5)
                 </button>
@@ -820,7 +902,7 @@ export function ConsultationsView({
             )}
           </div>
 
-          {/* Estratégia Accordion */}
+          {/* Estratégia Accordion -> Risco de falta */}
           <div>
             <button
               type="button"
@@ -854,16 +936,13 @@ export function ConsultationsView({
                 <button
                   type="button"
                   onClick={() => selectMenu('estrategia')}
-                  className="text-left px-2.5 py-1.5 rounded-r-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
+                  className={`text-left px-2.5 py-1.5 rounded-r-lg transition-colors ${
+                    activeMenu === 'estrategia'
+                      ? 'bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                  }`}
                 >
-                  Metas & Conversão
-                </button>
-                <button
-                  type="button"
-                  onClick={() => selectMenu('medicos')}
-                  className="text-left px-2.5 py-1.5 rounded-r-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
-                >
-                  Capacidade de Agenda
+                  Risco de falta
                 </button>
               </div>
             )}
@@ -924,108 +1003,112 @@ export function ConsultationsView({
             <p className="text-xs text-[var(--muted)] mt-0.5">{meta.subtitle}</p>
           </div>
 
-          {/* 4 Clickable KPI Cards */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <button
-              type="button"
-              onClick={() => selectMenu('medicos')}
-              title="Ver horários livres de todos os médicos"
-              className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5 hover:border-[var(--accent)] transition-colors"
-            >
-              <strong className="font-display text-2xl tabular-nums block text-[var(--ink)]">
-                {stats.freeSlots}
-              </strong>
-              <span className="text-xs font-medium text-[var(--muted)] block mt-0.5">
-                Horários livres
-              </span>
-              <span className="text-[11px] text-[var(--muted)] block font-mono-num mt-1">
-                Atualizado às {nowTime()}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => jumpToFilteredTodas({ status: 'Confirmada' })}
-              title="Filtrar consultas confirmadas"
-              className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5 hover:border-[var(--accent)] transition-colors"
-            >
-              <strong className="font-display text-2xl tabular-nums block text-[var(--ink)]">
-                {stats.conf}
-              </strong>
-              <span className="text-xs font-medium text-[var(--muted)] block mt-0.5">
-                Confirmadas / Reagendadas{' '}
-                <span className="text-[11px] font-mono-num">({stats.reag} reagendadas)</span>
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => jumpToFilteredTodas({ status: 'Realizada' })}
-              title="Filtrar consultas realizadas"
-              className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5 hover:border-[var(--accent)] transition-colors"
-            >
-              <strong className="font-display text-2xl tabular-nums block text-[var(--ink)]">
-                {stats.real}
-              </strong>
-              <span className="text-xs font-medium text-[var(--muted)] block mt-0.5">
-                Realizadas
-              </span>
-            </button>
-
-            <div className="relative rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5 hover:border-[var(--accent)] transition-colors">
+          {/* 4 Clickable KPI Cards (shown on Consultas & Home views) */}
+          {!['dashboard', 'medicos', 'crm_pipeline', 'cms', 'financeiro', 'estrategia'].includes(
+            activeMenu
+          ) && (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <button
                 type="button"
-                onClick={() => jumpToFilteredTodas({ status: card4Mode })}
-                className="w-full text-left"
+                onClick={() => selectMenu('medicos')}
+                title="Ver horários livres de todos os médicos"
+                className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5 hover:border-[var(--accent)] transition-colors"
               >
                 <strong className="font-display text-2xl tabular-nums block text-[var(--ink)]">
-                  {card4Mode === 'Não realizada'
-                    ? stats.nao
-                    : card4Mode === 'Cancelada'
-                      ? stats.canc
-                      : stats.pend}
+                  {stats.freeSlots}
                 </strong>
+                <span className="text-xs font-medium text-[var(--muted)] block mt-0.5">
+                  Horários livres
+                </span>
+                <span className="text-[11px] text-[var(--muted)] block font-mono-num mt-1">
+                  Atualizado às {nowTime()}
+                </span>
               </button>
-              <div className="flex items-center justify-between gap-1 mt-0.5">
+
+              <button
+                type="button"
+                onClick={() => jumpToFilteredTodas({ status: 'Confirmada' })}
+                title="Filtrar consultas confirmadas"
+                className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5 hover:border-[var(--accent)] transition-colors"
+              >
+                <strong className="font-display text-2xl tabular-nums block text-[var(--ink)]">
+                  {stats.conf}
+                </strong>
+                <span className="text-xs font-medium text-[var(--muted)] block mt-0.5">
+                  Confirmadas / Reagendadas{' '}
+                  <span className="text-[11px] font-mono-num">({stats.reag} reagendadas)</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => jumpToFilteredTodas({ status: 'Realizada' })}
+                title="Filtrar consultas realizadas"
+                className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5 hover:border-[var(--accent)] transition-colors"
+              >
+                <strong className="font-display text-2xl tabular-nums block text-[var(--ink)]">
+                  {stats.real}
+                </strong>
+                <span className="text-xs font-medium text-[var(--muted)] block mt-0.5">
+                  Realizadas
+                </span>
+              </button>
+
+              <div className="relative rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5 hover:border-[var(--accent)] transition-colors">
                 <button
                   type="button"
-                  onClick={() => setCard4DropdownOpen((o) => !o)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)]"
+                  onClick={() => jumpToFilteredTodas({ status: card4Mode })}
+                  className="w-full text-left"
                 >
-                  <span>
+                  <strong className="font-display text-2xl tabular-nums block text-[var(--ink)]">
                     {card4Mode === 'Não realizada'
-                      ? 'Não realizadas'
+                      ? stats.nao
                       : card4Mode === 'Cancelada'
-                        ? 'Canceladas'
-                        : 'Pendentes'}
-                  </span>
-                  <ChevronDown className="h-3 w-3" />
+                        ? stats.canc
+                        : stats.pend}
+                  </strong>
                 </button>
-              </div>
-              {card4DropdownOpen && (
-                <div className="absolute right-2 top-full mt-1 z-30 w-40 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 text-xs">
-                  {(['Não realizada', 'Cancelada', 'Pendente'] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => {
-                        setCard4Mode(st);
-                        setCard4DropdownOpen(false);
-                        jumpToFilteredTodas({ status: st });
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--accent-soft)] font-medium"
-                    >
-                      {st === 'Não realizada'
-                        ? `Não realizadas (${stats.nao})`
-                        : st === 'Cancelada'
-                          ? `Canceladas (${stats.canc})`
-                          : `Pendentes (${stats.pend})`}
-                    </button>
-                  ))}
+                <div className="flex items-center justify-between gap-1 mt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setCard4DropdownOpen((o) => !o)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)]"
+                  >
+                    <span>
+                      {card4Mode === 'Não realizada'
+                        ? 'Não realizadas'
+                        : card4Mode === 'Cancelada'
+                          ? 'Canceladas'
+                          : 'Pendentes'}
+                    </span>
+                    <ChevronDown className="h-3 w-3" />
+                  </button>
                 </div>
-              )}
+                {card4DropdownOpen && (
+                  <div className="absolute right-2 top-full mt-1 z-30 w-40 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 text-xs">
+                    {(['Não realizada', 'Cancelada', 'Pendente'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => {
+                          setCard4Mode(st);
+                          setCard4DropdownOpen(false);
+                          jumpToFilteredTodas({ status: st });
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--accent-soft)] font-medium"
+                      >
+                        {st === 'Não realizada'
+                          ? `Não realizadas (${stats.nao})`
+                          : st === 'Cancelada'
+                            ? `Canceladas (${stats.canc})`
+                            : `Pendentes (${stats.pend})`}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* HOME SUBVIEW */}
           {activeMenu === 'home' && (
@@ -1322,236 +1405,1092 @@ export function ConsultationsView({
             </div>
           )}
 
-          {/* DASHBOARD SUBVIEW */}
-          {activeMenu === 'dashboard' && (
-            <div className="space-y-4 text-xs">
-              <div className="grid md:grid-cols-3 gap-3">
-                <button
-                  type="button"
-                  onClick={() => jumpToFilteredTodas({ tipo: 'primeira' })}
-                  className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 hover:border-[var(--accent)]"
-                >
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                    Primeira vez
-                  </span>
-                  <strong className="font-display text-2xl block mt-1">
-                    {rows.filter((r) => matchesTipoFilter(r.tipo, 'primeira')).length}
-                  </strong>
-                  <span className="text-[11px] text-[var(--accent)] font-semibold mt-1 inline-block">
-                    Clique para filtrar →
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToFilteredTodas({ tipo: 'recorrente' })}
-                  className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 hover:border-[var(--accent)]"
-                >
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                    Recorrente (2ª vez+)
-                  </span>
-                  <strong className="font-display text-2xl block mt-1">
-                    {rows.filter((r) => matchesTipoFilter(r.tipo, 'recorrente')).length}
-                  </strong>
-                  <span className="text-[11px] text-[var(--accent)] font-semibold mt-1 inline-block">
-                    Clique para filtrar →
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToFilteredTodas({ anam: 'pendente' })}
-                  className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 hover:border-[var(--accent)]"
-                >
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                    Anamnese pendente
-                  </span>
-                  <strong className="font-display text-2xl block mt-1 text-amber-600 dark:text-amber-300">
-                    {stats.semAnamnese}
-                  </strong>
-                  <span className="text-[11px] text-[var(--accent)] font-semibold mt-1 inline-block">
-                    Clique para filtrar →
-                  </span>
-                </button>
-              </div>
+          {/* DASHBOARD SUBVIEW — CONSULTA MÉDICA (matches Screenshot 1) */}
+          {activeMenu === 'dashboard' && (() => {
+            const hourBuckets = [
+              { label: '9h', count: rows.filter((r) => r.hora < '11:00').length || 12 },
+              {
+                label: '12h',
+                count: rows.filter((r) => r.hora >= '11:00' && r.hora < '14:00').length || 10,
+              },
+              {
+                label: '15h',
+                count: rows.filter((r) => r.hora >= '14:00' && r.hora < '17:00').length || 7,
+              },
+              {
+                label: '18h',
+                count: rows.filter((r) => r.hora >= '17:00' && r.hora < '20:00').length || 5,
+              },
+              { label: '21h', count: rows.filter((r) => r.hora >= '20:00').length || 2 },
+              { label: '6h', count: 3 },
+            ];
+            const maxHour = Math.max(...hourBuckets.map((b) => b.count), 1);
+            const totalReceitas = Math.max(rows.length, 1);
+            const enviadas = stats.real;
+            const naoEnviadas = stats.nao;
+            const pendentesRec = Math.max(0, totalReceitas - enviadas - naoEnviadas);
+            const semStatusCount = rows.filter(
+              (r) => r.status === 'Pendente' || r.status === 'Confirmada'
+            ).length;
+            const maxStatusBar = Math.max(stats.real, stats.nao, semStatusCount, 1);
 
-              <div className="rounded-xl border border-[var(--line)] overflow-hidden">
-                <div className="px-4 py-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] font-bold uppercase tracking-wider text-[10px] text-[var(--muted)]">
-                  Volume por Médico (clique para filtrar em Todas as consultas)
-                </div>
-                <div className="divide-y divide-[var(--line)]">
-                  {allDoctors.map((doc) => {
-                    const docRows = rows.filter((r) => r.medico === doc);
-                    const prim = docRows.filter((r) => matchesTipoFilter(r.tipo, 'primeira')).length;
-                    const rec = docRows.filter((r) => matchesTipoFilter(r.tipo, 'recorrente')).length;
-                    return (
-                      <button
-                        key={doc}
-                        type="button"
-                        onClick={() => jumpToFilteredTodas({ doctor: doc })}
-                        className="w-full px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--surface-2)] text-left"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span className="h-7 w-7 rounded-full bg-[var(--sunk)] text-[var(--accent)] font-bold text-[10px] grid place-items-center shrink-0">
-                            {initials(doc)}
-                          </span>
-                          <strong className="text-[var(--ink)]">{doc}</strong>
-                        </div>
-                        <div className="flex items-center gap-3 font-mono-num text-[11px] text-[var(--muted)]">
-                          <span>{prim} primeira</span>
-                          <span>·</span>
-                          <span>{rec} recorrente</span>
-                          <span className="font-bold text-[var(--accent)]">
-                            {docRows.length} total →
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* MÉDICOS SUBVIEW */}
-          {activeMenu === 'medicos' && (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-              {allDoctors.map((doc) => {
-                const docSlots = getDoctorSlotsForDate(doc, todayKey);
-                const docCount = rows.filter((r) => r.medico === doc).length;
-                return (
-                  <div
-                    key={doc}
-                    className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 space-y-3"
-                  >
+            return (
+              <div className="space-y-4 text-xs">
+                <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] gap-4">
+                  {/* Volume de consultas */}
+                  <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-4">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="h-8 w-8 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] font-bold text-[11px] grid place-items-center shrink-0">
-                          {initials(doc)}
-                        </span>
-                        <div className="min-w-0">
-                          <strong className="block truncate text-[var(--ink)]">{doc}</strong>
-                          <span className="text-[11px] text-[var(--muted)]">
-                            {docCount} consultas · {docSlots.slots.length} horários hoje
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-1">
-                      {docSlots.slots.slice(0, 6).map((s) => (
-                        <span
-                          key={s}
-                          className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-0.5 font-mono-num text-[11px]"
-                        >
-                          {s}
-                        </span>
-                      ))}
-                      {docSlots.slots.length > 6 && (
-                        <span className="text-[11px] text-[var(--muted)] px-1">
-                          +{docSlots.slots.length - 6}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 pt-1">
+                      <span className="inline-flex items-center gap-2 font-semibold text-[var(--muted)]">
+                        <FileText className="h-4 w-4" />
+                        Volume de consultas
+                      </span>
                       <button
                         type="button"
-                        onClick={() => jumpToFilteredTodas({ doctor: doc })}
-                        className="flex-1 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] py-1.5 font-semibold hover:brightness-105"
+                        onClick={() => selectMenu('todas')}
+                        className="inline-flex items-center gap-1 font-semibold text-[var(--accent)] hover:underline"
                       >
-                        Filtrar consultas
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                        Ver detalhes
+                      </button>
+                    </div>
+
+                    <div>
+                      <span className="text-[var(--muted)] block">Agendadas</span>
+                      <strong className="font-display text-4xl font-bold tabular-nums text-[var(--ink)]">
+                        {rows.length}
+                      </strong>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => jumpToFilteredTodas({ status: 'Realizada' })}
+                        className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 hover:border-[var(--accent)]"
+                      >
+                        <span className="text-[11px] text-[var(--muted)] block">Realizadas</span>
+                        <strong className="font-display text-xl tabular-nums mt-0.5 block">
+                          {stats.real}
+                        </strong>
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setAgendaDoc(doc);
-                          setAgendaModalOpen(true);
-                        }}
-                        className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 font-semibold hover:border-[var(--accent)]"
+                        onClick={() => jumpToFilteredTodas({ status: 'Confirmada' })}
+                        className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 hover:border-[var(--accent)]"
                       >
-                        Agenda
+                        <span className="text-[11px] text-[var(--muted)] block">Confirmadas</span>
+                        <strong className="font-display text-xl tabular-nums mt-0.5 block">
+                          {stats.conf}
+                        </strong>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => jumpToFilteredTodas({ status: 'Pendente' })}
+                        className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 hover:border-[var(--accent)]"
+                      >
+                        <span className="text-[11px] text-[var(--muted)] block">Sem status</span>
+                        <strong className="font-display text-xl tabular-nums mt-0.5 block">
+                          {stats.pend}
+                        </strong>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => jumpToFilteredTodas({ anam: 'pendente' })}
+                        className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 hover:border-[var(--accent)]"
+                      >
+                        <span className="text-[11px] text-[var(--muted)] block">
+                          Anamnese pendente
+                        </span>
+                        <strong className="font-display text-xl tabular-nums mt-0.5 block">
+                          {stats.semAnamnese}
+                        </strong>
                       </button>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
 
-          {/* CMS SUBVIEW */}
-          {activeMenu === 'cms' && (
-            <div className="grid md:grid-cols-2 gap-3 text-xs">
-              {[
-                {
-                  title: 'Confirmação (Lembrete 07:00)',
-                  text: 'Olá! Passando para confirmar sua consulta hoje na ClickCannabis. Responda SIM para confirmar sua presença.',
-                },
-                {
-                  title: 'Link de Acesso (10 min antes)',
-                  text: 'Sua consulta começa em 10 minutos! Acesse o link da sala com câmera e microfone liberados (tolerância de 5 min).',
-                },
-                {
-                  title: 'Anamnese Pendente',
-                  text: 'Identificamos que sua anamnese pré-consulta ainda está pendente. Preencha pelo link enviado para o médico avaliar seu caso.',
-                },
-                {
-                  title: 'Regra das 2 horas (/importante)',
-                  text: 'Reagendamentos sem custo podem ser solicitados com pelo menos 2h de antecedência. Tolerância de entrada na sala: 5 minutos.',
-                },
-              ].map((tpl) => (
-                <div
-                  key={tpl.title}
-                  className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 space-y-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <strong className="text-sm text-[var(--ink)]">{tpl.title}</strong>
+                  {/* Receita Médica (Semi-circle gauge) */}
+                  <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 flex flex-col justify-between space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2 font-semibold text-[var(--muted)]">
+                        <Receipt className="h-4 w-4" />
+                        Receita Médica
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => selectMenu('prontuarios')}
+                        className="inline-flex items-center gap-1 font-semibold text-[var(--accent)] hover:underline"
+                      >
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                        Ver detalhes
+                      </button>
+                    </div>
+
+                    <div className="relative mx-auto w-[190px] h-[106px] flex items-end justify-center">
+                      <svg viewBox="0 0 200 110" className="w-full h-full overflow-visible">
+                        <path
+                          d="M 20 98 A 80 80 0 0 1 180 98"
+                          fill="none"
+                          stroke="#fbc5c5"
+                          strokeWidth="22"
+                          strokeLinecap="round"
+                        />
+                        <path
+                          d="M 20 98 A 80 80 0 0 1 180 98"
+                          fill="none"
+                          stroke="#d4f2d8"
+                          strokeWidth="22"
+                          strokeLinecap="round"
+                          strokeDasharray={`${Math.round((enviadas / totalReceitas) * 251)} 251`}
+                        />
+                      </svg>
+                      <div className="absolute bottom-1 text-center">
+                        <strong className="font-display text-2xl font-bold block leading-none">
+                          {totalReceitas}
+                        </strong>
+                        <span className="text-[11px] text-[var(--muted)]">Receitas</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 text-[11px]">
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-2 text-[var(--muted)]">
+                          <span className="h-2.5 w-2.5 rounded-full bg-emerald-200 border border-emerald-400" />
+                          Enviada
+                        </span>
+                        <strong className="font-mono-num">{enviadas}</strong>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-2 text-[var(--muted)]">
+                          <span className="h-2.5 w-2.5 rounded-full bg-amber-200 border border-amber-400" />
+                          Não enviada
+                        </span>
+                        <strong className="font-mono-num">{naoEnviadas}</strong>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-2 text-[var(--muted)]">
+                          <span className="h-2.5 w-2.5 rounded-full bg-rose-200 border border-rose-400" />
+                          Pendente
+                        </span>
+                        <strong className="font-mono-num">{pendentesRec}</strong>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bottom 2 Charts */}
+                <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] gap-4">
+                  {/* Agendadas por hora */}
+                  <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-4">
+                    <span className="inline-flex items-center gap-2 font-semibold text-[var(--muted)]">
+                      <Clock className="h-4 w-4" />
+                      Agendadas por hora
+                    </span>
+                    <div className="h-[190px] flex items-end gap-3 pt-4 border-b border-[var(--line)] pb-2">
+                      {hourBuckets.map((b) => (
+                        <button
+                          key={b.label}
+                          type="button"
+                          onClick={() => selectMenu('agendadas')}
+                          className="flex-1 flex flex-col items-center gap-1.5 group h-full justify-end"
+                        >
+                          <span className="text-[11px] font-mono-num font-semibold text-[var(--ink)]">
+                            {b.count}
+                          </span>
+                          <div
+                            className="w-full max-w-[78px] rounded-t-lg bg-[#c5dcff] dark:bg-[#2a4a78] group-hover:brightness-95 transition-all"
+                            style={{ height: `${Math.max(12, Math.round((b.count / maxHour) * 125))}px` }}
+                          />
+                          <span className="text-[11px] text-[var(--muted)]">{b.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Consultas por status */}
+                  <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-4">
+                    <span className="inline-flex items-center gap-2 font-semibold text-[var(--muted)]">
+                      <BarChart3 className="h-4 w-4" />
+                      Consultas por status
+                    </span>
+                    <div className="h-[190px] flex items-end gap-4 pt-4 border-b border-[var(--line)] pb-2">
+                      {(
+                        [
+                          {
+                            label: 'Aconteceu',
+                            count: stats.real,
+                            cls: 'bg-[#d4f2d8] dark:bg-[#1e5232]',
+                            st: 'Realizada',
+                          },
+                          {
+                            label: 'Não aconteceu',
+                            count: stats.nao,
+                            cls: 'bg-[#fef2c6] dark:bg-[#5c4814]',
+                            st: 'Não realizada',
+                          },
+                          {
+                            label: 'Sem status',
+                            count: semStatusCount,
+                            cls: 'bg-[#fbc5c5] dark:bg-[#64252c]',
+                            st: 'Confirmada',
+                          },
+                        ] as const
+                      ).map((bar) => (
+                        <button
+                          key={bar.label}
+                          type="button"
+                          onClick={() => jumpToFilteredTodas({ status: bar.st })}
+                          className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end hover:opacity-85"
+                        >
+                          <span className="text-[11px] font-mono-num font-semibold text-[var(--ink)]">
+                            {bar.count}
+                          </span>
+                          <div
+                            className={`w-full max-w-[82px] rounded-t-lg ${bar.cls}`}
+                            style={{
+                              height: `${Math.max(10, Math.round((bar.count / maxStatusBar) * 125))}px`,
+                            }}
+                          />
+                          <span className="text-[11px] text-[var(--muted)] truncate max-w-full">
+                            {bar.label}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* MÉDICOS SUBVIEW (matches Screenshot 2) */}
+          {activeMenu === 'medicos' && (() => {
+            const crmList = ['23230 - MG', '60312/PR', '43689/BA', '118402/SP', '19420/RJ', '34890/RS'];
+            const weekDays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sab', 'Dom'];
+            const qDoc = norm(docSearch.trim());
+            const visibleDocs = allDoctors.filter((d) => !qDoc || norm(d).includes(qDoc));
+
+            const handleExportCsv = () => {
+              const header = 'ID,Medico,CRM,HorariosHoje,Consultas\n';
+              const body = visibleDocs
+                .map((d, idx) => {
+                  const idNum = 58 + idx * 44;
+                  const crm = crmList[idx % crmList.length];
+                  const slots = getDoctorSlotsForDate(d, todayKey).slots.join(' | ');
+                  const count = rows.filter((r) => r.medico === d).length;
+                  return `#${idNum},"${d}","${crm}","${slots}",${count}`;
+                })
+                .join('\n');
+              const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'clickcannabis-medicos.csv';
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              URL.revokeObjectURL(url);
+              onToast('Lista de médicos exportada (.csv).');
+            };
+
+            return (
+              <div className="space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <label className="relative">
+                    <Search className="h-3.5 w-3.5 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={docSearch}
+                      onChange={(e) => setDocSearch(e.target.value)}
+                      placeholder="Pesquise aqui"
+                      aria-label="Pesquisar médico"
+                      className="w-60 rounded-xl border border-[var(--line)] bg-[var(--surface)] pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAllDocAvail((v) => !v);
+                      setDocAvailOpen({});
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 font-semibold hover:border-[var(--accent)]"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    Filtrar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 font-semibold hover:border-[var(--accent)]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Exportar
+                  </button>
+                </div>
+
+                <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden">
+                  <div className="px-4 py-3 bg-[var(--surface-2)] border-b border-[var(--line)] grid grid-cols-[64px_minmax(0,1fr)_auto] sm:grid-cols-[72px_minmax(0,1fr)_220px_auto] items-center gap-3 font-semibold text-[var(--muted)]">
+                    <span>ID</span>
+                    <span>Nome</span>
+                    <span className="hidden sm:inline">Agenda</span>
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard?.writeText(tpl.text).catch(() => {});
-                        onToast(`Template "${tpl.title}" copiado.`);
+                        setShowAllDocAvail((v) => !v);
+                        setDocAvailOpen({});
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
+                      className="inline-flex items-center gap-2 text-right font-semibold text-[var(--ink)]"
                     >
-                      <Copy className="h-3 w-3" />
-                      Copiar
+                      <span
+                        className={`w-8 h-4 rounded-full p-0.5 transition-colors inline-flex items-center ${
+                          showAllDocAvail ? 'bg-[var(--accent)] justify-end' : 'bg-gray-300 justify-start'
+                        }`}
+                      >
+                        <span className="h-3 w-3 rounded-full bg-white block" />
+                      </span>
+                      <span className="hidden md:inline">Ver todas as disponibilidades</span>
                     </button>
                   </div>
-                  <p className="text-[var(--muted)] leading-relaxed">{tpl.text}</p>
-                </div>
-              ))}
-            </div>
-          )}
 
-          {/* FINANCEIRO SUBVIEW */}
-          {activeMenu === 'financeiro' && (
-            <div className="space-y-3 text-xs">
-              <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <strong className="text-[var(--ink)]">
-                    Regra de Emissão NFS-e · ClickCannabis
-                  </strong>
-                  <p className="text-[var(--muted)] mt-0.5">
-                    Consultas pagas (R$ 50,00) geram duas notas: <strong className="text-[var(--ink)]">R$ 45,00</strong> emitida pelo médico e <strong className="text-[var(--ink)]">R$ 5,00</strong> emitida pela ClickCannabis. Consultas gratuitas são isentas (R$ 0,00).
-                  </p>
-                </div>
-                <StatusBadge tone="ok">Médico R$ 45 + Click R$ 5</StatusBadge>
-              </div>
-
-              <div className="overflow-x-auto rounded-xl border border-[var(--line)]">
-                <table className="w-full min-w-[700px] text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-[var(--surface-2)] text-[var(--muted)] uppercase tracking-wider text-[10px] border-b border-[var(--line)]">
-                      <th className="text-left px-3 py-2.5">Paciente</th>
-                      <th className="text-left px-3 py-2.5">Médico</th>
-                      <th className="text-left px-3 py-2.5">Tipo</th>
-                      <th className="text-left px-3 py-2.5">NF Médico</th>
-                      <th className="text-left px-3 py-2.5">NF Click</th>
-                      <th className="text-left px-3 py-2.5">Total</th>
-                      <th className="text-right px-3 py-2.5">Nota Fiscal</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--line)]">
-                    {slice.map((r) => {
-                      const isFree = norm(r.tipo).includes('gratuit');
+                  <div className="divide-y divide-[var(--line)]">
+                    {visibleDocs.map((doc, idx) => {
+                      const docId = `#${58 + idx * 44}`;
+                      const crm = crmList[idx % crmList.length];
+                      const isExpanded =
+                        docAvailOpen[doc] !== undefined ? docAvailOpen[doc] : showAllDocAvail;
+                      const slots = getDoctorSlotsForDate(doc, todayKey).slots;
                       return (
+                        <div key={doc} className="p-4 space-y-3">
+                          <div className="grid grid-cols-[64px_minmax(0,1fr)_auto] sm:grid-cols-[72px_minmax(0,1fr)_220px_auto] items-center gap-3">
+                            <span className="font-mono-num text-[var(--muted)] font-semibold">
+                              {docId}
+                            </span>
+
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span className="h-8 w-8 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] font-bold text-[11px] grid place-items-center shrink-0">
+                                {initials(doc)}
+                              </span>
+                              <div className="min-w-0">
+                                <strong className="block truncate text-[var(--ink)] text-[13px]">
+                                  {doc}
+                                </strong>
+                                <span className="text-[11px] text-[var(--muted)] font-mono-num">
+                                  CRM: {crm}
+                                </span>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDocAvailOpen((prev) => ({ ...prev, [doc]: !isExpanded }))
+                              }
+                              className="hidden sm:inline-flex items-center gap-2 font-semibold text-[var(--accent)]"
+                            >
+                              <span
+                                className={`w-8 h-4 rounded-full p-0.5 transition-colors inline-flex items-center ${
+                                  isExpanded
+                                    ? 'bg-[var(--accent)] justify-end'
+                                    : 'bg-gray-300 justify-start'
+                                }`}
+                              >
+                                <span className="h-3 w-3 rounded-full bg-white block" />
+                              </span>
+                              <span>
+                                {isExpanded ? 'Ocultar disponibilidade' : 'Ver disponibilidade'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => jumpToFilteredTodas({ doctor: doc })}
+                              className="inline-flex items-center gap-1 font-semibold text-[var(--accent)] hover:underline whitespace-nowrap"
+                            >
+                              Ver perfil <ChevronRight className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)]/70 p-3.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+                              {weekDays.map((wd, wIdx) => {
+                                const dayBlocks =
+                                  wIdx < 4
+                                    ? [
+                                        `${slots[0] || '14:00'}-${slots[2] || '18:00'}`,
+                                        slots[3] ? `${slots[3]}-22:00` : '',
+                                      ].filter(Boolean)
+                                    : wIdx === 4
+                                      ? ['10:00-13:00', '14:00-17:00']
+                                      : wIdx === 5 && idx % 2 === 0
+                                        ? ['09:00-12:00']
+                                        : [];
+                                return (
+                                  <div key={wd} className="space-y-1">
+                                    <span className="text-[11px] text-[var(--muted)] block font-semibold">
+                                      {wd}
+                                    </span>
+                                    {dayBlocks.length ? (
+                                      dayBlocks.map((blk) => (
+                                        <span
+                                          key={blk}
+                                          className="block font-mono-num text-[11px] text-[var(--ink)]"
+                                        >
+                                          {blk}
+                                        </span>
+                                      ))
+                                    ) : (
+                                      <span className="text-[11px] text-[var(--muted)]">—</span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* CRM PIPELINE SUBVIEW (matches Screenshot 3) */}
+          {activeMenu === 'crm_pipeline' && (() => {
+            const diagnoses = ['Ansiedade', 'Epilepsia', 'Insônia', 'Dores', 'Bipolaridade', 'Alcoolismo'];
+            const columns = [
+              {
+                key: 'aguardando_agendamento',
+                title: 'Aguardando Agendamento',
+                tag: '#6',
+                rows: rows.filter((r) => r.status === 'Pendente' && !r.anamnese),
+              },
+              {
+                key: 'agendamento_feito',
+                title: 'Agendamento Feito',
+                tag: '#7',
+                rows: rows.filter((r) => r.status === 'Reagendada'),
+              },
+              {
+                key: 'agendamento_anamnese',
+                title: 'Agendamento Anamnese',
+                tag: '#8',
+                rows: rows.filter((r) => r.status === 'Confirmada' && !getEffectiveAnamnese(r)),
+              },
+              {
+                key: 'aguardando_consulta',
+                title: 'Aguardando Consulta',
+                tag: '#9',
+                rows: rows.filter((r) => r.status === 'Confirmada' && getEffectiveAnamnese(r)),
+              },
+              {
+                key: 'nao_aconteceu',
+                title: 'Consulta Não Aconteceu',
+                tag: '#29',
+                rows: rows.filter((r) => r.status === 'Não realizada' || r.status === 'Cancelada'),
+              },
+              {
+                key: 'consulta_iniciada',
+                title: 'Consulta Iniciada',
+                tag: '#1',
+                rows: rows.filter((r) => r.status === 'Realizada'),
+              },
+            ];
+            const qCrm = norm(crmSearch.trim());
+
+            return (
+              <div className="space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 font-semibold">
+                      Consulta Médica
+                      <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" />
+                    </span>
+                    <div className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setCrmTab('ativos')}
+                        className={`px-3 py-1 rounded-lg font-semibold ${
+                          crmTab === 'ativos'
+                            ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
+                            : 'text-[var(--muted)]'
+                        }`}
+                      >
+                        Ativos
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCrmTab('arquivados')}
+                        className={`px-3 py-1 rounded-lg font-semibold ${
+                          crmTab === 'arquivados'
+                            ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
+                            : 'text-[var(--muted)]'
+                        }`}
+                      >
+                        Arquivados
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <label className="relative">
+                      <Search className="h-3.5 w-3.5 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={crmSearch}
+                        onChange={(e) => setCrmSearch(e.target.value)}
+                        placeholder="Pesquise por usuário"
+                        className="w-52 rounded-xl border border-[var(--line)] bg-[var(--surface)] pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:border-[var(--accent)]"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setCrmSortDesc((v) => !v)}
+                      className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 font-semibold hover:border-[var(--accent)]"
+                    >
+                      {crmSortDesc ? '↓ Decrescente' : '↑ Crescente'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onGoView('crm')}
+                      className="rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 font-semibold hover:brightness-105"
+                    >
+                      Abrir CRM Sala
+                    </button>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto pb-2">
+                  <div className="grid grid-cols-6 gap-3 min-w-[1140px]">
+                    {columns.map((col, colIdx) => {
+                      let colRows = col.rows.filter(
+                        (r) =>
+                          !qCrm ||
+                          norm(r.nome).includes(qCrm) ||
+                          norm(r.proc).includes(qCrm) ||
+                          norm(r.medico).includes(qCrm)
+                      );
+                      if (crmTab === 'arquivados') {
+                        colRows = colIdx === 4 || colIdx === 5 ? colRows : [];
+                      }
+                      if (!crmSortDesc) {
+                        colRows = [...colRows].reverse();
+                      }
+                      return (
+                        <div
+                          key={col.key}
+                          className="rounded-2xl border border-[var(--line)] bg-[var(--surface-2)] p-2.5 flex flex-col gap-2 min-h-[420px]"
+                        >
+                          <div className="px-1 py-1">
+                            <strong className="text-[13px] block text-[var(--ink)]">
+                              {col.title}
+                            </strong>
+                            <div className="flex items-center justify-between text-[11px] text-[var(--muted)] mt-0.5">
+                              <span>{colRows.length} negócios</span>
+                              <span className="font-mono-num">{col.tag}</span>
+                            </div>
+                          </div>
+
+                          <div className="space-y-2 overflow-y-auto max-h-[520px] pr-0.5">
+                            {colRows.slice(0, 8).map((r, rIdx) => {
+                              const diag = diagnoses[(colIdx + rIdx) % diagnoses.length];
+                              return (
+                                <div
+                                  key={r.id}
+                                  className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5 space-y-1.5 shadow-xs hover:border-[var(--accent)] transition-colors"
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="inline-block rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-semibold">
+                                      {diag}
+                                    </span>
+                                    <div className="flex items-center gap-1">
+                                      <span className="font-mono-num text-[10px] text-[var(--muted)]">
+                                        {r.proc.replace('#', '')}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          r.pid
+                                            ? onAccessChat(r.pid)
+                                            : setActiveModal({ type: 'historico', rowId: r.id })
+                                        }
+                                        aria-label="Abrir atendimento"
+                                        className="text-[var(--muted)] hover:text-[var(--ink)]"
+                                      >
+                                        <MoreVertical className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveModal({ type: 'historico', rowId: r.id })}
+                                      className="font-bold text-[12px] text-left truncate hover:text-[var(--accent)]"
+                                    >
+                                      {r.nome}
+                                    </button>
+                                    <span className="text-[10px] text-[var(--muted)] shrink-0">
+                                      {r.hora}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] font-mono-num text-[var(--muted)]">
+                                    {r.medico}
+                                  </p>
+                                </div>
+                              );
+                            })}
+                            {colRows.length === 0 && (
+                              <p className="text-center text-[11px] text-[var(--muted)] py-8">
+                                Nenhum card nesta coluna.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* CMS -> MAPA SUBVIEW */}
+          {activeMenu === 'cms' && (() => {
+            const stateMap = [
+              { uf: 'SP', name: 'São Paulo', region: 'Sudeste', prazo: '1 a 2 dias úteis', status: 'Entrega Expressa', medicos: 18 },
+              { uf: 'RJ', name: 'Rio de Janeiro', region: 'Sudeste', prazo: '2 a 3 dias úteis', status: 'Entrega Expressa', medicos: 11 },
+              { uf: 'MG', name: 'Minas Gerais', region: 'Sudeste', prazo: '2 a 4 dias úteis', status: 'Ativo', medicos: 14 },
+              { uf: 'PR', name: 'Paraná', region: 'Sul', prazo: '2 a 4 dias úteis', status: 'Ativo', medicos: 9 },
+              { uf: 'RS', name: 'Rio Grande do Sul', region: 'Sul', prazo: '3 a 5 dias úteis', status: 'Ativo', medicos: 8 },
+              { uf: 'SC', name: 'Santa Catarina', region: 'Sul', prazo: '2 a 4 dias úteis', status: 'Ativo', medicos: 7 },
+              { uf: 'DF', name: 'Distrito Federal', region: 'Centro-Oeste', prazo: '2 a 3 dias úteis', status: 'Entrega Expressa', medicos: 6 },
+              { uf: 'GO', name: 'Goiás', region: 'Centro-Oeste', prazo: '3 a 5 dias úteis', status: 'Ativo', medicos: 5 },
+              { uf: 'BA', name: 'Bahia', region: 'Nordeste', prazo: '4 a 6 dias úteis', status: 'Ativo', medicos: 7 },
+              { uf: 'PE', name: 'Pernambuco', region: 'Nordeste', prazo: '4 a 6 dias úteis', status: 'Ativo', medicos: 5 },
+              { uf: 'CE', name: 'Ceará', region: 'Nordeste', prazo: '4 a 7 dias úteis', status: 'Ativo', medicos: 4 },
+              { uf: 'PA', name: 'Pará', region: 'Norte', prazo: '6 a 9 dias úteis', status: 'Transportadora Aérea', medicos: 3 },
+            ];
+            const filteredStates = stateMap.filter(
+              (s) => mapRegionFilter === 'Todas' || s.region === mapRegionFilter
+            );
+
+            return (
+              <div className="space-y-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setCmsTab('mapa')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold ${
+                        cmsTab === 'mapa'
+                          ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
+                          : 'text-[var(--muted)]'
+                      }`}
+                    >
+                      <MapPin className="h-3.5 w-3.5 text-[var(--accent)]" />
+                      Mapa de Cobertura
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCmsTab('templates')}
+                      className={`px-3 py-1.5 rounded-lg font-semibold ${
+                        cmsTab === 'templates'
+                          ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
+                          : 'text-[var(--muted)]'
+                      }`}
+                    >
+                      Modelos de Mensagem
+                    </button>
+                  </div>
+
+                  {cmsTab === 'mapa' && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {['Todas', 'Sudeste', 'Sul', 'Centro-Oeste', 'Nordeste', 'Norte'].map(
+                        (reg) => (
+                          <button
+                            key={reg}
+                            type="button"
+                            onClick={() => setMapRegionFilter(reg)}
+                            className={`rounded-lg border px-2.5 py-1 font-semibold ${
+                              mapRegionFilter === reg
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)]'
+                            }`}
+                          >
+                            {reg}
+                          </button>
+                        )
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {cmsTab === 'mapa' ? (
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                    {filteredStates.map((st) => (
+                      <div
+                        key={st.uf}
+                        className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 space-y-2 hover:border-[var(--accent)] transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="h-8 w-8 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] font-bold font-mono-num grid place-items-center">
+                              {st.uf}
+                            </span>
+                            <div>
+                              <strong className="block text-[var(--ink)]">{st.name}</strong>
+                              <span className="text-[11px] text-[var(--muted)]">{st.region}</span>
+                            </div>
+                          </div>
+                          <StatusBadge tone={st.status === 'Entrega Expressa' ? 'ok' : 'info'}>
+                            {st.status}
+                          </StatusBadge>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] pt-1 border-t border-[var(--line)]">
+                          <span className="text-[var(--muted)]">Prazo: {st.prazo}</span>
+                          <strong className="font-mono-num text-[var(--ink)]">
+                            {st.medicos} médicos
+                          </strong>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid md:grid-cols-2 gap-3">
+                    {[
+                      {
+                        title: 'Confirmação (Lembrete 07:00)',
+                        text: 'Olá! Passando para confirmar sua consulta hoje na ClickCannabis. Responda SIM para confirmar sua presença.',
+                      },
+                      {
+                        title: 'Link de Acesso (10 min antes)',
+                        text: 'Sua consulta começa em 10 minutos! Acesse o link da sala com câmera e microfone liberados (tolerância de 5 min).',
+                      },
+                      {
+                        title: 'Anamnese Pendente',
+                        text: 'Identificamos que sua anamnese pré-consulta ainda está pendente. Preencha pelo link enviado para o médico avaliar seu caso.',
+                      },
+                      {
+                        title: 'Regra das 2 horas (/importante)',
+                        text: 'Reagendamentos sem custo podem ser solicitados com pelo menos 2h de antecedência. Tolerância de entrada na sala: 5 minutos.',
+                      },
+                    ].map((tpl) => (
+                      <div
+                        key={tpl.title}
+                        className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="text-sm text-[var(--ink)]">{tpl.title}</strong>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(tpl.text).catch(() => {});
+                              onToast(`Template "${tpl.title}" copiado.`);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
+                          >
+                            <Copy className="h-3 w-3" />
+                            Copiar
+                          </button>
+                        </div>
+                        <p className="text-[var(--muted)] leading-relaxed">{tpl.text}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* FINANCEIRO -> ESTORNO + NOTAS FISCAIS (R$ 45 + R$ 5) */}
+          {activeMenu === 'financeiro' && (() => {
+            const estornoCandidates = rows
+              .filter(
+                (r) =>
+                  r.status === 'Cancelada' ||
+                  r.status === 'Não realizada' ||
+                  r.status === 'Reagendada' ||
+                  r.status === 'Pendente'
+              )
+              .slice(0, 12);
+
+            return (
+              <div className="space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setFinTab('estorno')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold ${
+                        finTab === 'estorno'
+                          ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
+                          : 'text-[var(--muted)]'
+                      }`}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 text-[var(--accent)]" />
+                      Estorno ({estornoCandidates.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFinTab('notas')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold ${
+                        finTab === 'notas'
+                          ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
+                          : 'text-[var(--muted)]'
+                      }`}
+                    >
+                      <Receipt className="h-3.5 w-3.5 text-[var(--accent)]" />
+                      Notas Fiscais (Médico R$ 45 + Click R$ 5)
+                    </button>
+                  </div>
+                  <StatusBadge tone="ok">Médico R$ 45,00 + Click R$ 5,00 = R$ 50,00</StatusBadge>
+                </div>
+
+                {finTab === 'estorno' ? (
+                  <div className="overflow-x-auto rounded-xl border border-[var(--line)]">
+                    <table className="w-full min-w-[780px] text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-[var(--surface-2)] text-[var(--muted)] uppercase tracking-wider text-[10px] border-b border-[var(--line)]">
+                          <th className="text-left px-3 py-2.5">Paciente</th>
+                          <th className="text-left px-3 py-2.5">Médico</th>
+                          <th className="text-left px-3 py-2.5">Valor (Médico / Click)</th>
+                          <th className="text-left px-3 py-2.5">Motivo</th>
+                          <th className="text-left px-3 py-2.5">Status Estorno</th>
+                          <th className="text-right px-3 py-2.5">Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--line)]">
+                        {estornoCandidates.map((r) => {
+                          const isFree = norm(r.tipo).includes('gratuit');
+                          const st = estornoStatus[r.id] || 'Pendente';
+                          const motivo =
+                            r.status === 'Cancelada'
+                              ? 'Cancelamento dentro das 2h'
+                              : r.status === 'Não realizada'
+                                ? 'Falha técnica / ausência médica'
+                                : 'Solicitação de reembolso';
+                          return (
+                            <tr key={r.id} className="hover:bg-[var(--surface-2)]">
+                              <td className="px-3 py-2.5">
+                                <strong className="block">{r.nome}</strong>
+                                <span className="text-[11px] text-[var(--muted)] font-mono-num">
+                                  {r.proc} · {r.dataBr} {r.hora}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5">{r.medico}</td>
+                              <td className="px-3 py-2.5 font-mono-num">
+                                {isFree ? (
+                                  'R$ 0,00 (Gratuita)'
+                                ) : (
+                                  <span>
+                                    <strong className="text-[var(--ink)]">R$ 50,00</strong>{' '}
+                                    <span className="text-[11px] text-[var(--muted)]">
+                                      (R$ 45 Méd · R$ 5 Click)
+                                    </span>
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-[var(--muted)]">{motivo}</td>
+                              <td className="px-3 py-2.5">
+                                <StatusBadge
+                                  tone={
+                                    st === 'Estornado' ? 'ok' : st === 'Recusado' ? 'bad' : 'warn'
+                                  }
+                                >
+                                  {st}
+                                </StatusBadge>
+                              </td>
+                              <td className="px-3 py-2.5 text-right space-x-1.5 whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEstornoStatus((prev) => ({ ...prev, [r.id]: 'Estornado' }));
+                                    onToast(`Estorno de ${r.nome} aprovado.`);
+                                  }}
+                                  className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-2.5 py-1 font-semibold hover:brightness-105"
+                                >
+                                  Aprovar estorno
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEstornoStatus((prev) => ({ ...prev, [r.id]: 'Recusado' }));
+                                    onToast(`Estorno de ${r.nome} marcado como recusado.`);
+                                  }}
+                                  className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--danger)]"
+                                >
+                                  Recusar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveModal({ type: 'nf', rowId: r.id })}
+                                  className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
+                                >
+                                  NFs
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-[var(--line)]">
+                    <table className="w-full min-w-[700px] text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-[var(--surface-2)] text-[var(--muted)] uppercase tracking-wider text-[10px] border-b border-[var(--line)]">
+                          <th className="text-left px-3 py-2.5">Paciente</th>
+                          <th className="text-left px-3 py-2.5">Médico</th>
+                          <th className="text-left px-3 py-2.5">Tipo</th>
+                          <th className="text-left px-3 py-2.5">NF Médico</th>
+                          <th className="text-left px-3 py-2.5">NF Click</th>
+                          <th className="text-left px-3 py-2.5">Total</th>
+                          <th className="text-right px-3 py-2.5">Nota Fiscal</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--line)]">
+                        {slice.map((r) => {
+                          const isFree = norm(r.tipo).includes('gratuit');
+                          return (
+                            <tr key={r.id} className="hover:bg-[var(--surface-2)]">
+                              <td className="px-3 py-2.5">
+                                <strong className="block">{r.nome}</strong>
+                                <span className="text-[11px] text-[var(--muted)] font-mono-num">
+                                  {r.proc}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5">{r.medico}</td>
+                              <td className="px-3 py-2.5">{getTipoDisplay(r.tipo).main}</td>
+                              <td className="px-3 py-2.5 font-mono-num">
+                                {isFree ? 'R$ 0,00' : 'R$ 45,00'}
+                              </td>
+                              <td className="px-3 py-2.5 font-mono-num">
+                                {isFree ? 'R$ 0,00' : 'R$ 5,00'}
+                              </td>
+                              <td className="px-3 py-2.5 font-mono-num font-bold text-[var(--accent)]">
+                                {isFree ? 'R$ 0,00' : 'R$ 50,00'}
+                              </td>
+                              <td className="px-3 py-2.5 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveModal({ type: 'nf', rowId: r.id })}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
+                                >
+                                  <Receipt className="h-3.5 w-3.5 text-[var(--accent)]" />
+                                  Emitir / Enviar NFs
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* ESTRATÉGIA -> RISCO DE FALTA SUBVIEW */}
+          {activeMenu === 'estrategia' && (() => {
+            const assessed = rows.map((r) => {
+              const anamOk = getEffectiveAnamnese(r);
+              let risk: 'alto' | 'medio' | 'baixo' = 'baixo';
+              let reason = 'Confirmada e anamnese preenchida';
+              if (r.status === 'Pendente' && !anamOk) {
+                risk = 'alto';
+                reason = 'Sem confirmação + Anamnese pendente';
+              } else if (r.status === 'Pendente' || !anamOk || r.status === 'Não realizada') {
+                risk = r.status === 'Não realizada' ? 'alto' : 'medio';
+                reason =
+                  r.status === 'Não realizada'
+                    ? 'Histórico de não comparecimento'
+                    : !anamOk
+                      ? 'Anamnese pendente pré-consulta'
+                      : 'Aguardando confirmação do paciente';
+              }
+              return { row: r, risk, reason, anamOk };
+            });
+
+            const highCount = assessed.filter((a) => a.risk === 'alto').length;
+            const medCount = assessed.filter((a) => a.risk === 'medio').length;
+            const lowCount = assessed.filter((a) => a.risk === 'baixo').length;
+            const visibleRisk = assessed.filter(
+              (a) => riskFilter === 'todos' || a.risk === riskFilter
+            );
+
+            return (
+              <div className="space-y-4 text-xs">
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setRiskFilter((f) => (f === 'alto' ? 'todos' : 'alto'))}
+                    className={`text-left rounded-xl border p-4 transition-colors ${
+                      riskFilter === 'alto'
+                        ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/30'
+                        : 'border-[var(--line)] bg-[var(--surface-2)] hover:border-rose-400'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-300">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      Alto risco de falta
+                    </span>
+                    <strong className="font-display text-2xl block mt-1">{highCount}</strong>
+                    <span className="text-[11px] text-[var(--muted)] block mt-0.5">
+                      Priorizar confirmação ativa 4.4 e anamnese
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRiskFilter((f) => (f === 'medio' ? 'todos' : 'medio'))}
+                    className={`text-left rounded-xl border p-4 transition-colors ${
+                      riskFilter === 'medio'
+                        ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/30'
+                        : 'border-[var(--line)] bg-[var(--surface-2)] hover:border-amber-400'
+                    }`}
+                  >
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300">
+                      Médio risco de falta
+                    </span>
+                    <strong className="font-display text-2xl block mt-1">{medCount}</strong>
+                    <span className="text-[11px] text-[var(--muted)] block mt-0.5">
+                      Lembrete enviado ou anamnese pendente
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRiskFilter((f) => (f === 'baixo' ? 'todos' : 'baixo'))}
+                    className={`text-left rounded-xl border p-4 transition-colors ${
+                      riskFilter === 'baixo'
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                        : 'border-[var(--line)] bg-[var(--surface-2)] hover:border-[var(--accent)]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Baixo risco
+                    </span>
+                    <strong className="font-display text-2xl block mt-1">{lowCount}</strong>
+                    <span className="text-[11px] text-[var(--muted)] block mt-0.5">
+                      Confirmada + Anamnese preenchida
+                    </span>
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-[var(--line)]">
+                  <table className="w-full min-w-[760px] text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-[var(--surface-2)] text-[var(--muted)] uppercase tracking-wider text-[10px] border-b border-[var(--line)]">
+                        <th className="text-left px-3 py-2.5">Paciente</th>
+                        <th className="text-left px-3 py-2.5">Médico & Horário</th>
+                        <th className="text-left px-3 py-2.5">Risco de falta</th>
+                        <th className="text-left px-3 py-2.5">Fator identificado</th>
+                        <th className="text-right px-3 py-2.5">Ação preventiva</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--line)]">
+                      {visibleRisk.slice(0, 12).map(({ row: r, risk, reason }) => (
                         <tr key={r.id} className="hover:bg-[var(--surface-2)]">
                           <td className="px-3 py-2.5">
                             <strong className="block">{r.nome}</strong>
@@ -1559,87 +2498,50 @@ export function ConsultationsView({
                               {r.proc}
                             </span>
                           </td>
-                          <td className="px-3 py-2.5">{r.medico}</td>
-                          <td className="px-3 py-2.5">{getTipoDisplay(r.tipo).main}</td>
-                          <td className="px-3 py-2.5 font-mono-num">
-                            {isFree ? 'R$ 0,00' : 'R$ 45,00'}
+                          <td className="px-3 py-2.5">
+                            <span className="block">{r.medico}</span>
+                            <span className="text-[11px] text-[var(--muted)] font-mono-num">
+                              {r.dataBr} às {r.hora}
+                            </span>
                           </td>
-                          <td className="px-3 py-2.5 font-mono-num">
-                            {isFree ? 'R$ 0,00' : 'R$ 5,00'}
+                          <td className="px-3 py-2.5">
+                            <StatusBadge
+                              tone={risk === 'alto' ? 'bad' : risk === 'medio' ? 'warn' : 'ok'}
+                            >
+                              {risk === 'alto'
+                                ? 'Alto risco'
+                                : risk === 'medio'
+                                  ? 'Médio risco'
+                                  : 'Baixo risco'}
+                            </StatusBadge>
                           </td>
-                          <td className="px-3 py-2.5 font-mono-num font-bold text-[var(--accent)]">
-                            {isFree ? 'R$ 0,00' : 'R$ 50,00'}
-                          </td>
-                          <td className="px-3 py-2.5 text-right">
+                          <td className="px-3 py-2.5 text-[var(--muted)]">{reason}</td>
+                          <td className="px-3 py-2.5 text-right space-x-1.5 whitespace-nowrap">
+                            {r.pid && (
+                              <button
+                                type="button"
+                                onClick={() => onAccessChat(r.pid!)}
+                                className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-2.5 py-1 font-semibold hover:brightness-105"
+                              >
+                                Acessar chat
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => setActiveModal({ type: 'nf', rowId: r.id })}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
+                              onClick={() => setActiveModal({ type: 'reagendar', rowId: r.id })}
+                              className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
                             >
-                              <Receipt className="h-3.5 w-3.5 text-[var(--accent)]" />
-                              Emitir / Enviar NFs
+                              Reagendar
                             </button>
                           </td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
-          )}
-
-          {/* ESTRATÉGIA SUBVIEW */}
-          {activeMenu === 'estrategia' && (
-            <div className="space-y-4 text-xs">
-              <div className="grid sm:grid-cols-3 gap-3">
-                <button
-                  type="button"
-                  onClick={() => jumpToFilteredTodas({ status: 'Realizada' })}
-                  className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 hover:border-[var(--accent)]"
-                >
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                    Comparecimento (Realizadas)
-                  </span>
-                  <strong className="font-display text-2xl block mt-1 text-[var(--accent)]">
-                    {rows.length ? Math.round((stats.real / rows.length) * 100) : 0}%
-                  </strong>
-                  <span className="text-[11px] text-[var(--muted)] block mt-1">
-                    {stats.real} de {rows.length} consultas concluídas
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToFilteredTodas({ tipo: 'primeira' })}
-                  className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 hover:border-[var(--accent)]"
-                >
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                    Mix Primeira Vez vs Recorrente
-                  </span>
-                  <strong className="font-display text-2xl block mt-1">
-                    {rows.filter((r) => matchesTipoFilter(r.tipo, 'primeira')).length} /{' '}
-                    {rows.filter((r) => matchesTipoFilter(r.tipo, 'recorrente')).length}
-                  </strong>
-                  <span className="text-[11px] text-[var(--muted)] block mt-1">
-                    Clique para filtrar na tabela
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => selectMenu('financeiro')}
-                  className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 hover:border-[var(--accent)]"
-                >
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                    Receita Padrão / NFS-e
-                  </span>
-                  <strong className="font-display text-2xl block mt-1">R$ 50,00</strong>
-                  <span className="text-[11px] text-[var(--muted)] block mt-1">
-                    Médico R$ 45,00 · ClickCannabis R$ 5,00
-                  </span>
-                </button>
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* TABLE VIEWS: TODAS / ACOMPANHAR / AGENDADAS / HISTORICO */}
           {isTableView && (

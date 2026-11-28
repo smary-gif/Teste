@@ -66,11 +66,6 @@ const NAV_ITEMS: NavItemDef[] = [
     icon: <RefreshCw className="h-4 w-4 shrink-0" />,
   },
   {
-    id: 'simulacao',
-    label: 'Simulador de IA (Treino)',
-    icon: <Bot className="h-4 w-4 shrink-0" />,
-  },
-  {
     id: 'subsetores',
     label: 'Passo a Passo Subsetores',
     icon: <ListChecks className="h-4 w-4 shrink-0" />,
@@ -91,10 +86,15 @@ const NAV_ITEMS: NavItemDef[] = [
     icon: <Heart className="h-4 w-4 shrink-0" />,
   },
   {
+    id: 'simulacao',
+    label: 'Simulador de IA (Treino)',
+    icon: <Bot className="h-4 w-4 shrink-0" />,
+    section: 'Operação Simulada',
+  },
+  {
     id: 'solicitacoes',
     label: 'Solicitações',
     icon: <Columns3 className="h-4 w-4 shrink-0" />,
-    section: 'Operação Simulada',
   },
   {
     id: 'confirmacao',
@@ -132,15 +132,11 @@ export function Sidebar({
   traineeUnlocked,
   darkMode,
   onToggleTheme,
-  traineeName,
-  collaborators,
-  onChangeTraineeName,
   googleUser,
   googleAuthLoading,
   onGoogleSignIn,
   onGoogleSignOut,
 }: SidebarProps) {
-  const lockGoogleSelect = Boolean(googleUser) && !isAdmin;
 
   return (
     <aside
@@ -233,30 +229,6 @@ export function Sidebar({
               onClick={onGoogleSignIn}
               className="w-full"
             />
-          )}
-        </div>
-
-        <div className="px-1">
-          <span className="block text-[10px] font-semibold text-[var(--nav-muted)] mb-1">
-            {isAdmin ? 'Acompanhar trainee' : 'Colaboradora ativa'}
-          </span>
-          {lockGoogleSelect ? (
-            <div className="w-full rounded-lg bg-[#102d1d] border border-[rgba(143,232,156,0.25)] px-2.5 py-1.5 text-xs font-semibold text-[var(--nav-ink)] truncate">
-              {traineeName}
-            </div>
-          ) : (
-            <select
-              value={traineeName}
-              onChange={(e) => onChangeTraineeName(e.target.value)}
-              aria-label="Selecionar colaboradora ativa"
-              className="w-full rounded-lg bg-[#102d1d] border border-[rgba(143,232,156,0.25)] px-2.5 py-1.5 text-xs text-[var(--nav-ink)] focus:outline-none focus:border-[var(--mint)]"
-            >
-              {collaborators.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
           )}
         </div>
 
