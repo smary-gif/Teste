@@ -98,7 +98,7 @@ export function GoogleAccessModal({
       <div className="w-full max-w-[440px] rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl overflow-hidden">
         <div className="px-6 pt-6 pb-5 border-b border-[var(--line)] flex items-start justify-between gap-3">
           <div className="space-y-3">
-            <ClickCannabisLogo subtitle="Academia Corporativa · Acesso" />
+            <ClickCannabisLogo subtitle="Central de Treinamentos" />
             <div>
               <h2 id="google-access-title" className="text-xl font-bold text-[var(--ink)]">
                 Acessar Central de Treinamentos

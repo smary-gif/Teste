@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Bot, MessageCircle, Send, Trash2, X } from 'lucide-react';
-import { DEFAULT_LEADERSHIP, EQUIPE } from '../data/defaults';
+import { ADMIN_DIRECTORY, DEFAULT_LEADERSHIP, EQUIPE } from '../data/defaults';
 import type {
   MentorshipChatMsg,
   MentorshipComment,
@@ -15,6 +15,8 @@ interface MentorshipViewProps {
   traineeName: string;
   teamSubsectors?: Record<string, string>;
   onChangeMemberSubsector?: (memberName: string, nextSubsector: string) => void;
+  mentorsByPerson?: Record<string, string>;
+  onChangeMentor?: (personKey: string, mentorName: string) => void;
   commentsByPerson: Record<string, MentorshipComment[]>;
   onAddComment: (personKey: string, comment: MentorshipComment) => void;
   onDeleteComment: (personKey: string, commentId: string) => void;
@@ -48,6 +50,8 @@ export function MentorshipView({
   traineeName,
   teamSubsectors = {},
   onChangeMemberSubsector,
+  mentorsByPerson = {},
+  onChangeMentor,
   commentsByPerson,
   onAddComment,
   onDeleteComment,
@@ -67,6 +71,14 @@ export function MentorshipView({
     subsetor: teamSubsectors[m.nome] || m.subsetor,
   }));
 
+  const mentorOptions = Array.from(
+    new Set([
+      ...ADMIN_DIRECTORY.map((a) => a.label),
+      cfg.madrinha.nome || 'Andréia',
+      ...EQUIPE.map((m) => m.nome),
+    ])
+  );
+
   const bySub = resolvedMembers.reduce<Record<string, typeof resolvedMembers>>((acc, m) => {
     (acc[m.subsetor] = acc[m.subsetor] || []).push(m);
     return acc;
@@ -82,6 +94,7 @@ export function MentorshipView({
   const displaySub = isAdmin
     ? activeMember.subsetor
     : matchedTraineeMember?.subsetor || 'Programa Trainee (3 Dias)';
+  const activeMentor = mentorsByPerson[activeKey] || cfg.madrinha.nome || 'Andréia';
 
   const comments = commentsByPerson[activeKey] || [];
   const chatMsgs = chatsByPerson[activeKey] || [];
@@ -92,7 +105,7 @@ export function MentorshipView({
       id: `mc_${Date.now()}`,
       tipo,
       texto: texto.trim(),
-      autor: cfg.madrinha.nome || 'Madrinha',
+      autor: activeMentor,
       ts: Date.now(),
     });
     setTexto('');
@@ -204,35 +217,61 @@ export function MentorshipView({
             <div className="h-14 w-14 rounded-full bg-[var(--accent)] text-[var(--accent-ink)] font-bold text-lg grid place-items-center shrink-0">
               {initials(displayName)}
             </div>
-            <div className="min-w-0 flex-1 space-y-1">
+            <div className="min-w-0 flex-1 space-y-1.5">
               <h2 className="text-lg font-bold truncate">{displayName}</h2>
               <p className="text-xs text-[var(--muted)]">
-                {displaySub} · Treinadora:{' '}
-                <strong className="text-[var(--ink)]">{cfg.madrinha.nome}</strong>
+                {displaySub} · Padrinho/Madrinha:{' '}
+                <strong className="text-[var(--ink)]">{activeMentor}</strong>
               </p>
-              {onChangeMemberSubsector && (isAdmin || matchedTraineeMember) && (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <span className="text-[11px] font-semibold text-[var(--muted)]">
-                    Subsetor atual:
-                  </span>
-                  <select
-                    value={isAdmin ? activeMember.subsetor : matchedTraineeMember!.subsetor}
-                    onChange={(e) =>
-                      handleSubsectorUpdate(
-                        isAdmin ? activeMember.nome : matchedTraineeMember!.nome,
-                        e.target.value
-                      )
-                    }
-                    className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold focus:outline-none focus:border-[var(--accent)]"
-                  >
-                    {SUBSECTOR_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                {onChangeMentor && (
+                  <label className="inline-flex items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-[var(--muted)]">
+                      Quem vai apadrinhar:
+                    </span>
+                    <select
+                      value={activeMentor}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        onChangeMentor(activeKey, next);
+                        onToast(`${next} selecionado(a) para apadrinhar ${displayName}.`);
+                      }}
+                      aria-label="Selecionar quem vai apadrinhar"
+                      className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold focus:outline-none focus:border-[var(--accent)]"
+                    >
+                      {mentorOptions.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {onChangeMemberSubsector && (isAdmin || matchedTraineeMember) && (
+                  <label className="inline-flex items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-[var(--muted)]">
+                      Subsetor atual:
+                    </span>
+                    <select
+                      value={isAdmin ? activeMember.subsetor : matchedTraineeMember!.subsetor}
+                      onChange={(e) =>
+                        handleSubsectorUpdate(
+                          isAdmin ? activeMember.nome : matchedTraineeMember!.nome,
+                          e.target.value
+                        )
+                      }
+                      className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold focus:outline-none focus:border-[var(--accent)]"
+                    >
+                      {SUBSECTOR_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {onOpenQuickSim && (
@@ -253,7 +292,7 @@ export function MentorshipView({
                 <MessageCircle className="h-4 w-4" />
                 {isAdmin
                   ? `Conversar com ${activeMember?.apelido}`
-                  : `Falar com a treinadora (${cfg.madrinha.nome})`}
+                  : `Falar com ${activeMentor}`}
               </button>
             </div>
           </section>
@@ -346,11 +385,11 @@ export function MentorshipView({
           <aside className="bg-[var(--surface)] w-full max-w-[460px] h-full flex flex-col shadow-2xl border-l border-[var(--line)]">
             <div className="p-4 border-b border-[var(--line)] flex items-center gap-3">
               <div className="h-9 w-9 rounded-full bg-[var(--accent)] text-[var(--accent-ink)] font-bold text-xs grid place-items-center shrink-0">
-                {initials(isAdmin ? displayName : cfg.madrinha.nome)}
+                {initials(isAdmin ? displayName : activeMentor)}
               </div>
               <div className="min-w-0 flex-1">
                 <strong className="text-sm block truncate">
-                  {isAdmin ? displayName : cfg.madrinha.nome}
+                  {isAdmin ? displayName : activeMentor}
                 </strong>
                 <span className="text-xs text-[var(--muted)] block">
                   Chat privado · Dúvidas do treinamento

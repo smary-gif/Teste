@@ -3,6 +3,7 @@ import {
   Award,
   Bot,
   Calendar,
+  CalendarClock,
   CheckCircle2,
   Columns3,
   Heart,
@@ -105,6 +106,11 @@ const NAV_ITEMS: NavItemDef[] = [
     id: 'consultas',
     label: 'Consultas',
     icon: <Calendar className="h-4 w-4 shrink-0" />,
+  },
+  {
+    id: 'reagendar',
+    label: 'A reagendar',
+    icon: <CalendarClock className="h-4 w-4 shrink-0" />,
   },
   {
     id: 'crm',

@@ -55,7 +55,7 @@ export function TopEnterpriseBar({
     <header className="no-print sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--surface)]/95 backdrop-blur-xs px-4 md:px-6 py-2.5">
       <div className="max-w-[1460px] mx-auto flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
-          <ClickCannabisLogo subtitle="Academia Corporativa · Trainee" />
+          <ClickCannabisLogo />
           <span className="hidden sm:inline text-[var(--line)]">/</span>
           {isAdmin && (
             <button

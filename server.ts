@@ -316,6 +316,7 @@ async function startServer() {
         'reciclagemByPerson',
         'trilhaData',
         'cronoRecords',
+        'mentorsByPerson',
       ]) {
         const m = mergeRecordField(field);
         if (m !== undefined) merged[field] = m;

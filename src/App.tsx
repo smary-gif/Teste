@@ -11,6 +11,7 @@ import { MentorshipView } from './components/MentorshipView';
 import { NegotiationModal } from './components/NegotiationModal';
 import { PhoneDialerOverlay } from './components/PhoneDialerOverlay';
 import { QuickSimulatorDrawer } from './components/QuickSimulatorDrawer';
+import { ReagendarView } from './components/ReagendarView';
 import { ReciclagemView } from './components/ReciclagemView';
 import { ScheduleView } from './components/ScheduleView';
 import { Sidebar } from './components/Sidebar';
@@ -216,6 +217,9 @@ export default function App() {
   const [teamSubsectors, setTeamSubsectors] = useState<Record<string, string>>(() =>
     loadStorage<Record<string, string>>('ct_team_subs_v1', {})
   );
+  const [mentorsByPerson, setMentorsByPerson] = useState<Record<string, string>>(() =>
+    loadStorage<Record<string, string>>('ct_apad_mentors_v1', {})
+  );
   const [videoOverrides, setVideoOverrides] = useState<Record<string, EditableVideoScript>>({});
   const [sharedSceneAudios, setSharedSceneAudios] = useState<Record<string, string>>({});
   const [sharedVoiceProfile, setSharedVoiceProfile] = useState<AiVoiceProfile | null>(null);
@@ -360,6 +364,13 @@ export default function App() {
         setCronoRecords((prev) => {
           const next = { ...prev, ...data.cronoRecords };
           saveStorage('ct_crono_v1', next);
+          return next;
+        });
+      }
+      if (data.mentorsByPerson) {
+        setMentorsByPerson((prev) => {
+          const next = { ...prev, ...data.mentorsByPerson };
+          saveStorage('ct_apad_mentors_v1', next);
           return next;
         });
       }
@@ -1419,6 +1430,18 @@ export default function App() {
             />
           )}
 
+          {view === 'reagendar' && (
+            <ReagendarView
+              patients={patients}
+              consultations={consultations}
+              onOpenPatientChat={handleOpenPatientFromOutside}
+              onOpenNegotiation={(pid) => setCrmNegPatientId(pid)}
+              onStartCall={handleRequestCall}
+              onUpdateConsultation={(rowId, patch) => handleUpdateConsultation(rowId, patch)}
+              onToast={showToast}
+            />
+          )}
+
           {view === 'crm' && (
             <CrmView
               patients={patients}
@@ -1473,6 +1496,13 @@ export default function App() {
               traineeName={activeCollaborator}
               teamSubsectors={teamSubsectors}
               onChangeMemberSubsector={handleChangeMemberSubsector}
+              mentorsByPerson={mentorsByPerson}
+              onChangeMentor={(personKey, mentorName) => {
+                const updated = { ...mentorsByPerson, [personKey]: mentorName };
+                setMentorsByPerson(updated);
+                saveStorage('ct_apad_mentors_v1', updated);
+                void persistSharedContent({ mentorsByPerson: { [personKey]: mentorName } });
+              }}
               commentsByPerson={mentorshipComments}
               onAddComment={(key, comment) => {
                 const updated = {

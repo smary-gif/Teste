@@ -6,6 +6,7 @@ export type AppView =
   | 'solicitacoes'
   | 'confirmacao'
   | 'consultas'
+  | 'reagendar'
   | 'crm'
   | 'trilha'
   | 'treinamento'
@@ -401,6 +402,7 @@ export interface SharedPortalContent {
   reciclagemByPerson?: Record<string, ReciclagemPersonProgress>;
   trilhaData?: Record<string, TrilhaStore>;
   cronoRecords?: Record<string, CronoRecord>;
+  mentorsByPerson?: Record<string, string>;
   customCollaborators?: string[];
   updatedAt?: number;
 }

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpDown,
   ArrowUpRight,
   BarChart3,
   Bot,
@@ -17,6 +18,7 @@ import {
   FileText,
   History,
   Home,
+  Info,
   LayoutGrid,
   MapPin,
   MessageSquare,
@@ -24,12 +26,12 @@ import {
   Receipt,
   RefreshCw,
   Repeat,
-  RotateCcw,
   Search,
   Settings,
   SlidersHorizontal,
   Stethoscope,
   Target,
+  User,
   UserCog,
   UserPlus,
   Users,
@@ -155,10 +157,9 @@ const MENU_META: Record<
     subtitle: 'Mapa de cobertura por estado, prazos de entrega e regras operacionais.',
   },
   financeiro: {
-    breadcrumb: 'Home / Financeiro / Estorno',
-    title: 'Financeiro · Estorno',
-    subtitle:
-      'Gerencie solicitações de estorno e emissão das Notas Fiscais (Médico R$ 45,00 + Click R$ 5,00).',
+    breadcrumb: 'Home / Financeiro / Estornos',
+    title: 'Estornos',
+    subtitle: 'Acompanhe e execute as solicitações de estorno dos pacientes.',
   },
   estrategia: {
     breadcrumb: 'Home / Estratégia / Risco de falta',
@@ -280,12 +281,28 @@ export function ConsultationsView({
   const [crmTab, setCrmTab] = useState<'ativos' | 'arquivados'>('ativos');
   const [crmSearch, setCrmSearch] = useState('');
   const [crmSortDesc, setCrmSortDesc] = useState(true);
-  const [cmsTab, setCmsTab] = useState<'mapa' | 'templates'>('mapa');
   const [mapRegionFilter, setMapRegionFilter] = useState<string>('Todas');
-  const [finTab, setFinTab] = useState<'estorno' | 'notas'>('estorno');
-  const [estornoStatus, setEstornoStatus] = useState<
-    Record<string, 'Pendente' | 'Estornado' | 'Recusado'>
+  const [estornoTab, setEstornoTab] = useState<'consulta' | 'orcamento'>('consulta');
+  const [estornoSearch, setEstornoSearch] = useState('');
+  const [estornoFilterOpen, setEstornoFilterOpen] = useState(false);
+  const [estornoStatusFilter, setEstornoStatusFilter] = useState<
+    'todos' | 'Pendente' | 'Estornado' | 'Recusado'
+  >('todos');
+  const [estornoMenuRowId, setEstornoMenuRowId] = useState<string | null>(null);
+  const [estornoDetails, setEstornoDetails] = useState<
+    Record<
+      string,
+      {
+        status: 'Pendente' | 'Estornado' | 'Recusado';
+        valorEstorno: string;
+        tipo: string;
+        solicitadoPor: string;
+        devolucao: string;
+        dataSol: string;
+      }
+    >
   >({});
+  const [tipoDropdownOpen, setTipoDropdownOpen] = useState(false);
   const [riskFilter, setRiskFilter] = useState<'todos' | 'alto' | 'medio' | 'baixo'>('todos');
 
   const qNorm = norm(query.trim());
@@ -469,16 +486,6 @@ export function ConsultationsView({
     setPage(1);
   };
 
-  const clearAllFilters = () => {
-    setTagStatus(false);
-    setStatusFilter('todos');
-    setDoctorFilter('todos');
-    setTipoFilter('todos');
-    setAnamneseFilter('todos');
-    setApplied(null);
-    setPage(1);
-  };
-
   const jumpToFilteredTodas = (opts: {
     status?: string;
     doctor?: string;
@@ -654,22 +661,19 @@ export function ConsultationsView({
                 <button
                   type="button"
                   onClick={() => selectMenu('dashboard')}
-                  className="text-left px-2.5 py-1.5 rounded-r-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
+                  className={`text-left px-2.5 py-1.5 rounded-r-lg transition-colors ${
+                    activeMenu === 'dashboard'
+                      ? 'bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                  }`}
                 >
                   Indicadores Gerais
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToFilteredTodas({ tipo: 'primeira' })}
-                  className="text-left px-2.5 py-1.5 rounded-r-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
-                >
-                  Primeira vez vs Recorrente
                 </button>
               </div>
             )}
           </div>
 
-          {/* Médicos Accordion */}
+          {/* Médicos Accordion -> Agenda dos Médicos */}
           <div>
             <button
               type="button"
@@ -703,25 +707,19 @@ export function ConsultationsView({
                 <button
                   type="button"
                   onClick={() => selectMenu('medicos')}
-                  className="text-left px-2.5 py-1.5 rounded-r-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
+                  className={`text-left px-2.5 py-1.5 rounded-r-lg transition-colors ${
+                    activeMenu === 'medicos'
+                      ? 'bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                  }`}
                 >
                   Agenda dos Médicos
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAgendaDoc(doctorFilter !== 'todos' ? doctorFilter : allDoctors[0] || MEDS[0]);
-                    setAgendaModalOpen(true);
-                  }}
-                  className="text-left px-2.5 py-1.5 rounded-r-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
-                >
-                  Horários Livres Hoje
                 </button>
               </div>
             )}
           </div>
 
-          {/* CRM Accordion */}
+          {/* CRM Accordion -> Pipeline */}
           <div>
             <button
               type="button"
@@ -763,13 +761,6 @@ export function ConsultationsView({
                 >
                   Pipeline
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onGoView('crm')}
-                  className="text-left px-2.5 py-1.5 rounded-r-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
-                >
-                  CRM Operacional (Sala)
-                </button>
               </div>
             )}
           </div>
@@ -780,7 +771,6 @@ export function ConsultationsView({
               type="button"
               onClick={() => {
                 selectMenu('cms');
-                setCmsTab('mapa');
                 toggleGroup('cms');
               }}
               aria-expanded={openGroups.cms}
@@ -808,31 +798,14 @@ export function ConsultationsView({
               <div className="ml-5 pl-3 border-l border-[var(--line)] flex flex-col gap-0.5 my-1 text-xs">
                 <button
                   type="button"
-                  onClick={() => {
-                    setCmsTab('mapa');
-                    selectMenu('cms');
-                  }}
+                  onClick={() => selectMenu('cms')}
                   className={`text-left px-2.5 py-1.5 rounded-r-lg transition-colors ${
-                    activeMenu === 'cms' && cmsTab === 'mapa'
+                    activeMenu === 'cms'
                       ? 'bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
                       : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
                   }`}
                 >
                   Mapa
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCmsTab('templates');
-                    selectMenu('cms');
-                  }}
-                  className={`text-left px-2.5 py-1.5 rounded-r-lg transition-colors ${
-                    activeMenu === 'cms' && cmsTab === 'templates'
-                      ? 'bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
-                      : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  Modelos (/importante)
                 </button>
               </div>
             )}
@@ -844,7 +817,6 @@ export function ConsultationsView({
               type="button"
               onClick={() => {
                 selectMenu('financeiro');
-                setFinTab('estorno');
                 toggleGroup('financeiro');
               }}
               aria-expanded={openGroups.financeiro}
@@ -872,31 +844,14 @@ export function ConsultationsView({
               <div className="ml-5 pl-3 border-l border-[var(--line)] flex flex-col gap-0.5 my-1 text-xs">
                 <button
                   type="button"
-                  onClick={() => {
-                    setFinTab('estorno');
-                    selectMenu('financeiro');
-                  }}
+                  onClick={() => selectMenu('financeiro')}
                   className={`text-left px-2.5 py-1.5 rounded-r-lg transition-colors ${
-                    activeMenu === 'financeiro' && finTab === 'estorno'
+                    activeMenu === 'financeiro'
                       ? 'bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
                       : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
                   }`}
                 >
                   Estorno
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFinTab('notas');
-                    selectMenu('financeiro');
-                  }}
-                  className={`text-left px-2.5 py-1.5 rounded-r-lg transition-colors ${
-                    activeMenu === 'financeiro' && finTab === 'notas'
-                      ? 'bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
-                      : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  Notas Fiscais (R$ 45 + R$ 5)
                 </button>
               </div>
             )}
@@ -984,17 +939,19 @@ export function ConsultationsView({
                   Ir para Todas as consultas
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  setAgendaDoc(doctorFilter !== 'todos' ? doctorFilter : allDoctors[0] || MEDS[0]);
-                  setAgendaModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)] whitespace-nowrap"
-              >
-                <Settings className="h-3.5 w-3.5 text-[var(--accent)]" />
-                <span>Configurar agenda</span>
-              </button>
+              {activeMenu !== 'financeiro' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAgendaDoc(doctorFilter !== 'todos' ? doctorFilter : allDoctors[0] || MEDS[0]);
+                    setAgendaModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)] whitespace-nowrap"
+                >
+                  <Settings className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  <span>Configurar agenda</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -2052,7 +2009,7 @@ export function ConsultationsView({
             );
           })()}
 
-          {/* CMS -> MAPA SUBVIEW */}
+          {/* CMS -> MAPA SUBVIEW (somente Mapa) */}
           {activeMenu === 'cms' && (() => {
             const stateMap = [
               { uf: 'SP', name: 'São Paulo', region: 'Sudeste', prazo: '1 a 2 dias úteis', status: 'Entrega Expressa', medicos: 18 },
@@ -2075,317 +2032,515 @@ export function ConsultationsView({
             return (
               <div className="space-y-4 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setCmsTab('mapa')}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold ${
-                        cmsTab === 'mapa'
-                          ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
-                          : 'text-[var(--muted)]'
-                      }`}
-                    >
-                      <MapPin className="h-3.5 w-3.5 text-[var(--accent)]" />
-                      Mapa de Cobertura
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCmsTab('templates')}
-                      className={`px-3 py-1.5 rounded-lg font-semibold ${
-                        cmsTab === 'templates'
-                          ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
-                          : 'text-[var(--muted)]'
-                      }`}
-                    >
-                      Modelos de Mensagem
-                    </button>
-                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold text-[var(--ink)]">
+                    <MapPin className="h-3.5 w-3.5 text-[var(--accent)]" />
+                    Mapa de Cobertura
+                  </span>
 
-                  {cmsTab === 'mapa' && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {['Todas', 'Sudeste', 'Sul', 'Centro-Oeste', 'Nordeste', 'Norte'].map(
-                        (reg) => (
-                          <button
-                            key={reg}
-                            type="button"
-                            onClick={() => setMapRegionFilter(reg)}
-                            className={`rounded-lg border px-2.5 py-1 font-semibold ${
-                              mapRegionFilter === reg
-                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                                : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)]'
-                            }`}
-                          >
-                            {reg}
-                          </button>
-                        )
-                      )}
-                    </div>
-                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Todas', 'Sudeste', 'Sul', 'Centro-Oeste', 'Nordeste', 'Norte'].map((reg) => (
+                      <button
+                        key={reg}
+                        type="button"
+                        onClick={() => setMapRegionFilter(reg)}
+                        className={`rounded-lg border px-2.5 py-1 font-semibold ${
+                          mapRegionFilter === reg
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)]'
+                        }`}
+                      >
+                        {reg}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                {cmsTab === 'mapa' ? (
-                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-                    {filteredStates.map((st) => (
-                      <div
-                        key={st.uf}
-                        className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 space-y-2 hover:border-[var(--accent)] transition-colors"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="h-8 w-8 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] font-bold font-mono-num grid place-items-center">
-                              {st.uf}
-                            </span>
-                            <div>
-                              <strong className="block text-[var(--ink)]">{st.name}</strong>
-                              <span className="text-[11px] text-[var(--muted)]">{st.region}</span>
-                            </div>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                  {filteredStates.map((st) => (
+                    <div
+                      key={st.uf}
+                      className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 space-y-2 hover:border-[var(--accent)] transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="h-8 w-8 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] font-bold font-mono-num grid place-items-center">
+                            {st.uf}
+                          </span>
+                          <div>
+                            <strong className="block text-[var(--ink)]">{st.name}</strong>
+                            <span className="text-[11px] text-[var(--muted)]">{st.region}</span>
                           </div>
-                          <StatusBadge tone={st.status === 'Entrega Expressa' ? 'ok' : 'info'}>
-                            {st.status}
-                          </StatusBadge>
                         </div>
-                        <div className="flex items-center justify-between text-[11px] pt-1 border-t border-[var(--line)]">
-                          <span className="text-[var(--muted)]">Prazo: {st.prazo}</span>
-                          <strong className="font-mono-num text-[var(--ink)]">
-                            {st.medicos} médicos
-                          </strong>
-                        </div>
+                        <StatusBadge tone={st.status === 'Entrega Expressa' ? 'ok' : 'info'}>
+                          {st.status}
+                        </StatusBadge>
                       </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="grid md:grid-cols-2 gap-3">
-                    {[
-                      {
-                        title: 'Confirmação (Lembrete 07:00)',
-                        text: 'Olá! Passando para confirmar sua consulta hoje na ClickCannabis. Responda SIM para confirmar sua presença.',
-                      },
-                      {
-                        title: 'Link de Acesso (10 min antes)',
-                        text: 'Sua consulta começa em 10 minutos! Acesse o link da sala com câmera e microfone liberados (tolerância de 5 min).',
-                      },
-                      {
-                        title: 'Anamnese Pendente',
-                        text: 'Identificamos que sua anamnese pré-consulta ainda está pendente. Preencha pelo link enviado para o médico avaliar seu caso.',
-                      },
-                      {
-                        title: 'Regra das 2 horas (/importante)',
-                        text: 'Reagendamentos sem custo podem ser solicitados com pelo menos 2h de antecedência. Tolerância de entrada na sala: 5 minutos.',
-                      },
-                    ].map((tpl) => (
-                      <div
-                        key={tpl.title}
-                        className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 space-y-2"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <strong className="text-sm text-[var(--ink)]">{tpl.title}</strong>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(tpl.text).catch(() => {});
-                              onToast(`Template "${tpl.title}" copiado.`);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
-                          >
-                            <Copy className="h-3 w-3" />
-                            Copiar
-                          </button>
-                        </div>
-                        <p className="text-[var(--muted)] leading-relaxed">{tpl.text}</p>
+                      <div className="flex items-center justify-between text-[11px] pt-1 border-t border-[var(--line)]">
+                        <span className="text-[var(--muted)]">Prazo: {st.prazo}</span>
+                        <strong className="font-mono-num text-[var(--ink)]">
+                          {st.medicos} médicos
+                        </strong>
                       </div>
-                    ))}
-                  </div>
-                )}
+                    </div>
+                  ))}
+                </div>
               </div>
             );
           })()}
 
-          {/* FINANCEIRO -> ESTORNO + NOTAS FISCAIS (R$ 45 + R$ 5) */}
+          {/* FINANCEIRO -> ESTORNOS (matches Screenshot 1) */}
           {activeMenu === 'financeiro' && (() => {
-            const estornoCandidates = rows
-              .filter(
-                (r) =>
-                  r.status === 'Cancelada' ||
-                  r.status === 'Não realizada' ||
-                  r.status === 'Reagendada' ||
-                  r.status === 'Pendente'
-              )
-              .slice(0, 12);
+            interface EstornoItemRow {
+              id: string;
+              paymentId: string;
+              paciente: string;
+              pacienteId: string;
+              dataCompra: string;
+              valorOrcamento: string;
+              valorPago: string;
+              metodo: string;
+              pid?: string | null;
+              rowId?: string;
+            }
+
+            const baseConsultaRows: EstornoItemRow[] = [
+              {
+                id: 'est_275806',
+                paymentId: '#275806',
+                paciente: 'Rodrigo',
+                pacienteId: '#632053',
+                dataCompra: '28/11/2026',
+                valorOrcamento: 'R$ 50,00',
+                valorPago: 'R$ 50,00',
+                metodo: 'Pix',
+                pid: rows[0]?.pid,
+                rowId: rows[0]?.id,
+              },
+              {
+                id: 'est_275805',
+                paymentId: '#275805',
+                paciente: 'Ana Moreira',
+                pacienteId: '#897461',
+                dataCompra: '28/11/2026',
+                valorOrcamento: 'R$ 50,00',
+                valorPago: 'R$ 50,00',
+                metodo: 'Pix',
+                pid: rows[1]?.pid,
+                rowId: rows[1]?.id,
+              },
+              {
+                id: 'est_275799',
+                paymentId: '#275799',
+                paciente: 'Rafael Stein',
+                pacienteId: '#899334',
+                dataCompra: '28/11/2026',
+                valorOrcamento: 'R$ 50,00',
+                valorPago: 'R$ 50,00',
+                metodo: 'Pix',
+                pid: rows[2]?.pid,
+                rowId: rows[2]?.id,
+              },
+              {
+                id: 'est_275798',
+                paymentId: '#275798',
+                paciente: 'Maicon damacena',
+                pacienteId: '#874033',
+                dataCompra: '28/11/2026',
+                valorOrcamento: 'R$ 50,00',
+                valorPago: 'R$ 50,00',
+                metodo: 'Pix',
+                pid: rows[3]?.pid,
+                rowId: rows[3]?.id,
+              },
+              {
+                id: 'est_275797',
+                paymentId: '#275797',
+                paciente: 'Maria Inês Lameu Vieira Moreno',
+                pacienteId: '#583741',
+                dataCompra: '28/11/2026',
+                valorOrcamento: 'R$ 50,00',
+                valorPago: 'R$ 50,00',
+                metodo: 'Pix',
+                pid: rows[4]?.pid,
+                rowId: rows[4]?.id,
+              },
+              {
+                id: 'est_275793',
+                paymentId: '#275793',
+                paciente: 'WELB',
+                pacienteId: '#894786',
+                dataCompra: '28/11/2026',
+                valorOrcamento: 'R$ 50,00',
+                valorPago: 'R$ 50,00',
+                metodo: 'Pix',
+                pid: rows[5]?.pid,
+                rowId: rows[5]?.id,
+              },
+              {
+                id: 'est_275785',
+                paymentId: '#275785',
+                paciente: 'Marco Antonio da Silva Siqueira Filho',
+                pacienteId: '#323553',
+                dataCompra: '28/11/2026',
+                valorOrcamento: 'R$ 50,00',
+                valorPago: 'R$ 50,00',
+                metodo: 'Pix',
+                pid: rows[6]?.pid,
+                rowId: rows[6]?.id,
+              },
+            ];
+
+            const baseOrcamentoRows: EstornoItemRow[] = [
+              {
+                id: 'orc_109888',
+                paymentId: '#109888',
+                paciente: 'Camila Ferreira Santos',
+                pacienteId: '#512904',
+                dataCompra: '28/11/2026',
+                valorOrcamento: 'R$ 380,00',
+                valorPago: 'R$ 380,00',
+                metodo: 'Pix',
+                pid: rows[0]?.pid,
+                rowId: rows[0]?.id,
+              },
+              {
+                id: 'orc_109881',
+                paymentId: '#109881',
+                paciente: 'Lucas Eduardo Ribeiro',
+                pacienteId: '#448120',
+                dataCompra: '27/11/2026',
+                valorOrcamento: 'R$ 540,00',
+                valorPago: 'R$ 540,00',
+                metodo: 'Cartão',
+                pid: rows[1]?.pid,
+                rowId: rows[1]?.id,
+              },
+              {
+                id: 'orc_109874',
+                paymentId: '#109874',
+                paciente: 'Patrícia Gomes Oliveira',
+                pacienteId: '#398412',
+                dataCompra: '27/11/2026',
+                valorOrcamento: 'R$ 290,00',
+                valorPago: 'R$ 290,00',
+                metodo: 'Pix',
+                pid: rows[2]?.pid,
+                rowId: rows[2]?.id,
+              },
+            ];
+
+            const activePool = estornoTab === 'consulta' ? baseConsultaRows : baseOrcamentoRows;
+            const qEst = norm(estornoSearch.trim());
+            const visibleEstornos = activePool.filter((item) => {
+              const detail = estornoDetails[item.id];
+              const curStatus = detail?.status || 'Pendente';
+              if (estornoStatusFilter !== 'todos' && curStatus !== estornoStatusFilter) {
+                return false;
+              }
+              if (
+                qEst &&
+                !norm(item.paciente).includes(qEst) &&
+                !norm(item.paymentId).includes(qEst) &&
+                !norm(item.pacienteId).includes(qEst)
+              ) {
+                return false;
+              }
+              return true;
+            });
 
             return (
-              <div className="space-y-3 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-0.5">
+              <div className="space-y-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-1">
                     <button
                       type="button"
-                      onClick={() => setFinTab('estorno')}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold ${
-                        finTab === 'estorno'
+                      onClick={() => {
+                        setEstornoTab('consulta');
+                        setEstornoMenuRowId(null);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
+                        estornoTab === 'consulta'
                           ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
-                          : 'text-[var(--muted)]'
+                          : 'text-[var(--muted)] hover:text-[var(--ink)]'
                       }`}
                     >
-                      <RotateCcw className="h-3.5 w-3.5 text-[var(--accent)]" />
-                      Estorno ({estornoCandidates.length})
+                      Estornos de consulta (200916)
                     </button>
                     <button
                       type="button"
-                      onClick={() => setFinTab('notas')}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold ${
-                        finTab === 'notas'
+                      onClick={() => {
+                        setEstornoTab('orcamento');
+                        setEstornoMenuRowId(null);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
+                        estornoTab === 'orcamento'
                           ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
-                          : 'text-[var(--muted)]'
+                          : 'text-[var(--muted)] hover:text-[var(--ink)]'
                       }`}
                     >
-                      <Receipt className="h-3.5 w-3.5 text-[var(--accent)]" />
-                      Notas Fiscais (Médico R$ 45 + Click R$ 5)
+                      Estornos de orçamento (109888)
                     </button>
                   </div>
-                  <StatusBadge tone="ok">Médico R$ 45,00 + Click R$ 5,00 = R$ 50,00</StatusBadge>
+
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <label className="relative">
+                      <Search className="h-3.5 w-3.5 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={estornoSearch}
+                        onChange={(e) => setEstornoSearch(e.target.value)}
+                        placeholder="Pesquisar pacientes"
+                        aria-label="Pesquisar pacientes nos estornos"
+                        className="w-52 rounded-xl border border-[var(--line)] bg-[var(--surface)] pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:border-[var(--accent)]"
+                      />
+                    </label>
+
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setEstornoFilterOpen((o) => !o)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-semibold ${
+                          estornoStatusFilter !== 'todos'
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)]'
+                        }`}
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        Filtrar
+                      </button>
+
+                      {estornoFilterOpen && (
+                        <div className="absolute right-0 top-full mt-2 w-56 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-3 z-30 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-[var(--ink)]">Status do estorno</span>
+                            <button
+                              type="button"
+                              onClick={() => setEstornoFilterOpen(false)}
+                              className="text-[var(--muted)] hover:text-[var(--ink)]"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          {(['todos', 'Pendente', 'Estornado', 'Recusado'] as const).map((st) => (
+                            <button
+                              key={st}
+                              type="button"
+                              onClick={() => {
+                                setEstornoStatusFilter(st);
+                                setEstornoFilterOpen(false);
+                              }}
+                              className={`w-full text-left px-2.5 py-1.5 rounded-lg font-medium ${
+                                estornoStatusFilter === st
+                                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                                  : 'hover:bg-[var(--surface-2)]'
+                              }`}
+                            >
+                              {st === 'todos' ? 'Todos' : st}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
-                {finTab === 'estorno' ? (
-                  <div className="overflow-x-auto rounded-xl border border-[var(--line)]">
-                    <table className="w-full min-w-[780px] text-xs border-collapse">
-                      <thead>
-                        <tr className="bg-[var(--surface-2)] text-[var(--muted)] uppercase tracking-wider text-[10px] border-b border-[var(--line)]">
-                          <th className="text-left px-3 py-2.5">Paciente</th>
-                          <th className="text-left px-3 py-2.5">Médico</th>
-                          <th className="text-left px-3 py-2.5">Valor (Médico / Click)</th>
-                          <th className="text-left px-3 py-2.5">Motivo</th>
-                          <th className="text-left px-3 py-2.5">Status Estorno</th>
-                          <th className="text-right px-3 py-2.5">Ações</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[var(--line)]">
-                        {estornoCandidates.map((r) => {
-                          const isFree = norm(r.tipo).includes('gratuit');
-                          const st = estornoStatus[r.id] || 'Pendente';
-                          const motivo =
-                            r.status === 'Cancelada'
-                              ? 'Cancelamento dentro das 2h'
-                              : r.status === 'Não realizada'
-                                ? 'Falha técnica / ausência médica'
-                                : 'Solicitação de reembolso';
-                          return (
-                            <tr key={r.id} className="hover:bg-[var(--surface-2)]">
-                              <td className="px-3 py-2.5">
-                                <strong className="block">{r.nome}</strong>
-                                <span className="text-[11px] text-[var(--muted)] font-mono-num">
-                                  {r.proc} · {r.dataBr} {r.hora}
+                <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
+                  <table className="w-full min-w-[1160px] text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-[var(--surface-2)]/70 text-[var(--muted)] text-[11px] font-medium border-b border-[var(--line)]">
+                        <th className="text-left px-3.5 py-3 whitespace-nowrap">ID pagamento</th>
+                        <th className="text-left px-3.5 py-3 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1">
+                            Paciente <ArrowUpDown className="h-3 w-3 opacity-60" />
+                          </span>
+                        </th>
+                        <th className="text-left px-3.5 py-3 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1">
+                            Data da compra <ArrowUpDown className="h-3 w-3 opacity-60" />
+                          </span>
+                        </th>
+                        <th className="text-left px-3.5 py-3 whitespace-nowrap">Valor do orçamento</th>
+                        <th className="text-left px-3.5 py-3 whitespace-nowrap">Valor pago pelo paciente</th>
+                        <th className="text-left px-3.5 py-3 whitespace-nowrap">Valor do estorno</th>
+                        <th className="text-left px-3.5 py-3 whitespace-nowrap">Tipo</th>
+                        <th className="text-left px-3.5 py-3 whitespace-nowrap">Status do estorno</th>
+                        <th className="text-left px-3.5 py-3 whitespace-nowrap">Solicitado por</th>
+                        <th className="text-left px-3.5 py-3 whitespace-nowrap">
+                          <span
+                            className="inline-flex items-center gap-1"
+                            title="Prazo e forma de devolução ao paciente via Pix"
+                          >
+                            Devolução ao paciente <Info className="h-3 w-3 opacity-70" />
+                          </span>
+                        </th>
+                        <th className="text-left px-3.5 py-3 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1">
+                            Data da solicitação <ArrowUpDown className="h-3 w-3 opacity-60" />
+                          </span>
+                        </th>
+                        <th className="w-10 px-2 py-3" />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--line)]">
+                      {visibleEstornos.map((item) => {
+                        const detail = estornoDetails[item.id];
+                        return (
+                          <tr key={item.id} className="hover:bg-[var(--surface-2)]/60">
+                            <td className="px-3.5 py-3 font-mono-num text-[var(--muted)]">
+                              {item.paymentId}
+                            </td>
+                            <td className="px-3.5 py-3">
+                              <div className="flex items-center gap-2.5 min-w-[180px]">
+                                <span className="h-7 w-7 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 grid place-items-center shrink-0">
+                                  <User className="h-3.5 w-3.5" />
                                 </span>
-                              </td>
-                              <td className="px-3 py-2.5">{r.medico}</td>
-                              <td className="px-3 py-2.5 font-mono-num">
-                                {isFree ? (
-                                  'R$ 0,00 (Gratuita)'
-                                ) : (
-                                  <span>
-                                    <strong className="text-[var(--ink)]">R$ 50,00</strong>{' '}
-                                    <span className="text-[11px] text-[var(--muted)]">
-                                      (R$ 45 Méd · R$ 5 Click)
-                                    </span>
+                                <div className="min-w-0">
+                                  <strong className="block text-[var(--ink)] font-medium leading-snug">
+                                    {item.paciente}
+                                  </strong>
+                                  <span className="text-[11px] text-[var(--muted)] font-mono-num">
+                                    ID: {item.pacienteId}
                                   </span>
-                                )}
-                              </td>
-                              <td className="px-3 py-2.5 text-[var(--muted)]">{motivo}</td>
-                              <td className="px-3 py-2.5">
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-3.5 py-3 font-mono-num text-[var(--ink)]">
+                              {item.dataCompra}
+                            </td>
+                            <td className="px-3.5 py-3 font-mono-num text-[var(--ink)]">
+                              {item.valorOrcamento}
+                            </td>
+                            <td className="px-3.5 py-3">
+                              <span className="block font-mono-num text-[var(--ink)]">
+                                {item.valorPago}
+                              </span>
+                              <span className="block text-[11px] text-[var(--muted)]">
+                                {item.metodo}
+                              </span>
+                            </td>
+                            <td className="px-3.5 py-3 font-mono-num text-[var(--muted)]">
+                              {detail?.valorEstorno || '-'}
+                            </td>
+                            <td className="px-3.5 py-3 text-[var(--muted)]">
+                              {detail?.tipo || '-'}
+                            </td>
+                            <td className="px-3.5 py-3">
+                              {detail ? (
                                 <StatusBadge
                                   tone={
-                                    st === 'Estornado' ? 'ok' : st === 'Recusado' ? 'bad' : 'warn'
+                                    detail.status === 'Estornado'
+                                      ? 'ok'
+                                      : detail.status === 'Recusado'
+                                        ? 'bad'
+                                        : 'warn'
                                   }
                                 >
-                                  {st}
+                                  {detail.status}
                                 </StatusBadge>
-                              </td>
-                              <td className="px-3 py-2.5 text-right space-x-1.5 whitespace-nowrap">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEstornoStatus((prev) => ({ ...prev, [r.id]: 'Estornado' }));
-                                    onToast(`Estorno de ${r.nome} aprovado.`);
-                                  }}
-                                  className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-2.5 py-1 font-semibold hover:brightness-105"
-                                >
-                                  Aprovar estorno
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEstornoStatus((prev) => ({ ...prev, [r.id]: 'Recusado' }));
-                                    onToast(`Estorno de ${r.nome} marcado como recusado.`);
-                                  }}
-                                  className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--danger)]"
-                                >
-                                  Recusar
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveModal({ type: 'nf', rowId: r.id })}
-                                  className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
-                                >
-                                  NFs
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto rounded-xl border border-[var(--line)]">
-                    <table className="w-full min-w-[700px] text-xs border-collapse">
-                      <thead>
-                        <tr className="bg-[var(--surface-2)] text-[var(--muted)] uppercase tracking-wider text-[10px] border-b border-[var(--line)]">
-                          <th className="text-left px-3 py-2.5">Paciente</th>
-                          <th className="text-left px-3 py-2.5">Médico</th>
-                          <th className="text-left px-3 py-2.5">Tipo</th>
-                          <th className="text-left px-3 py-2.5">NF Médico</th>
-                          <th className="text-left px-3 py-2.5">NF Click</th>
-                          <th className="text-left px-3 py-2.5">Total</th>
-                          <th className="text-right px-3 py-2.5">Nota Fiscal</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[var(--line)]">
-                        {slice.map((r) => {
-                          const isFree = norm(r.tipo).includes('gratuit');
-                          return (
-                            <tr key={r.id} className="hover:bg-[var(--surface-2)]">
-                              <td className="px-3 py-2.5">
-                                <strong className="block">{r.nome}</strong>
-                                <span className="text-[11px] text-[var(--muted)] font-mono-num">
-                                  {r.proc}
-                                </span>
-                              </td>
-                              <td className="px-3 py-2.5">{r.medico}</td>
-                              <td className="px-3 py-2.5">{getTipoDisplay(r.tipo).main}</td>
-                              <td className="px-3 py-2.5 font-mono-num">
-                                {isFree ? 'R$ 0,00' : 'R$ 45,00'}
-                              </td>
-                              <td className="px-3 py-2.5 font-mono-num">
-                                {isFree ? 'R$ 0,00' : 'R$ 5,00'}
-                              </td>
-                              <td className="px-3 py-2.5 font-mono-num font-bold text-[var(--accent)]">
-                                {isFree ? 'R$ 0,00' : 'R$ 50,00'}
-                              </td>
-                              <td className="px-3 py-2.5 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveModal({ type: 'nf', rowId: r.id })}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
-                                >
-                                  <Receipt className="h-3.5 w-3.5 text-[var(--accent)]" />
-                                  Emitir / Enviar NFs
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                              ) : (
+                                <span className="text-[var(--muted)]">-</span>
+                              )}
+                            </td>
+                            <td className="px-3.5 py-3 text-[var(--muted)]">
+                              {detail?.solicitadoPor || '-'}
+                            </td>
+                            <td className="px-3.5 py-3 text-[var(--muted)]">
+                              {detail?.devolucao || '-'}
+                            </td>
+                            <td className="px-3.5 py-3 font-mono-num text-[var(--muted)]">
+                              {detail?.dataSol || '-'}
+                            </td>
+                            <td className="px-2 py-3 text-right relative">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEstornoMenuRowId((prev) =>
+                                    prev === item.id ? null : item.id
+                                  )
+                                }
+                                aria-label={`Ações de estorno para ${item.paciente}`}
+                                className="h-7 w-7 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                              >
+                                <MoreVertical className="h-3.5 w-3.5" />
+                              </button>
+
+                              {estornoMenuRowId === item.id && (
+                                <div className="absolute right-4 top-full mt-1 w-56 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl py-1 z-30 text-left text-xs">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEstornoDetails((prev) => ({
+                                        ...prev,
+                                        [item.id]: {
+                                          status: 'Estornado',
+                                          valorEstorno: item.valorPago,
+                                          tipo: 'Integral',
+                                          solicitadoPor: 'Atendimento',
+                                          devolucao: `${item.metodo} (em até 24h)`,
+                                          dataSol: item.dataCompra,
+                                        },
+                                      }));
+                                      setEstornoMenuRowId(null);
+                                      onToast(`Estorno integral de ${item.paciente} aprovado.`);
+                                    }}
+                                    className="w-full text-left px-3 py-1.5 hover:bg-[var(--surface-2)] font-semibold text-[var(--accent)]"
+                                  >
+                                    Aprovar estorno integral ({item.valorPago})
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEstornoDetails((prev) => ({
+                                        ...prev,
+                                        [item.id]: {
+                                          status: 'Recusado',
+                                          valorEstorno: 'R$ 0,00',
+                                          tipo: 'Regra 2h',
+                                          solicitadoPor: 'Atendimento',
+                                          devolucao: 'Não aplicável',
+                                          dataSol: item.dataCompra,
+                                        },
+                                      }));
+                                      setEstornoMenuRowId(null);
+                                      onToast(`Estorno de ${item.paciente} recusado (regra das 2h).`);
+                                    }}
+                                    className="w-full text-left px-3 py-1.5 hover:bg-[var(--surface-2)] text-[var(--danger)]"
+                                  >
+                                    Recusar estorno
+                                  </button>
+                                  {item.rowId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEstornoMenuRowId(null);
+                                        setActiveModal({ type: 'nf', rowId: item.rowId! });
+                                      }}
+                                      className="w-full text-left px-3 py-1.5 hover:bg-[var(--surface-2)]"
+                                    >
+                                      Ver Nota Fiscal (R$ 45 + R$ 5)
+                                    </button>
+                                  )}
+                                  {item.pid && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEstornoMenuRowId(null);
+                                        onAccessChat(item.pid!);
+                                      }}
+                                      className="w-full text-left px-3 py-1.5 hover:bg-[var(--surface-2)]"
+                                    >
+                                      Acessar chat
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             );
           })()}
@@ -2591,23 +2746,34 @@ export function ConsultationsView({
                     <>
                       <div
                         className="fixed inset-0 z-20"
-                        onClick={() => setFilterOpen(false)}
+                        onClick={() => {
+                          setTipoDropdownOpen(false);
+                          setFilterOpen(false);
+                        }}
                       />
-                      <div className="absolute right-0 top-full mt-2 w-[330px] rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl p-4 z-30 space-y-3.5 text-xs">
+                      <div className="absolute right-0 top-full mt-2 w-[340px] rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl p-4 z-30 space-y-4 text-xs">
                         <div className="flex items-center justify-between">
-                          <strong className="text-sm">Filtrar consultas</strong>
+                          <strong className="text-base font-semibold text-[var(--ink)]">
+                            Filtros
+                          </strong>
                           <button
                             type="button"
-                            onClick={() => setFilterOpen(false)}
+                            onClick={() => {
+                              setTipoDropdownOpen(false);
+                              setFilterOpen(false);
+                            }}
                             aria-label="Fechar filtros"
-                            className="h-7 w-7 rounded-lg border border-[var(--line)] grid place-items-center"
+                            className="h-7 w-7 rounded-lg grid place-items-center text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)]"
                           >
-                            <X className="h-3.5 w-3.5" />
+                            <X className="h-4 w-4" />
                           </button>
                         </div>
 
                         <div className="space-y-1.5">
-                          <label htmlFor="flt-medico" className="block font-bold text-[var(--ink)]">
+                          <label
+                            htmlFor="flt-medico"
+                            className="block font-medium text-[var(--ink)]"
+                          >
                             Médico
                           </label>
                           <select
@@ -2617,9 +2783,11 @@ export function ConsultationsView({
                               setDoctorFilter(e.target.value);
                               setPage(1);
                             }}
-                            className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                            className={`w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 text-xs focus:outline-none focus:border-blue-500 ${
+                              doctorFilter === 'todos' ? 'text-[var(--muted)]' : 'text-[var(--ink)]'
+                            }`}
                           >
-                            <option value="todos">Todos os médicos</option>
+                            <option value="todos">Selecione o médico</option>
                             {allDoctors.map((doc) => (
                               <option key={doc} value={doc}>
                                 {doc}
@@ -2628,117 +2796,87 @@ export function ConsultationsView({
                           </select>
                         </div>
 
-                        <div className="space-y-1.5">
-                          <span className="block font-bold text-[var(--ink)]">Tipo de consulta</span>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            {(
-                              [
-                                ['todos', 'Todos os tipos'],
-                                ['primeira', 'Primeira vez'],
-                                ['recorrente', 'Recorrente'],
-                                ['gratuita', 'Gratuita'],
-                              ] as Array<[ConsultTipoFilter, string]>
-                            ).map(([key, label]) => (
-                              <button
-                                key={key}
-                                type="button"
-                                onClick={() => {
-                                  setTipoFilter(key);
-                                  setPage(1);
-                                }}
-                                className={`rounded-lg border px-2.5 py-1.5 font-semibold text-left transition-colors ${
-                                  tipoFilter === key
-                                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                                    : 'border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink)] hover:border-[var(--accent)]'
-                                }`}
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </div>
+                        <div className="space-y-1.5 relative">
+                          <span className="block font-medium text-[var(--ink)]">
+                            Tipo de consulta
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setTipoDropdownOpen((o) => !o)}
+                            aria-expanded={tipoDropdownOpen}
+                            className={`w-full flex items-center justify-between rounded-xl border px-3 py-2.5 text-xs transition-colors ${
+                              tipoDropdownOpen
+                                ? 'border-blue-500 ring-2 ring-blue-500/20'
+                                : 'border-[var(--line)] hover:border-[var(--accent)]'
+                            } bg-[var(--surface)]`}
+                          >
+                            <span
+                              className={
+                                tipoFilter === 'todos'
+                                  ? 'text-[var(--muted)]'
+                                  : 'text-[var(--ink)] font-medium'
+                              }
+                            >
+                              {tipoFilter === 'primeira'
+                                ? 'Primeira'
+                                : tipoFilter === 'recorrente'
+                                  ? 'Recorrência'
+                                  : tipoFilter === 'gratuita'
+                                    ? 'Gratuita'
+                                    : 'Selecione o tipo'}
+                            </span>
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 text-[var(--muted)] transition-transform ${
+                                tipoDropdownOpen ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+
+                          {tipoDropdownOpen && (
+                            <div className="mt-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-lg py-1.5 overflow-hidden">
+                              {(
+                                [
+                                  ['primeira', 'Primeira'],
+                                  ['recorrente', 'Recorrência'],
+                                ] as Array<[ConsultTipoFilter, string]>
+                              ).map(([key, label]) => (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  onClick={() => {
+                                    setTipoFilter((prev) => (prev === key ? 'todos' : key));
+                                    setTipoDropdownOpen(false);
+                                    setPage(1);
+                                  }}
+                                  className={`w-full text-left px-3.5 py-2 text-xs transition-colors ${
+                                    tipoFilter === key
+                                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                                      : 'text-[var(--ink)] hover:bg-[var(--surface-2)]'
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
 
-                        {activeMenu === 'todas' && (
-                          <div className="space-y-1.5">
-                            <label htmlFor="flt-status" className="block font-bold text-[var(--ink)]">
-                              Status
-                            </label>
-                            <select
-                              id="flt-status"
-                              value={
-                                statusFilter !== 'todos'
-                                  ? statusFilter
-                                  : tagStatus
-                                    ? 'Confirmada'
-                                    : 'todos'
-                              }
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setTagStatus(false);
-                                setStatusFilter(val);
+                        {(doctorFilter !== 'todos' || tipoFilter !== 'todos') && (
+                          <div className="flex justify-end pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDoctorFilter('todos');
+                                setTipoFilter('todos');
+                                setTipoDropdownOpen(false);
                                 setPage(1);
                               }}
-                              className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--ink)]"
+                              className="text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)]"
                             >
-                              <option value="todos">Todos os status</option>
-                              <option value="Confirmada">Confirmada</option>
-                              <option value="Pendente">Pendente</option>
-                              <option value="Reagendada">Reagendada</option>
-                              <option value="Realizada">Realizada</option>
-                              <option value="Não realizada">Não realizada</option>
-                              <option value="Cancelada">Cancelada</option>
-                            </select>
+                              Limpar filtros
+                            </button>
                           </div>
                         )}
-
-                        <div className="space-y-1.5">
-                          <span className="block font-bold text-[var(--ink)]">Anamnese</span>
-                          <div className="flex gap-1.5">
-                            {(
-                              [
-                                ['todos', 'Todas'],
-                                ['ok', 'Preenchida'],
-                                ['pendente', 'Não preenchida'],
-                              ] as const
-                            ).map(([k, lbl]) => (
-                              <button
-                                key={k}
-                                type="button"
-                                onClick={() => {
-                                  setAnamneseFilter(k);
-                                  setPage(1);
-                                }}
-                                className={`flex-1 rounded-lg border px-2 py-1.5 font-semibold ${
-                                  anamneseFilter === k
-                                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                                    : 'border-[var(--line)] bg-[var(--surface-2)]'
-                                }`}
-                              >
-                                {lbl}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="flex gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              clearAllFilters();
-                              setFilterOpen(false);
-                            }}
-                            className="flex-1 rounded-xl border border-[var(--line)] py-2 font-semibold hover:border-[var(--accent)]"
-                          >
-                            Limpar tudo
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setFilterOpen(false)}
-                            className="flex-1 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] py-2 font-semibold"
-                          >
-                            Aplicar
-                          </button>
-                        </div>
                       </div>
                     </>
                   )}
