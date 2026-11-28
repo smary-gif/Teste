@@ -532,7 +532,7 @@ function makeHistory(k: number, forceEntrega?: boolean) {
   const n = k % 3;
   for (let j = 0; j < n; j++) {
     consultas.push({
-      num: `#${284100 + k * 3 + j}`,
+      num: `#${280100 + k * 3 + j}`,
       data: `${pad(3 + j * 9)}/${pad(((k + j) % 9) + 1)}/2026`,
       tipo: ['Consulta Médica', 'Gratuita', 'Recorrência'][(k + j) % 3],
       medico: MEDS[(k + j + 1) % MEDS.length],

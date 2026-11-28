@@ -849,7 +849,7 @@ export function NegotiationModal({
               <>
                 {consultas.map((c, idx) => (
                   <div
-                    key={c.num}
+                    key={`${c.num}-${c.isActive ? 'active' : 'hist'}-${idx}`}
                     className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3 relative"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1256,9 +1256,9 @@ export function NegotiationModal({
             {tab === 'entregas' && (
               <div className="space-y-3">
                 {patient.hist.entregas.length ? (
-                  patient.hist.entregas.map((e) => (
+                  patient.hist.entregas.map((e, idx) => (
                     <div
-                      key={e.pedido}
+                      key={`${e.pedido}-${idx}`}
                       className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 space-y-1.5 text-xs"
                     >
                       <div className="flex items-center justify-between">
