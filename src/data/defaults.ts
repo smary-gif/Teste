@@ -714,8 +714,40 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
         });
       }
 
-      if (sc.first) {
+      if (p.key === 'confirmacao' && (i === 1 || i === 2 || i === 4 || i === 5)) {
+        if (i === 2 || i === 5) {
+          p.msgs.push({
+            id: nextId(),
+            from: 'pac',
+            text: 'Olá, recebi o lembrete aqui.',
+            t: '18:10',
+          });
+        }
+        p.msgs.push({
+          id: nextId(),
+          from: 'pac',
+          text: 'Confirmar presença!',
+          t: i === 2 ? '18:12' : '18:09',
+        });
+        p.hora = i === 2 ? '18:12' : '18:09';
+        p.unread = true;
+      } else if (sc.first) {
         p.msgs.push({ id: nextId(), from: 'pac', text: sc.first, t: nowTime() });
+        if (i === 1 || i === 4) {
+          p.unread = true;
+        } else if (i === 2 || i === 5) {
+          p.msgs.push({
+            id: nextId(),
+            from: 'pac',
+            text: p.isMed
+              ? 'Consegue verificar para mim?'
+              : 'Poderia me confirmar assim que possível?',
+            t: nowTime(),
+          });
+          p.unread = true;
+        }
+      } else if (i === 1 || i === 4) {
+        p.unread = true;
       }
 
       if (d.key === 'solicitacoes') {

@@ -2,18 +2,28 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Bell,
+  Bold,
+  BookOpen,
   Calendar,
   CheckCheck,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
+  Code2,
   Columns3,
   Eye,
+  EyeOff,
   FileText,
   Filter,
   Flag,
   FolderOpen,
+  Headphones,
+  Heart,
+  History,
+  Image as ImageIcon,
   Inbox,
+  Italic,
   Link2,
   ListChecks,
   Lock,
@@ -23,14 +33,21 @@ import {
   MoreVertical,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  Paperclip,
   Pin,
+  Plus,
   Receipt,
   RotateCcw,
   Search,
   Send,
+  Smile,
   Sparkles,
   Star,
   Tag,
+  Underline,
+  User,
   UserCheck,
   UserPlus,
   Users,
@@ -156,7 +173,35 @@ export function SimulatorView({
   >('departamentos');
   const [tagFilter, setTagFilter] = useState<string>('Todas');
 
+  // Rich ClickChat UI states matching screenshot
+  const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [rightRailTab, setRightRailTab] = useState<
+    'profile' | 'notes' | 'crm' | 'history' | 'shortcuts' | 'files'
+  >('profile');
+  const [dadosOpen, setDadosOpen] = useState(true);
+  const [favoritosOpen, setFavoritosOpen] = useState(true);
+  const [composerChannel, setComposerChannel] = useState<'Whatsapp' | 'Nota Interna'>('Whatsapp');
+  const [channelMenuOpen, setChannelMenuOpen] = useState(false);
+  const [emojiMenuOpen, setEmojiMenuOpen] = useState(false);
+  const [headerAtendOpen, setHeaderAtendOpen] = useState(false);
+  const [headerMoreOpen, setHeaderMoreOpen] = useState(false);
+  const [chatSearchOpen, setChatSearchOpen] = useState(false);
+  const [chatSearchQuery, setChatSearchQuery] = useState('');
+  const [starredIds, setStarredIds] = useState<Record<string, boolean>>({});
+  const [likedMsgIds, setLikedMsgIds] = useState<Record<string, boolean>>({});
+  const [assignedAgent, setAssignedAgent] = useState<string>('Stephanye');
+  const [listCollapsed, setListCollapsed] = useState(false);
+  const [scheduleMenuOpen, setScheduleMenuOpen] = useState(false);
+  const [scheduleDate, setScheduleDate] = useState<string>(() => getTodayMeta().todayKey);
+  const [scheduleTime, setScheduleTime] = useState<string>('19:00');
+  const [scheduleText, setScheduleText] = useState<string>('');
+  const [scheduledMsgs, setScheduledMsgs] = useState<
+    Record<string, Array<{ id: string; date: string; dateBr: string; time: string; text: string }>>
+  >({});
+
   const msgsEndRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const notesSectionRef = useRef<HTMLDivElement>(null);
   const abortMapRef = useRef<Record<string, AbortController>>({});
   const seqRef = useRef(1000);
   const nextMsgId = () => `sim_${Date.now()}_${seqRef.current++}`;
@@ -788,6 +833,110 @@ export function SimulatorView({
     onToast('Nota adicionada no atendimento.');
   };
 
+  const handleSubmitInternalNote = (text: string) => {
+    if (!selected || !text.trim()) return;
+    const clean = text.trim();
+    updatePatient(selected.id, (p) => ({
+      ...p,
+      notas: [...p.notas, { id: nextMsgId(), tipo: 'Nota', text: clean, t: nowTime() }],
+      msgs: [
+        ...p.msgs,
+        {
+          id: nextMsgId(),
+          from: 'evt',
+          label: 'Nota interna',
+          text: clean,
+          t: nowTime(),
+        },
+      ],
+    }));
+    if (selected.key === 'solicitacoes') onSignalPractice('d3_1');
+    onToast('Nota interna registrada no atendimento.');
+  };
+
+  const applySchedulePreset = (preset: '15m' | '2h' | 'tomorrow') => {
+    const d = new Date();
+    if (preset === '15m') {
+      d.setMinutes(d.getMinutes() + 15);
+    } else if (preset === '2h') {
+      d.setHours(d.getHours() + 2);
+    } else {
+      d.setDate(d.getDate() + 1);
+      d.setHours(8, 0, 0, 0);
+    }
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    setScheduleDate(`${y}-${m}-${day}`);
+    setScheduleTime(`${hh}:${mm}`);
+  };
+
+  const handleScheduleMessage = () => {
+    if (!selected) return;
+    const clean = scheduleText.trim();
+    if (!clean) {
+      onToast('Escreva a mensagem que deseja agendar.');
+      return;
+    }
+    if (!scheduleDate || !scheduleTime) {
+      onToast('Escolha a data e o horário do envio.');
+      return;
+    }
+    const [yy, mm, dd] = scheduleDate.split('-');
+    const dateBr = dd && mm && yy ? `${dd}/${mm}/${yy}` : scheduleDate;
+    const item = {
+      id: nextMsgId(),
+      date: scheduleDate,
+      dateBr,
+      time: scheduleTime,
+      text: clean,
+    };
+    setScheduledMsgs((prev) => ({
+      ...prev,
+      [selected.id]: [...(prev[selected.id] || []), item],
+    }));
+    updatePatient(selected.id, (p) => ({
+      ...p,
+      msgs: [
+        ...p.msgs,
+        {
+          id: nextMsgId(),
+          from: 'evt',
+          label: 'Mensagem agendada',
+          text: `Envio agendado para ${dateBr} às ${scheduleTime}: "${clean}"`,
+          t: nowTime(),
+        },
+      ],
+    }));
+    if (composer.trim() === clean) setComposer('');
+    setScheduleText('');
+    setScheduleMenuOpen(false);
+    onToast(`Mensagem agendada para ${dateBr} às ${scheduleTime}.`);
+  };
+
+  const handleSendScheduledNow = (itemId: string) => {
+    if (!selected) return;
+    const list = scheduledMsgs[selected.id] || [];
+    const target = list.find((s) => s.id === itemId);
+    if (!target) return;
+    setScheduledMsgs((prev) => ({
+      ...prev,
+      [selected.id]: (prev[selected.id] || []).filter((s) => s.id !== itemId),
+    }));
+    handleForwardResource(target.text, 'Mensagem agendada enviada');
+  };
+
+  const handleCancelScheduled = (itemId: string) => {
+    if (!selected) return;
+    setScheduledMsgs((prev) => ({
+      ...prev,
+      [selected.id]: (prev[selected.id] || []).filter((s) => s.id !== itemId),
+    }));
+    onToast('Agendamento de mensagem cancelado.');
+  };
+
   const handleEvaluateWithAi = async () => {
     if (!selected || evaluating) return;
     setEvaluating(true);
@@ -861,7 +1010,17 @@ export function SimulatorView({
   const markedCoachDepts = new Set<string>();
   const nextConfirmEvent = selected ? CONFIRM_EVENTS[selected.ev] : undefined;
 
-  const unreadCount = patients.filter((p) => p.unread).length;
+  const getPatientUnreadCount = (p: PatientCase): number => {
+    if (!p.unread) return 0;
+    let count = 0;
+    for (let i = p.msgs.length - 1; i >= 0; i--) {
+      if (p.msgs[i].from === 'op') break;
+      if (p.msgs[i].from === 'pac') count++;
+    }
+    return Math.max(1, count);
+  };
+
+  const unreadCount = patients.reduce((acc, p) => acc + getPatientUnreadCount(p), 0);
 
   const getChatStatusBadgeStyle = (atend: AtendStatus, idx: number) => {
     if (atend === 'Resolvido' || atend === 'Fechado') {
@@ -870,7 +1029,7 @@ export function SimulatorView({
     if (atend === 'Aguardando') {
       return 'bg-[#fef3c7] text-[#b45309] border border-[#fde68a]';
     }
-    if (idx % 3 === 2) {
+    if (idx % 3 === 2 && atend === 'Aberto') {
       return 'bg-[var(--surface)] text-[var(--muted)] border border-[var(--line)]';
     }
     return 'bg-[#e0f2fe] text-[#0369a1] border border-[#bae6fd]';
@@ -881,13 +1040,101 @@ export function SimulatorView({
     return atend;
   };
 
+  const wrapComposerFormat = (marker: string) => {
+    const el = composerRef.current;
+    if (!el) {
+      setComposer((c) => `${c}${marker}texto${marker}`);
+      return;
+    }
+    const start = el.selectionStart ?? composer.length;
+    const end = el.selectionEnd ?? composer.length;
+    const selectedText = composer.slice(start, end) || 'texto';
+    const next = `${composer.slice(0, start)}${marker}${selectedText}${marker}${composer.slice(end)}`;
+    setComposer(next);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + marker.length, start + marker.length + selectedText.length);
+    });
+  };
+
+  const applyFavoriteDialog = (title: string) => {
+    if (!selected) return;
+    if (title === 'PAUSAR REMARKETING' || title === 'Pausar Remarketing') {
+      updatePatient(selected.id, (p) => ({
+        ...p,
+        msgs: [
+          ...p.msgs,
+          {
+            id: nextMsgId(),
+            from: 'evt',
+            text: `Diálogo "${title}" executado para ${selected.first}. Remarketing pausado.`,
+            t: nowTime(),
+          },
+        ],
+      }));
+      onToast(`${title} aplicado no contato.`);
+      return;
+    }
+    if (title === 'Pix pagamento consulta - SEM CPF') {
+      handleForwardResource(
+        `Olá, ${selected.first}! Segue a chave Pix ClickCannabis (R$ 50,00 — Split padrão: R$ 45,00 Médico + R$ 5,00 Click):\npix@clickcannabis.com.br\nPor favor, envie o comprovante aqui no chat assim que concluir.`,
+        'Pix pagamento consulta'
+      );
+      return;
+    }
+    if (title === 'Mensagem Direta | Link Anamnese') {
+      const l = buildConsultationLinks(selected.proc);
+      handleForwardResource(
+        `Olá, ${selected.first}! Para agilizar seu atendimento com ${selected.medico}, preencha sua anamnese antes da consulta:\n${l.consulta}`,
+        'Link Anamnese'
+      );
+    }
+  };
+
+  const activeFiltersList: Array<{ key: string; label: string; clear: () => void }> = [];
+  if (deptFilter !== 'Todos') {
+    activeFiltersList.push({
+      key: 'dept',
+      label: shortDept(deptFilter),
+      clear: () => setDeptFilter('Todos'),
+    });
+  }
+  if (tagFilter !== 'Todas') {
+    activeFiltersList.push({
+      key: 'tag',
+      label: tagFilter,
+      clear: () => setTagFilter('Todas'),
+    });
+  }
+  if (quickIconFilter !== 'all') {
+    const mapLabel: Record<string, string> = {
+      unread: 'Mensagens não lidas',
+      star: 'Favoritas',
+      flag: 'Aguardando',
+      today: 'Pacientes hoje',
+    };
+    activeFiltersList.push({
+      key: 'icon',
+      label: mapLabel[quickIconFilter] || quickIconFilter,
+      clear: () => setQuickIconFilter('all'),
+    });
+  }
+
+  const displayedMsgs = selected
+    ? chatSearchQuery.trim()
+      ? selected.msgs.filter((m) =>
+          m.text.toLowerCase().includes(chatSearchQuery.trim().toLowerCase())
+        )
+      : selected.msgs
+    : [];
+
   return (
-    <div className="max-w-[1520px] mx-auto">
+    <div className="max-w-[1560px] mx-auto">
       <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden shadow-xs flex flex-col">
-        {/* ClickChat Top Header Bar (Matching ERP Reference) */}
-        <header className="px-4 py-2.5 border-b border-[var(--line)] bg-[var(--surface)] flex flex-wrap items-center justify-between gap-3">
+        {/* ClickChat Top Header Bar */}
+        <header className="px-4 py-2 border-b border-[var(--line)] bg-[var(--surface)] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 sm:gap-4 flex-wrap">
-            <div className="flex items-center gap-2 pr-2">
+            <div className="flex items-center gap-2 pr-1">
               <div className="h-8 w-8 rounded-lg bg-[#0d3b22] text-white grid place-items-center font-black text-sm shadow-xs">
                 C
               </div>
@@ -924,7 +1171,6 @@ export function SimulatorView({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {/* Oi, eu sou a Ia (Toggle IA Gemini / Roteiro Padrão) */}
             <button
               type="button"
               onClick={() => {
@@ -946,12 +1192,12 @@ export function SimulatorView({
               }
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs whitespace-nowrap ${
                 useAiMode
-                  ? 'bg-gradient-to-r from-[#0e5a36] via-[#15803d] to-[#22c55e] text-white'
+                  ? 'bg-gradient-to-r from-[#064e3b] via-[#15803d] to-[#22c55e] text-white'
                   : 'bg-[var(--surface-2)] text-[var(--ink)] border border-[var(--line)] hover:border-[var(--accent)]'
               }`}
             >
               <Sparkles className="h-3.5 w-3.5" />
-              <span>{useAiMode ? 'Oi, eu sou a Ia' : 'Roteiro Padrão'}</span>
+              <span>{useAiMode ? 'Oi, eu sou a Ia✦' : 'Roteiro Padrão'}</span>
             </button>
 
             <button
@@ -960,7 +1206,8 @@ export function SimulatorView({
                 setQuickIconFilter((f) => (f === 'unread' ? 'all' : 'unread'));
                 setChatTopTab('chat');
               }}
-              aria-label="Notificações não lidas"
+              aria-label="Mensagens não lidas"
+              title="Mensagens não lidas"
               className="relative h-8 w-8 rounded-full border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
             >
               <Bell className="h-4 w-4" />
@@ -979,15 +1226,22 @@ export function SimulatorView({
               <ListChecks className="h-3.5 w-3.5 text-[var(--accent)]" />
               <span className="hidden md:inline">Passo a passo</span>
             </button>
+
+            <div
+              title={`Operadora: ${assignedAgent}`}
+              className="h-8 w-8 rounded-full bg-[#0d3b22] text-white font-bold text-xs grid place-items-center shrink-0"
+            >
+              {initials(assignedAgent)}
+            </div>
           </div>
         </header>
 
-        {/* Main ClickChat Workspace */}
-        <div className="grid grid-cols-1 lg:grid-cols-[auto_310px_minmax(0,1fr)_300px] lg:h-[min(780px,calc(100vh-145px))] min-h-[600px] divide-y lg:divide-y-0 lg:divide-x divide-[var(--line)]">
-          {/* Coluna 0: Filtros (Collapsible Left Column matching Screenshot) */}
+        {/* Main 5-Region ClickChat Workspace */}
+        <div className="grid grid-cols-1 lg:grid-cols-[auto_auto_minmax(0,1fr)_auto] lg:h-[min(790px,calc(100vh-140px))] min-h-[610px] divide-y lg:divide-y-0 lg:divide-x divide-[var(--line)]">
+          {/* Coluna 0: Filtros */}
           <aside
             className={`bg-[var(--surface)] flex flex-col min-h-0 transition-all ${
-              filtersOpen ? 'lg:w-[225px]' : 'lg:w-[52px]'
+              filtersOpen ? 'lg:w-[210px]' : 'lg:w-[50px]'
             }`}
           >
             <div className="px-3.5 py-3 border-b border-[var(--line)] flex items-center justify-between gap-2 shrink-0">
@@ -1036,22 +1290,50 @@ export function SimulatorView({
 
                 {/* Departamentos (holds #dd-btn and data-coach="dd-..." for tours!) */}
                 <div className="py-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenAccordion((prev) =>
-                        prev === 'departamentos' ? null : 'departamentos'
-                      )
-                    }
-                    className="w-full px-3.5 py-2.5 flex items-center justify-between text-left font-medium text-[var(--ink)] hover:bg-[var(--surface-2)]"
-                  >
-                    <span>Departamentos</span>
-                    {openAccordion === 'departamentos' ? (
-                      <ChevronUp className="h-3.5 w-3.5 text-[var(--muted)]" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" />
+                  <div className="w-full px-3.5 py-2 flex items-center justify-between gap-1 hover:bg-[var(--surface-2)]">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenAccordion((prev) =>
+                          prev === 'departamentos' ? null : 'departamentos'
+                        )
+                      }
+                      className="flex-1 flex items-center justify-between text-left font-medium text-[var(--ink)]"
+                    >
+                      <span>Departamentos</span>
+                      {deptFilter !== 'Todos' && (
+                        <span className="h-4 min-w-[16px] px-1 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[10px] font-bold grid place-items-center text-[var(--ink)]">
+                          1
+                        </span>
+                      )}
+                    </button>
+                    {deptFilter !== 'Todos' && (
+                      <button
+                        type="button"
+                        aria-label="Limpar filtro de departamento"
+                        onClick={() => setDeptFilter('Todos')}
+                        className="h-4 w-4 rounded-full border border-[var(--line)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
                     )}
-                  </button>
+                    <button
+                      type="button"
+                      aria-label="Alternar departamentos"
+                      onClick={() =>
+                        setOpenAccordion((prev) =>
+                          prev === 'departamentos' ? null : 'departamentos'
+                        )
+                      }
+                      className="text-[var(--muted)] pl-0.5"
+                    >
+                      {openAccordion === 'departamentos' ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
                   {openAccordion === 'departamentos' && (
                     <div className="px-2.5 pb-2.5 space-y-1.5 relative">
                       <button
@@ -1101,17 +1383,6 @@ export function SimulatorView({
                             );
                           })}
                         </div>
-                      )}
-
-                      {deptFilter !== 'Todos' && (
-                        <button
-                          type="button"
-                          onClick={() => setDeptFilter('Todos')}
-                          className="w-full inline-flex items-center justify-between gap-1 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] px-2 py-1 text-[10px] font-semibold"
-                        >
-                          <span className="truncate">Filtro: {shortDept(deptFilter)}</span>
-                          <X className="h-3 w-3 shrink-0" />
-                        </button>
                       )}
                     </div>
                   )}
@@ -1293,23 +1564,44 @@ export function SimulatorView({
           </aside>
 
           {/* Coluna 1: Mensagens (Lista de conversas matching Screenshot) */}
-          <section className="bg-[var(--surface)] flex flex-col min-h-0 h-[360px] lg:h-auto">
-            <div className="px-3.5 pt-3 pb-2 space-y-2 border-b border-[var(--line)] shrink-0">
+          <section
+            className={`bg-[var(--surface)] flex flex-col min-h-0 transition-all ${
+              listCollapsed ? 'lg:w-[50px] h-auto' : 'lg:w-[295px] h-[360px] lg:h-auto'
+            }`}
+          >
+            <div className="px-3 py-3 space-y-2 border-b border-[var(--line)] shrink-0">
               <div className="flex items-center justify-between gap-2">
-                <strong className="text-sm font-bold text-[var(--ink)]">Mensagens</strong>
-                <div className="flex items-center gap-1">
+                {!listCollapsed && (
+                  <strong className="text-sm font-bold text-[var(--ink)]">Mensagens</strong>
+                )}
+                <div className={`flex items-center gap-1 ${listCollapsed ? 'mx-auto' : ''}`}>
+                  {!listCollapsed && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchOpen((s) => !s)}
+                      aria-label="Pesquisar contatos"
+                      className="h-7 w-7 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                    >
+                      <Search className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setSearchOpen((s) => !s)}
-                    aria-label="Pesquisar contatos"
-                    className="h-7 w-7 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                    onClick={() => setListCollapsed((c) => !c)}
+                    title={listCollapsed ? 'Expandir lista de mensagens' : 'Recolher lista de mensagens'}
+                    aria-label={listCollapsed ? 'Expandir lista de mensagens' : 'Recolher lista de mensagens'}
+                    className="h-7 w-7 rounded-lg border border-[var(--line)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
                   >
-                    <Search className="h-3.5 w-3.5" />
+                    {listCollapsed ? (
+                      <PanelLeftOpen className="h-3.5 w-3.5" />
+                    ) : (
+                      <PanelLeftClose className="h-3.5 w-3.5" />
+                    )}
                   </button>
                 </div>
               </div>
 
-              {searchOpen && (
+              {!listCollapsed && searchOpen && (
                 <div className="relative">
                   <Search className="h-3.5 w-3.5 text-[var(--muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
@@ -1322,14 +1614,14 @@ export function SimulatorView({
                 </div>
               )}
 
-              {showListFilters && (
+              {!listCollapsed && showListFilters && (
                 <>
                   {/* 7 Quick Filter Icons + Sort */}
                   <div className="flex items-center justify-between gap-1">
                     <div className="flex items-center gap-1 flex-wrap">
                       {(
                         [
-                          { id: 'unread', icon: Eye, label: 'Não lidas' },
+                          { id: 'unread', icon: Eye, label: 'Mensagens não lidas' },
                           { id: 'all', icon: Inbox, label: 'Todas' },
                           { id: 'star', icon: Star, label: 'Prioritárias' },
                           { id: 'flag', icon: Flag, label: 'Aguardando' },
@@ -1343,12 +1635,13 @@ export function SimulatorView({
                             key={item.id}
                             type="button"
                             title={item.label}
+                            aria-label={item.label}
                             onClick={() =>
                               setQuickIconFilter((cur) => (cur === item.id ? 'all' : item.id))
                             }
                             className={`h-7 w-7 rounded-lg border grid place-items-center transition-colors ${
                               active
-                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                ? 'border-[#16a34a] bg-[#f0fdf4] text-[#15803d] shadow-2xs'
                                 : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)]'
                             }`}
                           >
@@ -1387,7 +1680,7 @@ export function SimulatorView({
                     </button>
                   </div>
 
-                  {/* Todos os Status selector + Tabs */}
+                  {/* Todos os Status selector */}
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <select
                       aria-label="Filtrar status"
@@ -1401,7 +1694,7 @@ export function SimulatorView({
                           setListTab(val as AtendTabKey);
                         }
                       }}
-                      className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                      className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
                     >
                       <option value="all">Todos os Status ({allInDept.length})</option>
                       <option value="abertos">
@@ -1418,83 +1711,124 @@ export function SimulatorView({
                       </option>
                     </select>
                   </div>
+
+                  {/* Filtros aplicados */}
+                  {activeFiltersList.length > 0 && (
+                    <div className="space-y-1 pt-0.5">
+                      <p className="text-[11px] text-[var(--muted)] font-medium">
+                        Filtros aplicados
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {activeFiltersList.map((f) => (
+                          <button
+                            key={f.key}
+                            type="button"
+                            onClick={f.clear}
+                            className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-2)] border border-[var(--line)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink)] hover:border-[var(--accent)]"
+                          >
+                            <span>{f.label}</span>
+                            <X className="h-3 w-3 text-[var(--muted)]" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
 
-              <div className="flex items-center justify-between pt-0.5 text-[11px] relative">
-                <button
-                  type="button"
-                  onClick={() => setShowListFilters((s) => !s)}
-                  className="inline-flex items-center gap-1 font-semibold text-[var(--ink)] hover:text-[var(--accent)]"
-                >
-                  <span>{showListFilters ? 'Ocultar filtros' : 'Mostrar filtros'}</span>
-                  {showListFilters ? (
-                    <ChevronUp className="h-3 w-3" />
-                  ) : (
-                    <ChevronDown className="h-3 w-3" />
-                  )}
-                </button>
+              {!listCollapsed && (
+                <>
+                  <div className="flex items-center justify-between pt-0.5 text-[11px] relative">
+                    <button
+                      type="button"
+                      onClick={() => setShowListFilters((s) => !s)}
+                      className="inline-flex items-center gap-1 font-semibold text-[var(--ink)] hover:text-[var(--accent)]"
+                    >
+                      <span>{showListFilters ? 'Ocultar filtros' : 'Mostrar filtros'}</span>
+                      {showListFilters ? (
+                        <ChevronUp className="h-3 w-3" />
+                      ) : (
+                        <ChevronDown className="h-3 w-3" />
+                      )}
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={() => setMoreMenuOpen((m) => !m)}
-                  aria-label="Ações da lista"
-                  className="h-6 w-6 rounded-md hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)]"
-                >
-                  <MoreVertical className="h-3.5 w-3.5" />
-                </button>
+                    <button
+                      type="button"
+                      onClick={() => setMoreMenuOpen((m) => !m)}
+                      aria-label="Ações da lista"
+                      className="h-6 w-6 rounded-md hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)]"
+                    >
+                      <MoreVertical className="h-3.5 w-3.5" />
+                    </button>
 
-                {moreMenuOpen && (
-                  <div className="absolute right-0 top-full mt-1 w-60 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 z-30 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        handleFireAllConfirm();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--surface-2)] font-semibold flex items-center gap-2"
-                    >
-                      <Zap className="h-3.5 w-3.5 text-[var(--accent)]" />
-                      <span>Disparar próximo lembrete</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        setAllowEmptyState(true);
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--surface-2)] flex items-center gap-2"
-                    >
-                      <MessageSquare className="h-3.5 w-3.5 text-[var(--muted)]" />
-                      <span>Ver tela inicial (sem conversa)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        setAllowEmptyState(false);
-                        onResetSim();
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--surface-2)] text-[var(--danger)] font-semibold flex items-center gap-2"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      <span>Reiniciar simulação</span>
-                    </button>
+                    {moreMenuOpen && (
+                      <div className="absolute right-0 top-full mt-1 w-60 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 z-30 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            handleFireAllConfirm();
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--surface-2)] font-semibold flex items-center gap-2"
+                        >
+                          <Zap className="h-3.5 w-3.5 text-[var(--accent)]" />
+                          <span>Disparar próximo lembrete</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            setAllowEmptyState(true);
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--surface-2)] flex items-center gap-2"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5 text-[var(--muted)]" />
+                          <span>Ver tela inicial (sem conversa)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            setAllowEmptyState(false);
+                            onResetSim();
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--surface-2)] text-[var(--danger)] font-semibold flex items-center gap-2"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          <span>Reiniciar simulação</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
 
-              <div className="text-[11px] text-[var(--muted)] pb-0.5">
-                Exibindo <strong className="text-[var(--ink)]">{visibleList.length} Contatos</strong>
-              </div>
+                  <div className="text-[11px] text-[var(--muted)] pb-0.5">
+                    Exibindo <strong className="text-[var(--ink)]">{visibleList.length} Contatos</strong>
+                  </div>
+                </>
+              )}
             </div>
 
+            {listCollapsed ? (
+              <div className="hidden lg:flex py-3 flex-col items-center gap-2 text-[var(--muted)]">
+                <button
+                  type="button"
+                  onClick={() => setListCollapsed(false)}
+                  title={`Expandir mensagens (${visibleList.length} contatos)`}
+                  className="h-8 w-8 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center relative"
+                >
+                  <MessageSquare className="h-4 w-4" />
+                  <span className="absolute -top-1 -right-1 h-4 min-w-[16px] px-1 rounded-full bg-[#16834a] text-white text-[9px] font-bold grid place-items-center tabular-nums">
+                    {visibleList.length}
+                  </span>
+                </button>
+              </div>
+            ) : (
             <div className="flex-1 overflow-y-auto divide-y divide-[var(--line)]">
               {visibleList.length ? (
                 visibleList.map((p, idx) => {
                   const last = [...p.msgs].reverse().find((m) => m.from !== 'evt');
                   const isSel = selected?.id === p.id;
-                  const unreadNum = p.unread ? 1 : 0;
+                  const unreadNum = getPatientUnreadCount(p);
                   return (
                     <button
                       key={p.id}
@@ -1506,28 +1840,32 @@ export function SimulatorView({
                         setSelectedId(p.id);
                         setDeptOpen(false);
                         setAtendOpen(false);
+                        setHeaderAtendOpen(false);
                       }}
-                      className={`w-full text-left px-3.5 py-2.5 flex items-start gap-2.5 transition-colors ${
-                        isSel ? 'bg-[var(--accent-soft)]/70' : 'hover:bg-[var(--surface-2)]'
+                      className={`w-full text-left px-3 py-2.5 flex items-start gap-2.5 transition-colors ${
+                        isSel ? 'bg-[var(--accent-soft)]/65' : 'hover:bg-[var(--surface-2)]'
                       }`}
                     >
-                      <div className="relative shrink-0">
+                      <div className="relative shrink-0 mt-0.5">
                         <div
                           className={`h-9 w-9 rounded-full font-bold text-xs grid place-items-center ${
                             idx % 2 === 0
-                              ? 'bg-[#d8f3dc] text-[#146c3b]'
-                              : 'bg-[#f3ecd8] text-[#8a6318]'
+                              ? 'bg-[#e8dcc8] text-[#6b4f26]'
+                              : 'bg-[#e2e8f0] text-[#1e293b]'
                           }`}
                         >
                           {initials(p.nome)}
                         </div>
-                        {p.unread && (
-                          <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-[#16834a] border-2 border-[var(--surface)]" />
-                        )}
+                        <span
+                          title="WhatsApp"
+                          className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-[#16a34a] border-2 border-[var(--surface)] grid place-items-center text-[7px] font-black text-white"
+                        >
+                          W
+                        </span>
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center justify-between gap-1">
                           <div className="flex items-center gap-1 min-w-0">
                             <strong className="text-xs font-semibold truncate text-[var(--ink)]">
                               {p.nome}
@@ -1547,16 +1885,28 @@ export function SimulatorView({
                               {getChatStatusLabel(p.atend, idx)}
                             </span>
                             {unreadNum > 0 && (
-                              <span className="h-4 min-w-[16px] px-1 rounded-full bg-[#16834a] text-white text-[10px] font-bold grid place-items-center">
+                              <span
+                                title={`${unreadNum} mensagem(ns) não lida(s)`}
+                                className="h-5 min-w-[20px] px-1.5 rounded-full border border-[#86efac] bg-[#f0fdf4] text-[#15803d] text-[11px] font-bold grid place-items-center tabular-nums"
+                              >
                                 {unreadNum}
                               </span>
                             )}
+                            <MoreVertical className="h-3 w-3 text-[var(--muted)] shrink-0" />
                           </div>
                         </div>
 
                         <div className="flex items-center justify-between gap-2 mt-1">
-                          <p className="text-[11px] text-[var(--muted)] truncate flex items-center gap-1">
-                            <CheckCheck className="h-3 w-3 text-[#38bdf8] shrink-0" />
+                          <p
+                            className={`text-[11px] truncate flex items-center gap-1 ${
+                              unreadNum > 0
+                                ? 'font-semibold text-[var(--ink)]'
+                                : 'text-[var(--muted)]'
+                            }`}
+                          >
+                            {unreadNum === 0 && (
+                              <CheckCheck className="h-3 w-3 text-[#38bdf8] shrink-0" />
+                            )}
                             <span className="truncate">
                               {p.typing
                                 ? 'digitando...'
@@ -1566,7 +1916,7 @@ export function SimulatorView({
                             </span>
                           </p>
                           <span className="text-[10px] text-[var(--muted)] font-mono-num shrink-0">
-                            {p.isMed ? '10:04' : p.hora || '10:04'}
+                            {p.isMed ? '18:00' : p.hora || '10:04'}
                           </span>
                         </div>
                       </div>
@@ -1579,6 +1929,7 @@ export function SimulatorView({
                 </div>
               )}
             </div>
+            )}
           </section>
 
           {/* Coluna 2: Conversa / ClickChat Doodle Canvas */}
@@ -1711,54 +2062,47 @@ export function SimulatorView({
               </div>
             ) : selected ? (
               <>
-                <div className="px-4 py-2.5 border-b border-[var(--line)] bg-[var(--surface)] flex flex-wrap items-center gap-2.5 shrink-0">
-                  <div className="h-9 w-9 rounded-full bg-[var(--sunk)] text-[var(--accent)] font-bold text-xs grid place-items-center shrink-0">
-                    {initials(selected.nome)}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <strong className="text-sm truncate">{selected.nome}</strong>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNegOpen(true);
-                          if (selected.key === 'geral') onSignalPractice('d1_0');
-                        }}
-                        data-coach="neg-btn"
-                        title="Abrir negociação"
-                        aria-label="Abrir negociação"
-                        className="h-7 w-7 rounded-lg border border-[var(--line)] grid place-items-center hover:border-[var(--accent)] text-[var(--ink)]"
-                      >
-                        <FolderOpen className="h-3.5 w-3.5" />
-                      </button>
-                      <span className="text-xs text-[var(--muted)]">· {selected.tipo}</span>
+                {/* Center Chat Header */}
+                <div className="px-4 py-2.5 border-b border-[var(--line)] bg-[var(--surface)] flex flex-wrap items-center justify-between gap-2 shrink-0 relative">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="relative shrink-0">
+                      <div className="h-9 w-9 rounded-full bg-[#e2e8f0] text-[#1e293b] font-bold text-xs grid place-items-center">
+                        {initials(selected.nome)}
+                      </div>
+                      <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-[#16a34a] border-2 border-[var(--surface)] grid place-items-center text-[7px] font-black text-white">
+                        W
+                      </span>
                     </div>
-                    <p className="text-[11px] text-[var(--muted)] truncate">
-                      {selected.isMed
-                        ? `Médico(a) parceiro(a) · ${selected.tel}`
-                        : `${selected.proc} · ${selected.tel} · ${selected.medico} · ${selected.data} às ${selected.hora}`}
-                    </p>
+
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <strong className="text-sm font-bold truncate text-[var(--ink)]">
+                          {selected.nome}
+                        </strong>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNegOpen(true);
+                            if (selected.key === 'geral') onSignalPractice('d1_0');
+                          }}
+                          data-coach="neg-btn"
+                          title="Abrir negociação e histórico"
+                          aria-label="Abrir negociação"
+                          className="h-6 w-6 rounded-md border border-[var(--line)] grid place-items-center hover:border-[var(--accent)] text-[var(--muted)] hover:text-[var(--ink)] shrink-0"
+                        >
+                          <FolderOpen className="h-3 w-3" />
+                        </button>
+                        {!selected.isMed && (
+                          <StatusBadge tone={getConsultationTone(selected.status)}>
+                            {selected.status}
+                          </StatusBadge>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
+                  {/* Header Right Status Pill + Icon Actions */}
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    {!selected.isMed && (
-                      <StatusBadge tone={getConsultationTone(selected.status)}>
-                        {selected.status}
-                      </StatusBadge>
-                    )}
-
-                    {!isConversationClosed(selected.atend) && (
-                      <button
-                        type="button"
-                        onClick={handleConcludeConversation}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] px-2.5 py-1 text-xs font-semibold hover:brightness-95 whitespace-nowrap"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Concluir
-                      </button>
-                    )}
-
                     {selected.key === 'confirmacao' &&
                       nextConfirmEvent &&
                       !isConversationClosed(selected.atend) && (
@@ -1766,35 +2110,212 @@ export function SimulatorView({
                           type="button"
                           id="next-ev"
                           onClick={() => handleFireEvent(selected)}
-                          className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                          className="rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold hover:brightness-95 whitespace-nowrap"
                         >
                           Disparar: {nextConfirmEvent.label}
                         </button>
                       )}
 
-                    {aiConfigured && (
+                    <div className="relative">
                       <button
                         type="button"
-                        onClick={handleEvaluateWithAi}
-                        disabled={evaluating}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[var(--info-soft)] text-[var(--info)] px-2.5 py-1 text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+                        onClick={() => setHeaderAtendOpen((o) => !o)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${getChatStatusBadgeStyle(
+                          selected.atend,
+                          0
+                        )}`}
                       >
-                        <Sparkles className="h-3.5 w-3.5" />
-                        {evaluating ? 'Avaliando...' : 'Avaliar caso'}
+                        <span>{selected.atend}</span>
+                        <ChevronDown className="h-3 w-3" />
+                      </button>
+
+                      {headerAtendOpen && (
+                        <div className="absolute right-0 top-full mt-1 w-44 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 z-30">
+                          {ATEND_LIST.map((item) => (
+                            <button
+                              key={item.v}
+                              type="button"
+                              onClick={() => {
+                                setHeaderAtendOpen(false);
+                                handleChangeAtend(item.v);
+                              }}
+                              className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--accent-soft)]"
+                            >
+                              <StatusBadge tone={item.tone}>{item.v}</StatusBadge>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setChatSearchOpen((s) => !s)}
+                      title="Buscar mensagens no chat"
+                      aria-label="Buscar mensagens no chat"
+                      className={`h-7 w-7 rounded-lg grid place-items-center transition-colors ${
+                        chatSearchOpen
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                          : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      <Search className="h-3.5 w-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStarredIds((prev) => ({
+                          ...prev,
+                          [selected.id]: !prev[selected.id],
+                        }))
+                      }
+                      title="Favoritar conversa"
+                      aria-label="Favoritar conversa"
+                      className={`h-7 w-7 rounded-lg grid place-items-center transition-colors ${
+                        starredIds[selected.id]
+                          ? 'text-[#eab308]'
+                          : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      <Star
+                        className={`h-3.5 w-3.5 ${starredIds[selected.id] ? 'fill-current' : ''}`}
+                      />
+                    </button>
+
+                    {!isConversationClosed(selected.atend) && (
+                      <button
+                        type="button"
+                        onClick={handleConcludeConversation}
+                        title="Concluir e arquivar atendimento"
+                        aria-label="Concluir atendimento"
+                        className="h-7 w-7 rounded-lg text-[var(--muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] grid place-items-center"
+                      >
+                        <Inbox className="h-3.5 w-3.5" />
                       </button>
                     )}
 
                     <button
                       type="button"
-                      onClick={() => setAllowEmptyState(true)}
-                      title="Fechar conversa"
-                      aria-label="Fechar conversa"
-                      className="h-7 w-7 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                      onClick={() => handleChangeAtend('Aguardando')}
+                      title="Sinalizar como Aguardando"
+                      aria-label="Sinalizar como Aguardando"
+                      className="h-7 w-7 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] grid place-items-center"
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <Flag className="h-3.5 w-3.5" />
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updatePatient(selected.id, (p) => ({ ...p, unread: true }));
+                        setAllowEmptyState(true);
+                        onToast(`Conversa de ${selected.first} marcada como não lida.`);
+                      }}
+                      title="Marcar como não lida"
+                      aria-label="Marcar como não lida"
+                      className="h-7 w-7 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] grid place-items-center"
+                    >
+                      <EyeOff className="h-3.5 w-3.5" />
+                    </button>
+
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setHeaderMoreOpen((o) => !o)}
+                        title="Mais ações"
+                        aria-label="Mais ações"
+                        className="h-7 w-7 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] grid place-items-center"
+                      >
+                        <MoreVertical className="h-3.5 w-3.5" />
+                      </button>
+
+                      {headerMoreOpen && (
+                        <div className="absolute right-0 top-full mt-1 w-52 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 z-30 text-xs">
+                          {!selected.isMed && (
+                            <div className="px-3 py-1.5 text-[11px] text-[var(--muted)] border-b border-[var(--line)]">
+                              Consulta: <strong>{selected.status}</strong> ({selected.data} às{' '}
+                              {selected.hora})
+                            </div>
+                          )}
+                          {aiConfigured && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHeaderMoreOpen(false);
+                                void handleEvaluateWithAi();
+                              }}
+                              disabled={evaluating}
+                              className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--surface-2)] flex items-center gap-2 font-semibold text-[var(--info)]"
+                            >
+                              <Sparkles className="h-3.5 w-3.5" />
+                              <span>{evaluating ? 'Avaliando...' : 'Avaliar caso com IA'}</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHeaderMoreOpen(false);
+                              updatePatient(selected.id, (p) => ({ ...p, unread: true }));
+                              setAllowEmptyState(true);
+                              onToast(`Conversa de ${selected.first} marcada como não lida.`);
+                            }}
+                            className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--surface-2)] flex items-center gap-2"
+                          >
+                            <EyeOff className="h-3.5 w-3.5" />
+                            <span>Marcar como não lida</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHeaderMoreOpen(false);
+                              setNegOpen(true);
+                            }}
+                            className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--surface-2)] flex items-center gap-2"
+                          >
+                            <FolderOpen className="h-3.5 w-3.5" />
+                            <span>Abrir Negociação completa</span>
+                          </button>
+                          {!isConversationClosed(selected.atend) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHeaderMoreOpen(false);
+                                handleConcludeConversation();
+                              }}
+                              className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--surface-2)] flex items-center gap-2 text-[var(--accent)] font-semibold"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>Concluir atendimento</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
+
+                {chatSearchOpen && (
+                  <div className="px-4 py-2 border-b border-[var(--line)] bg-[var(--surface)] flex items-center gap-2">
+                    <Search className="h-3.5 w-3.5 text-[var(--muted)]" />
+                    <input
+                      type="search"
+                      value={chatSearchQuery}
+                      onChange={(e) => setChatSearchQuery(e.target.value)}
+                      placeholder="Buscar palavra dentro desta conversa..."
+                      className="flex-1 text-xs bg-transparent focus:outline-none"
+                    />
+                    {chatSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setChatSearchQuery('')}
+                        className="text-xs text-[var(--muted)] hover:text-[var(--ink)]"
+                      >
+                        Limpar
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {evalFeedback && (
                   <div className="px-4 py-2.5 bg-[var(--info-soft)] text-[var(--info)] border-b border-[var(--line)] text-xs flex items-start justify-between gap-3">
@@ -1810,32 +2331,59 @@ export function SimulatorView({
                   </div>
                 )}
 
-                <div className="flex-1 overflow-y-auto p-4 space-y-2.5 chat-doodle-bg">
-                  {selected.msgs.map((m) => {
+                {/* Chat Messages Area */}
+                <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 chat-doodle-bg">
+                  {displayedMsgs.map((m) => {
                     if (m.from === 'evt') {
+                      const isInternalNote = m.label === 'Nota interna';
+                      const isScheduledEvt = m.label === 'Mensagem agendada';
                       return (
                         <div
                           key={m.id}
-                          className="mx-auto w-fit max-w-full rounded-full bg-[var(--surface)]/95 border border-[var(--line)] px-3 py-1 text-[11px] font-semibold text-[var(--muted)] text-center shadow-2xs"
+                          className={`mx-auto w-fit max-w-[90%] rounded-xl border px-3.5 py-2 text-[11px] shadow-2xs space-y-1 ${
+                            isInternalNote
+                              ? 'bg-[#fefce8] border-[#eab308]/60 text-[#713f12]'
+                              : isScheduledEvt
+                                ? 'bg-[#f0fdf4] border-[#86efac] text-[#14532d]'
+                                : 'bg-white/95 border-[var(--line)] text-[var(--ink)]'
+                          }`}
                         >
-                          {m.text}
-                        </div>
-                      );
-                    }
-
-                    if (m.from === 'sys' || m.from === 'api') {
-                      return (
-                        <div
-                          key={m.id}
-                          className="ml-auto max-w-[min(80%,440px)] rounded-xl border border-[var(--line)] bg-[var(--bubble-sys)] p-3 space-y-1.5 text-xs shadow-xs"
-                        >
-                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--muted)]">
-                            <Monitor className="h-3.5 w-3.5" />
-                            <span>Gerada pelo sistema</span>
-                          </div>
-                          <div className="whitespace-pre-wrap break-words text-[13px]">{m.text}</div>
-                          <div className="flex items-center justify-between text-[11px] text-[var(--muted)]">
-                            <span className="text-[var(--info)] font-medium">Sistema</span>
+                          {isInternalNote && (
+                            <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#a16207]">
+                              <FileText className="h-3 w-3" />
+                              <span>Nota interna · Visível apenas para equipe</span>
+                            </div>
+                          )}
+                          {isScheduledEvt && (
+                            <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#15803d]">
+                              <Clock className="h-3 w-3" />
+                              <span>Agendamento programado</span>
+                            </div>
+                          )}
+                          <p className="leading-snug whitespace-pre-wrap">{m.text}</p>
+                          <div className="flex items-center justify-between gap-3 text-[10px] opacity-75">
+                            <span
+                              className={`inline-flex items-center gap-1 font-medium ${
+                                isInternalNote
+                                  ? 'text-[#a16207]'
+                                  : isScheduledEvt
+                                    ? 'text-[#15803d]'
+                                    : 'text-[#2563eb]'
+                              }`}
+                            >
+                              {isInternalNote ? (
+                                <Lock className="h-3 w-3" />
+                              ) : isScheduledEvt ? (
+                                <Clock className="h-3 w-3" />
+                              ) : (
+                                <Monitor className="h-3 w-3" />
+                              )}
+                              {isInternalNote
+                                ? assignedAgent
+                                : isScheduledEvt
+                                  ? 'Agendador'
+                                  : 'Sistema'}
+                            </span>
                             <span className="font-mono-num">
                               {m.d || getTodayMeta().todaySl}, {m.t}
                             </span>
@@ -1844,44 +2392,92 @@ export function SimulatorView({
                       );
                     }
 
+                    if (m.from === 'sys' || m.from === 'api') {
+                      return (
+                        <div
+                          key={m.id}
+                          className="ml-auto max-w-[min(82%,480px)] rounded-xl border border-[var(--line)] bg-white p-3.5 space-y-2 text-xs shadow-xs"
+                        >
+                          <div className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--ink)]">
+                            {m.text}
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-[var(--muted)] pt-0.5">
+                            <span className="inline-flex items-center gap-1 text-[#2563eb] font-medium">
+                              <Monitor className="h-3 w-3" />
+                              Sistema
+                            </span>
+                            <span className="font-mono-num flex items-center gap-1">
+                              {m.d || getTodayMeta().todaySl}, {m.t}
+                              <CheckCheck className="h-3 w-3 text-[#38bdf8]" />
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    }
+
                     const isIn = m.from === 'pac';
+                    const isLiked = !!likedMsgIds[m.id];
                     return (
                       <div
                         key={m.id}
-                        className={`flex flex-col max-w-[78%] gap-0.5 ${
+                        className={`flex flex-col max-w-[78%] gap-1 ${
                           isIn ? 'self-start items-start' : 'ml-auto self-end items-end'
                         }`}
                       >
                         {m.label && (
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent)] px-1">
                             {m.label}
                           </span>
                         )}
-                        <div
-                          className={`rounded-xl px-3 py-2 text-[13px] whitespace-pre-wrap break-words shadow-xs ${
-                            isIn
-                              ? 'bg-[var(--bubble-in)] rounded-tl-sm border border-[var(--line)]'
-                              : 'bg-[var(--bubble-out)] rounded-tr-sm'
-                          }`}
-                        >
-                          {m.text}
+                        <div className="relative group">
+                          <div
+                            className={`rounded-xl px-3.5 py-2.5 text-[13px] whitespace-pre-wrap break-words shadow-xs leading-relaxed ${
+                              isIn
+                                ? 'bg-[#0b4f2f] text-white rounded-tl-sm'
+                                : 'bg-white text-[var(--ink)] border border-[var(--line)] rounded-tr-sm'
+                            }`}
+                          >
+                            <div>{m.text}</div>
+                            <div
+                              className={`mt-1 flex items-center justify-end gap-1 text-[10px] font-mono-num ${
+                                isIn ? 'text-white/75' : 'text-[var(--muted)]'
+                              }`}
+                            >
+                              <span>{m.t}</span>
+                              {!isIn && <CheckCheck className="h-3 w-3 text-[#38bdf8]" />}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLikedMsgIds((prev) => ({ ...prev, [m.id]: !prev[m.id] }))
+                            }
+                            aria-label="Reagir com coração"
+                            className={`absolute -bottom-2 right-2 h-5 w-5 rounded-full bg-white border border-[var(--line)] shadow-xs grid place-items-center transition-opacity ${
+                              isLiked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                            }`}
+                          >
+                            <Heart
+                              className={`h-3 w-3 ${
+                                isLiked ? 'text-[#e11d48] fill-current' : 'text-[var(--muted)]'
+                              }`}
+                            />
+                          </button>
                         </div>
-                        <span className="text-[10px] text-[var(--muted)] font-mono-num">
-                          {m.t}
-                          {m.from === 'op' ? ' · você' : ''}
-                        </span>
                       </div>
                     );
                   })}
 
                   {selected.typing && (
-                    <p className="text-xs italic text-[var(--muted)]">
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-white/95 border border-[var(--line)] px-3 py-1 text-xs italic text-[var(--muted)] shadow-2xs">
                       {selected.isMed ? selected.nome : selected.first} está digitando...
-                    </p>
+                    </div>
                   )}
                   <div ref={msgsEndRef} />
                 </div>
 
+                {/* Rich ClickChat Bottom Composer */}
                 {isConversationClosed(selected.atend) ? (
                   <div className="p-3 border-t border-[var(--line)] bg-[var(--surface)] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
                     <div className="flex items-center gap-2 text-xs">
@@ -1912,14 +2508,17 @@ export function SimulatorView({
                     </div>
                   </div>
                 ) : (
-                  <div className="p-2.5 border-t border-[var(--line)] flex items-end gap-2 relative bg-[var(--surface)] shrink-0">
+                  <div className="px-3.5 pt-2 pb-2.5 border-t border-[var(--line)] bg-[var(--surface)] space-y-2 relative shrink-0">
                     {showSuggestions && matchingShortcuts.length > 0 && (
-                      <div className="absolute left-2.5 right-2.5 bottom-full mb-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl max-h-60 overflow-y-auto z-20 divide-y divide-[var(--line)]">
+                      <div className="absolute left-3.5 right-3.5 bottom-full mb-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl max-h-60 overflow-y-auto z-30 divide-y divide-[var(--line)]">
                         {matchingShortcuts.map((a, idx) => (
                           <button
                             key={a.cmd}
                             type="button"
-                            onClick={() => setComposer(a.cmd)}
+                            onClick={() => {
+                              setComposer(a.cmd);
+                              composerRef.current?.focus();
+                            }}
                             className={`w-full text-left px-3 py-2 text-xs ${
                               idx === suggIdx ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--surface-2)]'
                             }`}
@@ -1935,32 +2534,432 @@ export function SimulatorView({
                       </div>
                     )}
 
-                    <textarea
-                      id="composer"
-                      rows={2}
-                      value={composer}
-                      onChange={(e) => {
-                        setComposer(e.target.value);
-                        setSuggIdx(0);
-                      }}
-                      onKeyDown={handleComposerKeyDown}
-                      placeholder="Digite uma mensagem ou / para atalhos"
-                      className="flex-1 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-sm resize-none focus:outline-none focus:border-[var(--accent)]"
-                    />
-                    <button
-                      type="button"
-                      data-coach="sim-send"
-                      onClick={handleSendMessage}
-                      aria-label="Enviar mensagem"
-                      className="h-10 w-10 rounded-xl bg-[#16834a] text-white grid place-items-center shrink-0 hover:brightness-105"
+                    {(scheduledMsgs[selected.id] || []).length > 0 && (
+                      <div className="space-y-1">
+                        {(scheduledMsgs[selected.id] || []).map((item) => (
+                          <div
+                            key={item.id}
+                            className="rounded-lg border border-[#86efac] bg-[#f0fdf4] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] text-[#14532d]"
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Clock className="h-3.5 w-3.5 text-[#16a34a] shrink-0" />
+                              <span className="font-semibold font-mono-num shrink-0">
+                                {item.dateBr} {item.time}
+                              </span>
+                              <span className="truncate opacity-85">· {item.text}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleSendScheduledNow(item.id)}
+                                className="rounded px-2 py-0.5 bg-[#16a34a] text-white font-semibold hover:brightness-105"
+                              >
+                                Enviar agora
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleCancelScheduled(item.id)}
+                                title="Cancelar agendamento"
+                                className="h-5 w-5 rounded hover:bg-[#dcfce7] grid place-items-center text-[#15803d]"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {scheduleMenuOpen && (
+                      <div className="absolute right-3.5 bottom-full mb-1.5 w-[min(340px,calc(100%-28px))] rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl p-3.5 z-40 space-y-2.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-bold text-[var(--ink)]">
+                            <Clock className="h-3.5 w-3.5 text-[#15803d]" />
+                            Agendar mensagem
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setScheduleMenuOpen(false)}
+                            aria-label="Fechar agendamento"
+                            className="h-6 w-6 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)]"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => applySchedulePreset('15m')}
+                            className="rounded-md border border-[var(--line)] bg-[var(--surface-2)] px-2 py-1 text-[11px] font-medium hover:border-[#16a34a] hover:text-[#15803d]"
+                          >
+                            Em 15 min
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => applySchedulePreset('2h')}
+                            className="rounded-md border border-[var(--line)] bg-[var(--surface-2)] px-2 py-1 text-[11px] font-medium hover:border-[#16a34a] hover:text-[#15803d]"
+                          >
+                            Em 2 horas
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => applySchedulePreset('tomorrow')}
+                            className="rounded-md border border-[var(--line)] bg-[var(--surface-2)] px-2 py-1 text-[11px] font-medium hover:border-[#16a34a] hover:text-[#15803d]"
+                          >
+                            Amanhã 08:00
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="space-y-1">
+                            <span className="text-[11px] text-[var(--muted)] font-medium block">
+                              Data do envio
+                            </span>
+                            <input
+                              type="date"
+                              value={scheduleDate}
+                              onChange={(e) => setScheduleDate(e.target.value)}
+                              className="w-full rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2 py-1.5 text-xs focus:outline-none focus:border-[#16a34a]"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-[11px] text-[var(--muted)] font-medium block">
+                              Horário
+                            </span>
+                            <input
+                              type="time"
+                              value={scheduleTime}
+                              onChange={(e) => setScheduleTime(e.target.value)}
+                              className="w-full rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2 py-1.5 text-xs focus:outline-none focus:border-[#16a34a]"
+                            />
+                          </label>
+                        </div>
+
+                        <label className="space-y-1 block">
+                          <span className="text-[11px] text-[var(--muted)] font-medium block">
+                            Texto da mensagem
+                          </span>
+                          <textarea
+                            rows={2}
+                            value={scheduleText}
+                            onChange={(e) => setScheduleText(e.target.value)}
+                            placeholder={`Escreva a mensagem para ${selected.first}...`}
+                            className="w-full rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-2 text-xs resize-y focus:outline-none focus:border-[#16a34a]"
+                          />
+                        </label>
+
+                        <div className="flex items-center justify-end gap-2 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setScheduleMenuOpen(false)}
+                            className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)]"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleScheduleMessage}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#16834a] text-white px-3 py-1.5 text-xs font-semibold hover:brightness-105"
+                          >
+                            <Clock className="h-3.5 w-3.5" />
+                            Agendar envio
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 relative">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setChannelMenuOpen((o) => !o)}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            composerChannel === 'Nota Interna'
+                              ? 'border-[#eab308] bg-[#fef9c3] text-[#854d0e]'
+                              : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)]'
+                          }`}
+                        >
+                          {composerChannel === 'Nota Interna' ? (
+                            <FileText className="h-3.5 w-3.5 text-[#a16207]" />
+                          ) : (
+                            <MessageSquare className="h-3.5 w-3.5 text-[#16a34a]" />
+                          )}
+                          <span>{composerChannel}</span>
+                          <ChevronDown className="h-3 w-3 text-[var(--muted)]" />
+                        </button>
+
+                        {composerChannel === 'Nota Interna' && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#a16207]">
+                            <Lock className="h-3 w-3" />
+                            Visível só para a equipe
+                          </span>
+                        )}
+                      </div>
+
+                      {channelMenuOpen && (
+                        <div className="absolute left-0 bottom-full mb-1 w-44 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 z-30 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setComposerChannel('Whatsapp');
+                              setChannelMenuOpen(false);
+                            }}
+                            className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--surface-2)] flex items-center gap-2 font-medium"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5 text-[#16a34a]" />
+                            Whatsapp
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setComposerChannel('Nota Interna');
+                              setChannelMenuOpen(false);
+                            }}
+                            className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--surface-2)] flex items-center gap-2 font-medium"
+                          >
+                            <FileText className="h-3.5 w-3.5 text-[#ca8a04]" />
+                            Nota Interna
+                          </button>
+                        </div>
+                      )}
+
+                      {aiConfigured && (
+                        <button
+                          type="button"
+                          onClick={handleEvaluateWithAi}
+                          disabled={evaluating}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--info)] hover:underline"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          {evaluating ? 'Avaliando...' : 'Avaliar caso'}
+                        </button>
+                      )}
+                    </div>
+
+                    <div
+                      className={`rounded-xl border overflow-visible transition-colors ${
+                        composerChannel === 'Nota Interna'
+                          ? 'border-[#eab308]/80 bg-[#fefce8] focus-within:border-[#ca8a04]'
+                          : 'border-[var(--line)] bg-white focus-within:border-[var(--accent)]'
+                      }`}
                     >
-                      <Send className="h-4 w-4" />
-                    </button>
+                      <textarea
+                        ref={composerRef}
+                        id="composer"
+                        rows={2}
+                        value={composer}
+                        onChange={(e) => {
+                          setComposer(e.target.value);
+                          setSuggIdx(0);
+                        }}
+                        onKeyDown={(e) => {
+                          if (composerChannel === 'Nota Interna' && e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            if (!composer.trim()) return;
+                            handleSubmitInternalNote(composer);
+                            setComposer('');
+                            return;
+                          }
+                          handleComposerKeyDown(e);
+                        }}
+                        placeholder={
+                          composerChannel === 'Nota Interna'
+                            ? 'Escreva uma nota interna para a equipe (não envia ao paciente)...'
+                            : 'Escreva sua mensagem... (ou / para atalhos)'
+                        }
+                        className="w-full bg-transparent px-3 pt-2.5 pb-1 text-sm resize-y min-h-[46px] focus:outline-none"
+                      />
+
+                      <div className="px-2.5 pb-2 pt-1 flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1 text-[var(--muted)]">
+                          <button
+                            type="button"
+                            onClick={() => wrapComposerFormat('*')}
+                            title="Negrito (*texto*)"
+                            className="h-6 w-6 rounded hover:bg-[var(--surface-2)] hover:text-[var(--ink)] grid place-items-center"
+                          >
+                            <Bold className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => wrapComposerFormat('_')}
+                            title="Itálico (_texto_)"
+                            className="h-6 w-6 rounded hover:bg-[var(--surface-2)] hover:text-[var(--ink)] grid place-items-center"
+                          >
+                            <Italic className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => wrapComposerFormat('~')}
+                            title="Tachado (~texto~)"
+                            className="h-6 w-6 rounded hover:bg-[var(--surface-2)] hover:text-[var(--ink)] grid place-items-center"
+                          >
+                            <Underline className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1 relative">
+                          <button
+                            type="button"
+                            onClick={() => setChatTopTab('respostas')}
+                            title="Respostas Rápidas"
+                            className="h-7 w-7 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] grid place-items-center"
+                          >
+                            <BookOpen className="h-3.5 w-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setComposer('/');
+                              composerRef.current?.focus();
+                            }}
+                            title="Inserir atalho /"
+                            className="h-7 px-1.5 rounded-lg text-[11px] font-mono-num font-bold text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] grid place-items-center"
+                          >
+                            {'{/}'}
+                          </button>
+
+                          <label
+                            title="Anexar arquivo"
+                            className="relative overflow-hidden h-7 w-7 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] grid place-items-center cursor-pointer"
+                          >
+                            <Paperclip className="h-3.5 w-3.5" />
+                            <input
+                              type="file"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  setComposer((c) => `${c}${c ? ' ' : ''}[Anexo: ${file.name}]`);
+                                  onToast(`Arquivo "${file.name}" preparado no compositor.`);
+                                }
+                              }}
+                              className="absolute inset-0 opacity-0 cursor-pointer"
+                            />
+                          </label>
+
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={() => setEmojiMenuOpen((o) => !o)}
+                              title="Inserir emoji"
+                              className="h-7 w-7 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] grid place-items-center"
+                            >
+                              <Smile className="h-3.5 w-3.5" />
+                            </button>
+                            {emojiMenuOpen && (
+                              <div className="absolute right-0 bottom-full mb-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1.5 flex items-center gap-1 z-30">
+                                {['😊', '💚', '👍', '🙏', '📅', '✨'].map((em) => (
+                                  <button
+                                    key={em}
+                                    type="button"
+                                    onClick={() => {
+                                      setComposer((c) => `${c}${em}`);
+                                      setEmojiMenuOpen(false);
+                                      composerRef.current?.focus();
+                                    }}
+                                    className="h-7 w-7 rounded-lg hover:bg-[var(--surface-2)] text-sm grid place-items-center"
+                                  >
+                                    {em}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setScheduleMenuOpen(false);
+                              setComposerChannel((ch) =>
+                                ch === 'Nota Interna' ? 'Whatsapp' : 'Nota Interna'
+                              );
+                              composerRef.current?.focus();
+                            }}
+                            aria-pressed={composerChannel === 'Nota Interna'}
+                            title={
+                              composerChannel === 'Nota Interna'
+                                ? 'Modo Nota Interna ativo (clique para voltar ao WhatsApp)'
+                                : 'Deixar nota interna'
+                            }
+                            className={`h-7 w-7 rounded-lg grid place-items-center transition-colors ${
+                              composerChannel === 'Nota Interna'
+                                ? 'bg-[#f0fdf4] text-[#0e5a36] ring-1 ring-[#16a34a]/35'
+                                : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                            }`}
+                          >
+                            <FileText className="h-3.5 w-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setChannelMenuOpen(false);
+                              setScheduleMenuOpen((o) => {
+                                const next = !o;
+                                if (next) {
+                                  if (!scheduleDate) setScheduleDate(getTodayMeta().todayKey);
+                                  if (composer.trim()) setScheduleText(composer);
+                                }
+                                return next;
+                              });
+                            }}
+                            aria-pressed={scheduleMenuOpen}
+                            title="Agendar mensagem"
+                            className={`h-7 w-7 rounded-lg grid place-items-center transition-colors relative ${
+                              scheduleMenuOpen || (scheduledMsgs[selected.id] || []).length > 0
+                                ? 'bg-[#f0fdf4] text-[#0e5a36] ring-1 ring-[#16a34a]/35'
+                                : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                            }`}
+                          >
+                            <Clock className="h-3.5 w-3.5" />
+                          </button>
+
+                          <span className="h-4 w-px bg-[var(--line)] mx-0.5" />
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onToast('Use a área de Notas à direita para anexar áudio interno.')
+                            }
+                            title="Mensagem de áudio"
+                            className="h-7 w-7 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)] grid place-items-center"
+                          >
+                            <Mic className="h-3.5 w-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            data-coach="sim-send"
+                            onClick={() => {
+                              if (composerChannel === 'Nota Interna') {
+                                if (!composer.trim()) {
+                                  onToast('Escreva uma nota interna antes de salvar.');
+                                  return;
+                                }
+                                handleSubmitInternalNote(composer);
+                                setComposer('');
+                                return;
+                              }
+                              handleSendMessage();
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                              composerChannel === 'Nota Interna'
+                                ? 'bg-[#fef08a] text-[#713f12] hover:bg-[#fde047]'
+                                : 'text-[#15803d] hover:bg-[#dcfce7]'
+                            }`}
+                          >
+                            <span>{composerChannel === 'Nota Interna' ? 'Salvar nota' : 'Enviar'}</span>
+                            <Send className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 )}
               </>
             ) : (
-              /* Exact Empty State Visual from ClickChat Screenshot */
               <div className="flex-1 chat-doodle-bg relative flex flex-col items-center justify-center p-8 text-center">
                 <div className="flex items-center -space-x-3 mb-4">
                   <div className="h-12 w-12 rounded-full border-2 border-white bg-[#d2f0da] text-[#146c3b] font-bold text-sm grid place-items-center shadow-sm">
@@ -1991,359 +2990,605 @@ export function SimulatorView({
                     Abrir primeiro contato da fila
                   </button>
                 )}
-
-                {/* Bottom-Right ClickCannabis Green FAB */}
-                <button
-                  type="button"
-                  title="Abrir próximo contato"
-                  onClick={() => {
-                    setAllowEmptyState(false);
-                    if (visibleList.length > 0) setSelectedId(visibleList[0].id);
-                  }}
-                  className="absolute right-4 bottom-4 h-11 w-11 rounded-full bg-[#166534] text-white shadow-lg grid place-items-center hover:brightness-110 font-bold text-base"
-                >
-                  ✳
-                </button>
               </div>
             )}
           </section>
 
-          {/* Coluna 3: Painel lateral do paciente (Detalhes) */}
-          <aside className="bg-[var(--surface)] overflow-y-auto divide-y divide-[var(--line)]">
-            {selected ? (
-              <>
-                <div className="p-3.5 space-y-3">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                    Detalhes do {selected.isMed ? 'médico' : 'paciente'}
-                  </p>
-                  <div className="flex items-center gap-3">
-                    <div className="h-11 w-11 rounded-full bg-[var(--sunk)] text-[var(--accent)] font-bold text-sm grid place-items-center shrink-0">
-                      {initials(selected.nome)}
+          {/* Coluna 3 + Coluna 4: Detalhes do Paciente + Barra Lateral de Ícones */}
+          <div
+            className={`flex min-h-0 bg-[var(--surface)] transition-all ${
+              rightCollapsed ? 'lg:w-[50px]' : 'lg:w-[350px]'
+            }`}
+          >
+            <aside
+              className={
+                rightCollapsed
+                  ? 'hidden'
+                  : 'flex-1 min-w-0 overflow-y-auto divide-y divide-[var(--line)]'
+              }
+            >
+                {selected ? (
+                  <>
+                    <div className="px-3.5 py-3 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => setRightCollapsed(true)}
+                          title="Recolher detalhes"
+                          className="h-7 w-7 rounded-lg border border-[var(--line)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)] shrink-0"
+                        >
+                          <PanelRightClose className="h-3.5 w-3.5" />
+                        </button>
+                        <strong className="text-sm font-bold truncate text-[var(--ink)]">
+                          Detalhes do {selected.isMed ? 'Médico' : 'Paciente'}
+                        </strong>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <strong className="text-sm block truncate">{selected.nome}</strong>
-                      <span className="text-xs text-[var(--muted)] font-mono-num block">
-                        {selected.tel}
-                      </span>
-                      <span className="text-[11px] text-[var(--info)] font-semibold">
-                        {selected.tipo}
-                      </span>
-                    </div>
-                  </div>
 
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <button
-                      type="button"
-                      data-coach="crm-btn"
-                      onClick={() => onGoView('crm')}
-                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] py-1.5 px-2 text-xs font-semibold hover:border-[var(--accent)]"
-                    >
-                      <Columns3 className="h-3.5 w-3.5" />
-                      CRM
-                    </button>
-                    <button
-                      type="button"
-                      data-coach="sol-btn"
-                      onClick={() => onGoView('solicitacoes')}
-                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] py-1.5 px-2 text-xs font-semibold hover:border-[var(--accent)]"
-                    >
-                      <ListChecks className="h-3.5 w-3.5" />
-                      Solicit.
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNegOpen(true)}
-                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] py-1.5 px-2 text-xs font-semibold hover:border-[var(--accent)]"
-                    >
-                      <FolderOpen className="h-3.5 w-3.5" />
-                      Negoc.
-                    </button>
-                  </div>
+                    <div className="p-3.5 space-y-2.5">
+                      <div className="flex items-center gap-3">
+                        <div className="h-11 w-11 rounded-full bg-[#e2e8f0] text-[#1e293b] font-bold text-sm grid place-items-center shrink-0">
+                          {initials(selected.nome)}
+                        </div>
+                        <div className="min-w-0">
+                          <strong className="text-sm font-bold block truncate text-[var(--ink)]">
+                            {selected.nome}
+                          </strong>
+                          <span className="text-xs text-[var(--muted)] font-mono-num block">
+                            {selected.tel}
+                          </span>
+                        </div>
+                      </div>
 
-                  {!selected.isMed && (
-                    <div className="pt-1 space-y-1.5">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                        Ações e encaminhamentos rápidos
-                      </p>
-                      <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => setNegOpen(true)}
-                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                          title="Adicionar tag ou abrir Negociação"
+                          className="h-7 w-7 rounded-full border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)] hover:border-[var(--accent)]"
                         >
-                          <Calendar className="h-3 w-3 text-[var(--accent)]" />
-                          Reagendar / Médico
+                          <Plus className="h-3.5 w-3.5" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const l = buildConsultationLinks(selected.proc);
-                            handleForwardResource(
-                              `Olá, ${selected.first}! Segue o link da sua consulta com ${selected.medico} (${selected.data.replaceAll('-', '/')} às ${selected.hora}):\n${l.consulta}`,
-                              'Link de consulta'
-                            );
-                          }}
-                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
-                        >
-                          <Link2 className="h-3 w-3 text-[var(--accent)]" />
-                          Link consulta
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const l = buildConsultationLinks(selected.proc);
-                            handleForwardResource(
-                              `Olá, ${selected.first}! Segue o link de convidado para a consulta de ${selected.data.replaceAll('-', '/')} às ${selected.hora}:\n${l.convidado}`,
-                              'Link de convidado'
-                            );
-                          }}
-                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
-                        >
-                          <Users className="h-3 w-3 text-[var(--accent)]" />
-                          Link convidado
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const l = buildConsultationLinks(selected.proc);
-                            const isFree = selected.tipo === 'Gratuita';
-                            handleForwardResource(
-                              isFree
-                                ? `Olá, ${selected.first}! Sua consulta com ${selected.medico} foi na modalidade Gratuita (R$ 0,00), sem cobrança de Nota Fiscal.`
-                                : `Olá, ${selected.first}! Seguem as Notas Fiscais da sua consulta com ${selected.medico} (Total R$ 50,00):\n• NF Médico (${l.nfMedicoNumero} · R$ 45,00): ${l.nfMedicoLink}\n• NF ClickCannabis (${l.nfClickNumero} · R$ 5,00): ${l.nfClickLink}`,
-                              'Nota fiscal'
-                            );
-                          }}
-                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
-                        >
-                          <Receipt className="h-3 w-3 text-[var(--accent)]" />
-                          Nota fiscal
-                        </button>
+                        <span className="text-[11px] font-medium text-[var(--muted)]">
+                          {selected.tipo} · {selected.proc}
+                        </span>
                       </div>
                     </div>
-                  )}
-                </div>
 
-                {selected.key === 'solicitacoes' && (
-                  <div className="p-3.5 space-y-2">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                      Solicitação vinculada
-                    </p>
-                    {!selected.sol ? (
+                    {/* Dados do Atendimento */}
+                    <div className="p-3.5 space-y-2.5">
                       <button
                         type="button"
-                        data-coach="sol-new"
-                        onClick={() => onOpenSolModal(selected.id, 'new')}
-                        className="w-full rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] py-1.5 px-3 text-xs font-semibold"
+                        onClick={() => setDadosOpen((o) => !o)}
+                        className="w-full flex items-center justify-between text-xs font-bold text-[var(--ink)]"
                       >
-                        Nova solicitação
+                        <span className="inline-flex items-center gap-2">
+                          <Headphones className="h-3.5 w-3.5 text-[var(--muted)]" />
+                          <span>Dados do Atendimento</span>
+                        </span>
+                        {dadosOpen ? (
+                          <ChevronUp className="h-3.5 w-3.5 text-[var(--muted)]" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" />
+                        )}
                       </button>
-                    ) : (
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <StatusBadge tone="info">{selected.sol.st}</StatusBadge>
-                          <span className="text-xs text-[var(--muted)]">{selected.sol.tipo}</span>
-                          {selected.sol.urg && <StatusBadge tone="bad">Urgente</StatusBadge>}
+
+                      {dadosOpen && (
+                        <div className="space-y-2 text-xs pt-0.5">
+                          {/* Departamento (#dept-btn) */}
+                          <div className="flex items-center justify-between gap-2 relative">
+                            <span className="text-[var(--muted)]">Departamento</span>
+                            <button
+                              type="button"
+                              id="dept-btn"
+                              onClick={() => {
+                                setDeptOpen((o) => !o);
+                                setAtendOpen(false);
+                              }}
+                              className="inline-flex items-center gap-1 font-semibold text-[var(--ink)] hover:text-[var(--accent)] max-w-[170px]"
+                            >
+                              <span className="truncate">{shortDept(selected.dept)}</span>
+                              <ChevronDown className="h-3 w-3 shrink-0" />
+                            </button>
+
+                            {deptOpen && (
+                              <div className="absolute right-0 top-full mt-1 w-60 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 max-h-64 overflow-y-auto z-30">
+                                {(() => {
+                                  const seen = new Set<string>();
+                                  return cfg.encaminharDepartamentos.map((d) => {
+                                    const k = deptKey(d);
+                                    const coachAttr = !seen.has(k) ? `dept-${k}` : undefined;
+                                    seen.add(k);
+                                    return (
+                                      <button
+                                        key={d}
+                                        type="button"
+                                        data-coach={coachAttr}
+                                        onClick={() => handleForwardDept(d)}
+                                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs ${
+                                          deptKey(d) === deptKey(selected.dept)
+                                            ? 'text-[var(--accent)] font-bold'
+                                            : 'hover:bg-[var(--accent-soft)]'
+                                        }`}
+                                      >
+                                        {d}
+                                      </button>
+                                    );
+                                  });
+                                })()}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Responsável */}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[var(--muted)]">Responsável</span>
+                            <div className="inline-flex items-center gap-1.5">
+                              <span className="h-5 w-5 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[10px] font-bold grid place-items-center">
+                                {initials(assignedAgent)}
+                              </span>
+                              <select
+                                aria-label="Responsável"
+                                value={assignedAgent}
+                                onChange={(e) => setAssignedAgent(e.target.value)}
+                                className="bg-transparent font-medium text-xs text-[var(--ink)] focus:outline-none cursor-pointer"
+                              >
+                                <option value="Stephanye">Stephanye</option>
+                                <option value="Andreia">Andreia</option>
+                                <option value="Iris">Iris</option>
+                                <option value="Katlen">Katlen</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          {/* Status (#atend-btn) */}
+                          <div className="flex items-center justify-between gap-2 relative">
+                            <span className="text-[var(--muted)]">Status</span>
+                            <button
+                              type="button"
+                              id="atend-btn"
+                              onClick={() => {
+                                setAtendOpen((o) => !o);
+                                setDeptOpen(false);
+                              }}
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getChatStatusBadgeStyle(
+                                selected.atend,
+                                0
+                              )}`}
+                            >
+                              <span>{selected.atend}</span>
+                              <ChevronDown className="h-3 w-3" />
+                            </button>
+
+                            {atendOpen && (
+                              <div className="absolute right-0 top-full mt-1 w-44 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 z-30">
+                                {ATEND_LIST.map((item) => (
+                                  <button
+                                    key={item.v}
+                                    type="button"
+                                    data-coach={`atend-${item.v.replace(/\s+/g, '-')}`}
+                                    onClick={() => handleChangeAtend(item.v)}
+                                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--accent-soft)]"
+                                  >
+                                    <StatusBadge tone={item.tone}>{item.v}</StatusBadge>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Funil */}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[var(--muted)]">Funil</span>
+                            <span className="font-medium text-[var(--ink)] truncate max-w-[165px]">
+                              {selected.crm || 'Enviou a 1a mensagem'}
+                            </span>
+                          </div>
+
+                          {/* Médico */}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[var(--muted)]">Médico</span>
+                            <span className="font-medium text-[var(--ink)] truncate max-w-[165px]">
+                              {selected.isMed ? '—' : selected.medico}
+                            </span>
+                          </div>
+
+                          {/* Atalhos ERP */}
+                          <div className="grid grid-cols-3 gap-1.5 pt-1.5">
+                            <button
+                              type="button"
+                              data-coach="crm-btn"
+                              onClick={() => onGoView('crm')}
+                              className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] py-1.5 px-2 text-[11px] font-semibold hover:border-[var(--accent)]"
+                            >
+                              <Columns3 className="h-3 w-3" />
+                              CRM
+                            </button>
+                            <button
+                              type="button"
+                              data-coach="sol-btn"
+                              onClick={() => onGoView('solicitacoes')}
+                              className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] py-1.5 px-2 text-[11px] font-semibold hover:border-[var(--accent)]"
+                            >
+                              <ListChecks className="h-3 w-3" />
+                              Solicit.
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setNegOpen(true)}
+                              className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] py-1.5 px-2 text-[11px] font-semibold hover:border-[var(--accent)]"
+                            >
+                              <FolderOpen className="h-3 w-3" />
+                              Negoc.
+                            </button>
+                          </div>
+
+                          {!selected.isMed && (
+                            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => setNegOpen(true)}
+                                className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                              >
+                                <Calendar className="h-3 w-3 text-[var(--accent)]" />
+                                Reagendar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const l = buildConsultationLinks(selected.proc);
+                                  handleForwardResource(
+                                    `Olá, ${selected.first}! Segue o link da sua consulta com ${selected.medico} (${selected.data.replaceAll('-', '/')} às ${selected.hora}):\n${l.consulta}`,
+                                    'Link de consulta'
+                                  );
+                                }}
+                                className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                              >
+                                <Link2 className="h-3 w-3 text-[var(--accent)]" />
+                                Link consulta
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const l = buildConsultationLinks(selected.proc);
+                                  handleForwardResource(
+                                    `Olá, ${selected.first}! Segue o link de convidado para a consulta de ${selected.data.replaceAll('-', '/')} às ${selected.hora}:\n${l.convidado}`,
+                                    'Link de convidado'
+                                  );
+                                }}
+                                className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                              >
+                                <Users className="h-3 w-3 text-[var(--accent)]" />
+                                Convidado
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const l = buildConsultationLinks(selected.proc);
+                                  const isFree = selected.tipo === 'Gratuita';
+                                  handleForwardResource(
+                                    isFree
+                                      ? `Olá, ${selected.first}! Sua consulta com ${selected.medico} foi na modalidade Gratuita (R$ 0,00), sem cobrança de Nota Fiscal.`
+                                      : `Olá, ${selected.first}! Seguem as Notas Fiscais da sua consulta com ${selected.medico} (Total R$ 50,00):\n• NF Médico (${l.nfMedicoNumero} · R$ 45,00): ${l.nfMedicoLink}\n• NF ClickCannabis (${l.nfClickNumero} · R$ 5,00): ${l.nfClickLink}`,
+                                    'Nota fiscal'
+                                  );
+                                }}
+                                className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                              >
+                                <Receipt className="h-3 w-3 text-[var(--accent)]" />
+                                NF R$ 45+5
+                              </button>
+                            </div>
+                          )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => onOpenSolModal(selected.id, 'edit')}
-                          className="w-full rounded-lg border border-[var(--line)] py-1.5 px-3 text-xs font-semibold hover:border-[var(--accent)]"
-                        >
-                          Editar solicitação
-                        </button>
+                      )}
+                    </div>
+
+                    {selected.key === 'solicitacoes' && (
+                      <div className="p-3.5 space-y-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                          Solicitação vinculada
+                        </p>
+                        {!selected.sol ? (
+                          <button
+                            type="button"
+                            data-coach="sol-new"
+                            onClick={() => onOpenSolModal(selected.id, 'new')}
+                            className="w-full rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] py-1.5 px-3 text-xs font-semibold"
+                          >
+                            Nova solicitação
+                          </button>
+                        ) : (
+                          <div className="space-y-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <StatusBadge tone="info">{selected.sol.st}</StatusBadge>
+                              <span className="text-xs text-[var(--muted)]">{selected.sol.tipo}</span>
+                              {selected.sol.urg && <StatusBadge tone="bad">Urgente</StatusBadge>}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onOpenSolModal(selected.id, 'edit')}
+                              className="w-full rounded-lg border border-[var(--line)] py-1.5 px-3 text-xs font-semibold hover:border-[var(--accent)]"
+                            >
+                              Editar solicitação
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
+
+                    {/* Diálogos Favoritos */}
+                    <div className="p-3.5 space-y-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setFavoritosOpen((o) => !o)}
+                        className="w-full flex items-center justify-between text-xs font-bold text-[var(--ink)]"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <MessageSquare className="h-3.5 w-3.5 text-[var(--muted)]" />
+                          <span>Diálogos Favoritos</span>
+                        </span>
+                        {favoritosOpen ? (
+                          <ChevronUp className="h-3.5 w-3.5 text-[var(--muted)]" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" />
+                        )}
+                      </button>
+
+                      {favoritosOpen && (
+                        <div className="rounded-xl bg-[var(--surface-2)]/70 p-2 space-y-1.5">
+                          {[
+                            'PAUSAR REMARKETING',
+                            'Pausar Remarketing',
+                            'Pix pagamento consulta - SEM CPF',
+                            'Mensagem Direta | Link Anamnese',
+                          ].map((fav) => (
+                            <button
+                              key={fav}
+                              type="button"
+                              onClick={() => applyFavoriteDialog(fav)}
+                              className="w-full rounded-lg bg-[var(--surface)] border border-[var(--line)]/70 px-2.5 py-2 text-left text-[11px] font-medium text-[var(--ink)] hover:border-[var(--accent)] flex items-center gap-2 transition-colors"
+                            >
+                              <MoreVertical className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
+                              <span className="truncate">{fav}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Notas Internas */}
+                    <div ref={notesSectionRef} className="p-3.5 space-y-2.5">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)] tabular-nums">
+                        Notas ({selected.notas.length})
+                      </p>
+
+                      <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                        {selected.notas.length ? (
+                          selected.notas.map((n) => (
+                            <div
+                              key={n.id}
+                              className="rounded-lg bg-[var(--note)] p-2.5 text-xs space-y-1"
+                            >
+                              <p className="break-words">
+                                {n.tipo !== 'Nota' && <strong>{n.tipo} · </strong>}
+                                {n.text}
+                              </p>
+                              {n.audio && <audio controls src={n.audio} className="w-full h-8" />}
+                              <span className="text-[10px] text-[var(--muted)] font-mono-num block">
+                                {n.t} · você
+                              </span>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="text-xs text-[var(--muted)]">
+                            Nenhuma nota ainda. Registre aqui todas as tentativas de contato.
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl border border-[var(--line)] bg-[var(--note)] overflow-hidden">
+                        <div className="flex items-center gap-1.5 p-1.5 border-b border-[var(--line)]">
+                          <select
+                            id="note-type"
+                            value={noteType}
+                            onChange={(e) => setNoteType(e.target.value)}
+                            aria-label="Tipo de nota"
+                            className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px]"
+                          >
+                            <option>Nota</option>
+                            <option>Falta com custo</option>
+                            <option>Falta sem custo</option>
+                          </select>
+                          <select
+                            aria-label="Visibilidade"
+                            className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px]"
+                          >
+                            <option>Público</option>
+                            <option>Privado</option>
+                          </select>
+                        </div>
+
+                        <textarea
+                          id="note-text"
+                          rows={2}
+                          value={noteText}
+                          onChange={(e) => setNoteText(e.target.value)}
+                          placeholder="Escreva a nota interna. Ex.: Liguei às 14:10, não atendeu."
+                          className="w-full bg-transparent p-2 text-xs resize-y focus:outline-none"
+                        />
+
+                        <div className="flex flex-wrap items-center gap-1.5 p-1.5 border-t border-[var(--line)]">
+                          <label className="relative overflow-hidden inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold cursor-pointer">
+                            <Mic className="h-3 w-3" />
+                            Áudio
+                            <input
+                              type="file"
+                              accept="audio/*"
+                              capture="user"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) {
+                                  setPendingAudio({ url: URL.createObjectURL(f), name: f.name });
+                                }
+                              }}
+                              className="absolute inset-0 opacity-0 cursor-pointer"
+                            />
+                          </label>
+                          <span className="text-[10px] text-[var(--muted)] flex-1 truncate">
+                            {pendingAudio ? `${pendingAudio.name} anexado` : ''}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNoteText('');
+                              setPendingAudio(null);
+                            }}
+                            className="px-2 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)]"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            data-coach="note-add"
+                            onClick={handleAddNote}
+                            className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-2.5 py-1 text-[11px] font-semibold"
+                          >
+                            Adicionar Nota
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="p-6 text-center text-xs text-[var(--muted)] flex flex-col items-center justify-center h-full space-y-2">
+                    <Users className="h-6 w-6 text-[var(--muted)]" />
+                    <p>
+                      Selecione um contato na lista de Mensagens para ver os detalhes, notas e CRM.
+                    </p>
                   </div>
                 )}
+            </aside>
 
-                <div className="p-3.5 space-y-2 relative">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                    Status do atendimento
-                  </p>
+            {/* Coluna 4: Far-Right Vertical Mini Icon Rail */}
+            <nav
+              aria-label="Atalhos laterais ClickChat"
+              className={`shrink-0 border-l border-[var(--line)] bg-[var(--surface)] flex flex-col items-center justify-between py-2.5 ${
+                rightCollapsed ? 'w-full lg:w-[48px] flex-row lg:flex-col px-3 lg:px-0' : 'w-[48px]'
+              }`}
+            >
+              <div
+                className={`flex items-center gap-1.5 ${
+                  rightCollapsed ? 'flex-row lg:flex-col' : 'flex-col'
+                }`}
+              >
+                {rightCollapsed && (
                   <button
                     type="button"
-                    id="atend-btn"
-                    onClick={() => {
-                      setAtendOpen((o) => !o);
-                      setDeptOpen(false);
-                    }}
-                    className="w-full flex items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-xs font-semibold hover:border-[var(--accent)]"
+                    onClick={() => setRightCollapsed(false)}
+                    title="Expandir Detalhes do Paciente"
+                    aria-label="Expandir Detalhes do Paciente"
+                    className="h-8 w-8 rounded-lg border border-[#16a34a]/40 bg-[#f0fdf4] text-[#15803d] hover:bg-[#dcfce7] grid place-items-center transition-colors"
                   >
-                    <StatusBadge tone={getAtendTone(selected.atend)}>{selected.atend}</StatusBadge>
-                    <ChevronDown className="h-3.5 w-3.5" />
+                    <PanelRightOpen className="h-4 w-4" />
                   </button>
-                  {atendOpen && (
-                    <div className="absolute left-3.5 right-3.5 top-full mt-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 z-20">
-                      {ATEND_LIST.map((item) => (
-                        <button
-                          key={item.v}
-                          type="button"
-                          data-coach={`atend-${item.v.replace(/\s+/g, '-')}`}
-                          onClick={() => handleChangeAtend(item.v)}
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--accent-soft)]"
-                        >
-                          <StatusBadge tone={item.tone}>{item.v}</StatusBadge>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                )}
 
-                <div className="p-3.5 space-y-2 relative">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                    Departamento
-                  </p>
-                  <button
-                    type="button"
-                    id="dept-btn"
-                    onClick={() => {
-                      setDeptOpen((o) => !o);
-                      setAtendOpen(false);
-                    }}
-                    className="w-full flex items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-xs font-semibold hover:border-[var(--accent)]"
-                  >
-                    <span className="truncate">{selected.dept}</span>
-                    <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                  </button>
-                  {deptOpen && (
-                    <div className="absolute left-3.5 right-3.5 top-full mt-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 max-h-64 overflow-y-auto z-20">
-                      {(() => {
-                        const seen = new Set<string>();
-                        return cfg.encaminharDepartamentos.map((d) => {
-                          const k = deptKey(d);
-                          const coachAttr = !seen.has(k) ? `dept-${k}` : undefined;
-                          seen.add(k);
-                          return (
-                            <button
-                              key={d}
-                              type="button"
-                              data-coach={coachAttr}
-                              onClick={() => handleForwardDept(d)}
-                              className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs ${
-                                deptKey(d) === deptKey(selected.dept)
-                                  ? 'text-[var(--accent)] font-bold'
-                                  : 'hover:bg-[var(--accent-soft)]'
-                              }`}
-                            >
-                              {d}
-                            </button>
-                          );
-                        });
-                      })()}
-                    </div>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  title="Detalhes do Paciente"
+                  onClick={() => {
+                    setRightCollapsed(false);
+                    setRightRailTab('profile');
+                  }}
+                  className={`h-8 w-8 rounded-lg grid place-items-center transition-colors ${
+                    !rightCollapsed && rightRailTab === 'profile'
+                      ? 'bg-[#0e5a36] text-white shadow-xs'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <User className="h-4 w-4" />
+                </button>
 
-                <div className="p-3.5 space-y-2.5">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)] tabular-nums">
-                    Notas ({selected.notas.length})
-                  </p>
+                <button
+                  type="button"
+                  title="Notas Internas"
+                  onClick={() => {
+                    setRightCollapsed(false);
+                    setRightRailTab('notes');
+                    window.requestAnimationFrame(() => {
+                      notesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    });
+                  }}
+                  className={`h-8 w-8 rounded-lg grid place-items-center border transition-colors ${
+                    !rightCollapsed && rightRailTab === 'notes'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--line)] text-[var(--muted)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <FileText className="h-4 w-4" />
+                </button>
 
-                  <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                    {selected.notas.length ? (
-                      selected.notas.map((n) => (
-                        <div
-                          key={n.id}
-                          className="rounded-lg bg-[var(--note)] p-2.5 text-xs space-y-1"
-                        >
-                          <p className="break-words">
-                            {n.tipo !== 'Nota' && <strong>{n.tipo} · </strong>}
-                            {n.text}
-                          </p>
-                          {n.audio && <audio controls src={n.audio} className="w-full h-8" />}
-                          <span className="text-[10px] text-[var(--muted)] font-mono-num block">
-                            {n.t} · você
-                          </span>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-xs text-[var(--muted)]">
-                        Nenhuma nota ainda. Registre aqui todas as tentativas de contato.
-                      </p>
-                    )}
-                  </div>
+                <button
+                  type="button"
+                  title="Diálogos Favoritos"
+                  onClick={() => {
+                    setRightCollapsed(false);
+                    setFavoritosOpen(true);
+                    setRightRailTab('crm');
+                  }}
+                  className="h-8 w-8 rounded-lg border border-[var(--line)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                >
+                  <MessageSquare className="h-4 w-4" />
+                </button>
 
-                  <div className="rounded-xl border border-[var(--line)] bg-[var(--note)] overflow-hidden">
-                    <div className="flex items-center gap-1.5 p-1.5 border-b border-[var(--line)]">
-                      <select
-                        id="note-type"
-                        value={noteType}
-                        onChange={(e) => setNoteType(e.target.value)}
-                        aria-label="Tipo de nota"
-                        className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px]"
-                      >
-                        <option>Nota</option>
-                        <option>Falta com custo</option>
-                        <option>Falta sem custo</option>
-                      </select>
-                      <select
-                        aria-label="Visibilidade"
-                        className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px]"
-                      >
-                        <option>Público</option>
-                        <option>Privado</option>
-                      </select>
-                    </div>
+                <button
+                  type="button"
+                  title="Histórico de Consultas e Entregas"
+                  onClick={() => {
+                    if (selected) setNegOpen(true);
+                  }}
+                  className="h-8 w-8 rounded-lg border border-[var(--line)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                >
+                  <History className="h-4 w-4" />
+                </button>
 
-                    <textarea
-                      id="note-text"
-                      rows={2}
-                      value={noteText}
-                      onChange={(e) => setNoteText(e.target.value)}
-                      placeholder="Escreva a nota interna. Ex.: Liguei às 14:10, não atendeu."
-                      className="w-full bg-transparent p-2 text-xs resize-y focus:outline-none"
-                    />
+                <button
+                  type="button"
+                  title="Atalhos (/comandos)"
+                  onClick={() => setChatTopTab('respostas')}
+                  className="h-8 w-8 rounded-lg border border-[var(--line)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                >
+                  <Code2 className="h-4 w-4" />
+                </button>
 
-                    <div className="flex flex-wrap items-center gap-1.5 p-1.5 border-t border-[var(--line)]">
-                      <label className="relative overflow-hidden inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold cursor-pointer">
-                        <Mic className="h-3 w-3" />
-                        Áudio
-                        <input
-                          type="file"
-                          accept="audio/*"
-                          capture="user"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) {
-                              setPendingAudio({ url: URL.createObjectURL(f), name: f.name });
-                            }
-                          }}
-                          className="absolute inset-0 opacity-0 cursor-pointer"
-                        />
-                      </label>
-                      <span className="text-[10px] text-[var(--muted)] flex-1 truncate">
-                        {pendingAudio ? `${pendingAudio.name} anexado` : ''}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNoteText('');
-                          setPendingAudio(null);
-                        }}
-                        className="px-2 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)]"
-                      >
-                        Cancelar
-                      </button>
-                      <button
-                        type="button"
-                        data-coach="note-add"
-                        onClick={handleAddNote}
-                        className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-2.5 py-1 text-[11px] font-semibold"
-                      >
-                        Adicionar Nota
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="p-6 text-center text-xs text-[var(--muted)] flex flex-col items-center justify-center h-full space-y-2">
-                <Users className="h-6 w-6 text-[var(--muted)]" />
-                <p>Selecione um contato na lista de Mensagens para ver os detalhes, notas e CRM.</p>
+                <button
+                  type="button"
+                  title="Arquivos & Documentos"
+                  onClick={() => setChatTopTab('arquivos')}
+                  className="h-8 w-8 rounded-lg border border-[var(--line)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                >
+                  <ImageIcon className="h-4 w-4" />
+                </button>
               </div>
-            )}
-          </aside>
+
+              <button
+                type="button"
+                title="Abrir próximo contato da fila"
+                onClick={() => {
+                  setAllowEmptyState(false);
+                  if (visibleList.length > 0) {
+                    const curIdx = visibleList.findIndex((p) => p.id === selected?.id);
+                    const nextP = visibleList[(curIdx + 1) % visibleList.length];
+                    if (nextP) setSelectedId(nextP.id);
+                  }
+                }}
+                className="h-9 w-9 rounded-full bg-[#14532d] text-white shadow-md grid place-items-center hover:brightness-110 font-bold text-sm"
+              >
+                ✳
+              </button>
+            </nav>
+          </div>
         </div>
       </div>
 
