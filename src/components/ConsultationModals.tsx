@@ -1126,14 +1126,11 @@ export function InvoiceModal({
   onForward: (patientId: string, text: string, label: string, openChat: boolean) => void;
 }) {
   const links = buildConsultationLinks(row.proc);
-  const isFree = norm(row.tipo).includes('gratuit');
-  const valorTotal = isFree ? 'R$ 0,00 (Gratuita)' : 'R$ 50,00';
+  const valorTotal = 'R$ 50,00';
   const [targetChatId, setTargetChatId] = useState(() =>
     resolveDefaultChatId(row, chatTargets)
   );
-  const nfMessage = isFree
-    ? `Olá, ${row.nome.split(' ')[0]}! Sua consulta com ${row.medico} foi na modalidade Gratuita (R$ 0,00), portanto não há emissão de Nota Fiscal cobrada.`
-    : `Olá, ${row.nome.split(' ')[0]}! Seguem as Notas Fiscais referentes à sua ${row.tipo.toLowerCase()} com ${row.medico} (Total ${valorTotal}):\n• NF Médico (${links.nfMedicoNumero} · R$ 45,00): ${links.nfMedicoLink}\n• NF ClickCannabis (${links.nfClickNumero} · R$ 5,00): ${links.nfClickLink}`;
+  const nfMessage = `Olá, ${row.nome.split(' ')[0]}! Seguem as Notas Fiscais referentes à sua ${row.tipo.toLowerCase()} com ${row.medico} (Total ${valorTotal}):\n• NF Médico (${links.nfMedicoNumero} · R$ 45,00): ${links.nfMedicoLink}\n• NF ClickCannabis (${links.nfClickNumero} · R$ 5,00): ${links.nfClickLink}`;
   const [message, setMessage] = useState(nfMessage);
 
   return (
@@ -1154,7 +1151,7 @@ export function InvoiceModal({
             </div>
             <div>
               <h3 className="text-base font-bold">
-                Notas Fiscais · {isFree ? 'Gratuita' : 'Médico R$ 45,00 + Click R$ 5,00'}
+                Notas Fiscais · Médico R$ 45,00 + Click R$ 5,00
               </h3>
               <p className="text-xs text-[var(--muted)]">
                 Emissão fracionada padrão ClickCannabis (Médico R$ 45,00 · Click R$ 5,00)
@@ -1175,9 +1172,7 @@ export function InvoiceModal({
           <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 space-y-3">
             <div className="flex items-center justify-between">
               <strong className="text-sm">{row.nome}</strong>
-              <StatusBadge tone={isFree ? 'neutral' : 'ok'}>
-                {isFree ? 'Isenta (Gratuita)' : '2 NFS-e Emitidas'}
-              </StatusBadge>
+              <StatusBadge tone="ok">2 NFS-e Emitidas</StatusBadge>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
               <div>
@@ -1200,8 +1195,7 @@ export function InvoiceModal({
               </div>
             </div>
 
-            {!isFree && (
-              <div className="grid sm:grid-cols-2 gap-2.5 pt-2 border-t border-[var(--line)]">
+            <div className="grid sm:grid-cols-2 gap-2.5 pt-2 border-t border-[var(--line)]">
                 <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
@@ -1264,7 +1258,6 @@ export function InvoiceModal({
                   </button>
                 </div>
               </div>
-            )}
           </div>
 
           {chatTargets.length > 0 && (

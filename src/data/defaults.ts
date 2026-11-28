@@ -55,7 +55,7 @@ const LAST_NAMES = [
   'Bastos', 'Viana', 'Couto', 'Paixão', 'Aragão', 'Seixas', 'Quintela',
 ];
 
-const TIPOS_CONSULTA = ['Primeira consulta', 'Recorrência', 'Gratuita'];
+const TIPOS_CONSULTA = ['Primeira consulta', 'Recorrência'];
 
 export const SOL_TIPOS = [
   'Dúvida',
@@ -534,7 +534,7 @@ function makeHistory(k: number, forceEntrega?: boolean) {
     consultas.push({
       num: `#${280100 + k * 3 + j}`,
       data: `${pad(3 + j * 9)}/${pad(((k + j) % 9) + 1)}/2026`,
-      tipo: ['Consulta Médica', 'Gratuita', 'Recorrência'][(k + j) % 3],
+      tipo: ['Consulta Médica', 'Recorrência'][(k + j) % 2],
       medico: MEDS[(k + j + 1) % MEDS.length],
       obs: 'Retorno sugerido em 30 dias. Orientações enviadas por mensagem (dado fictício).',
     });
@@ -589,7 +589,7 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
         k,
         hora,
         data: todayBr,
-        tipo: TIPOS_CONSULTA[k % 3],
+        tipo: TIPOS_CONSULTA[k % TIPOS_CONSULTA.length],
         status: 'Pendente',
         crm: null,
         atend: 'Em Atendimento',
@@ -804,7 +804,7 @@ export function generateConsultations(patients: PatientCase[]): ConsultationRow[
         dateKey: todayKey,
         dataBr: todaySl,
         hora: p.hora,
-        tipo: p.tipo.replace(' consulta', ''),
+        tipo: (p.tipo || 'Primeira consulta').replace(' consulta', ''),
         status: p.id === 'confirmacao6' || p.k % 3 === 0 ? 'Pendente' : 'Confirmada',
         anamnese: p.k % 4 !== 1,
       });
@@ -834,7 +834,7 @@ export function generateConsultations(patients: PatientCase[]): ConsultationRow[
       dateKey: key,
       dataBr: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`,
       hora,
-      tipo: ['Primeira', 'Recorrência', 'Gratuita'][j % 3],
+      tipo: ['Primeira', 'Recorrência'][j % 2],
       status,
       anamnese: j % 3 !== 2,
     });

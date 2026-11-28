@@ -1426,6 +1426,11 @@ export default function App() {
               }}
               onGoView={handleSelectView}
               onOpenQuickSim={handleOpenQuickSim}
+              operatorName={
+                isAdmin
+                  ? activeAdminLabel || googleUser?.displayName || 'Stephanye Mary'
+                  : activeCollaborator || googleUser?.displayName || 'Stephanye Mary'
+              }
               onToast={showToast}
             />
           )}

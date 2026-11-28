@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -8,6 +8,7 @@ import {
   Calendar,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   Clock,
@@ -20,6 +21,7 @@ import {
   Home,
   Info,
   LayoutGrid,
+  Lightbulb,
   MapPin,
   MessageSquare,
   MoreVertical,
@@ -70,7 +72,7 @@ export type ConsultMenuKey =
   | 'financeiro'
   | 'estrategia';
 
-export type ConsultTipoFilter = 'todos' | 'primeira' | 'recorrente' | 'gratuita';
+export type ConsultTipoFilter = 'todos' | 'primeira' | 'recorrente';
 
 interface ConsultationsViewProps {
   rows: ConsultationRow[];
@@ -94,6 +96,7 @@ interface ConsultationsViewProps {
   onAccessChat: (patientId: string) => void;
   onGoView: (view: AppView) => void;
   onOpenQuickSim?: (deptKey?: string, patientId?: string) => void;
+  operatorName?: string;
   onToast: (msg: string) => void;
 }
 
@@ -102,7 +105,7 @@ const MENU_META: Record<
   { breadcrumb: string; title: string; subtitle: string }
 > = {
   home: {
-    breadcrumb: 'Home / Resumo Operacional',
+    breadcrumb: 'Home / Dashboard',
     title: 'Início · Painel de Consultas',
     subtitle: 'Visão geral do expediente médico, anamneses pendentes e acessos rápidos.',
   },
@@ -176,21 +179,17 @@ function matchesTipoFilter(rowTipo: string, filter: ConsultTipoFilter): boolean 
   if (filter === 'recorrente') {
     return t.includes('recorr') || t.includes('retorn') || t.includes('consulta medica');
   }
-  if (filter === 'gratuita') return t.includes('gratuit');
   return true;
 }
 
 function getTipoDisplay(rowTipo: string): {
   main: string;
   sub: string;
-  kind: 'primeira' | 'recorrente' | 'gratuita';
+  kind: 'primeira' | 'recorrente';
 } {
   const t = norm(rowTipo);
   if (t.includes('primeir')) {
     return { main: 'Primeira', sub: '1ª vez', kind: 'primeira' };
-  }
-  if (t.includes('gratuit')) {
-    return { main: 'Gratuita', sub: 'Cortesia', kind: 'gratuita' };
   }
   return { main: 'Recorrência', sub: '2ª vez', kind: 'recorrente' };
 }
@@ -204,11 +203,16 @@ export function ConsultationsView({
   onAccessChat,
   onGoView,
   onOpenQuickSim,
+  operatorName = 'Stephanye Mary',
   onToast,
 }: ConsultationsViewProps) {
   const { today, todayKey } = getTodayMeta();
   const [activeMenu, setActiveMenu] = useState<ConsultMenuKey>('todas');
   const [consultasOpen, setConsultasOpen] = useState(true);
+  const [insightIdx, setInsightIdx] = useState(0);
+  const [quickAccessPage, setQuickAccessPage] = useState<0 | 1>(0);
+  const [homePeriodFilter, setHomePeriodFilter] = useState<'hoje' | '7d' | 'mes'>('hoje');
+  const kpiStripRef = useRef<HTMLDivElement>(null);
   const [openGroups, setOpenGroups] = useState<{
     dashboard: boolean;
     medicos: boolean;
@@ -247,8 +251,6 @@ export function ConsultationsView({
   const [menuPos, setMenuPos] = useState<{ top: number; right: number }>({ top: 0, right: 24 });
   const [query, setQuery] = useState('');
 
-  const [agendaModalOpen, setAgendaModalOpen] = useState(false);
-  const [agendaDoc, setAgendaDoc] = useState<string>(MEDS[0]);
   const [card4Mode, setCard4Mode] = useState<'Não realizada' | 'Cancelada' | 'Pendente'>(
     'Não realizada'
   );
@@ -930,7 +932,7 @@ export function ConsultationsView({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-[var(--muted)]">{meta.breadcrumb}</p>
             <div className="flex items-center gap-2 flex-wrap">
-              {activeMenu !== 'todas' && (
+              {activeMenu !== 'todas' && activeMenu !== 'home' && (
                 <button
                   type="button"
                   onClick={() => selectMenu('todas')}
@@ -939,29 +941,29 @@ export function ConsultationsView({
                   Ir para Todas as consultas
                 </button>
               )}
-              {activeMenu !== 'financeiro' && (
+              {activeMenu !== 'financeiro' && activeMenu !== 'home' && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setAgendaDoc(doctorFilter !== 'todos' ? doctorFilter : allDoctors[0] || MEDS[0]);
-                    setAgendaModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)] whitespace-nowrap"
+                  aria-disabled="true"
+                  title="Somente ADM pode alterar a agenda"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--muted)] opacity-80 cursor-default whitespace-nowrap"
                 >
-                  <Settings className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  <Settings className="h-3.5 w-3.5 text-[var(--muted)]" />
                   <span>Configurar agenda</span>
                 </button>
               )}
             </div>
           </div>
 
-          <div>
-            <h1 className="text-2xl font-bold text-[var(--ink)]">{meta.title}</h1>
-            <p className="text-xs text-[var(--muted)] mt-0.5">{meta.subtitle}</p>
-          </div>
+          {activeMenu !== 'home' && (
+            <div>
+              <h1 className="text-2xl font-bold text-[var(--ink)]">{meta.title}</h1>
+              <p className="text-xs text-[var(--muted)] mt-0.5">{meta.subtitle}</p>
+            </div>
+          )}
 
-          {/* 4 Clickable KPI Cards (shown on Consultas & Home views) */}
-          {!['dashboard', 'medicos', 'crm_pipeline', 'cms', 'financeiro', 'estrategia'].includes(
+          {/* 4 Clickable KPI Cards (shown on Consultas views) */}
+          {!['home', 'dashboard', 'medicos', 'crm_pipeline', 'cms', 'financeiro', 'estrategia'].includes(
             activeMenu
           ) && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -1068,109 +1070,405 @@ export function ConsultationsView({
           )}
 
           {/* HOME SUBVIEW */}
-          {activeMenu === 'home' && (
-            <div className="space-y-4">
-              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {(
-                  [
-                    ['todas', 'Todas as consultas', 'Filtrar médico, tipo e abrir chats', Home],
-                    ['acompanhar', 'Acompanhar', 'Monitorar acessos e anamneses pendentes', Clock],
-                    ['agendadas', 'Consultas Agendadas', 'Confirmar rotina 4.1 a 4.4', Calendar],
-                    ['anamnese', 'Anamnese', 'Checar preenchimento clínico', FileText],
-                  ] as Array<[ConsultMenuKey, string, string, typeof Home]>
-                ).map(([target, label, desc, Icon]) => (
-                  <button
-                    key={target}
-                    type="button"
-                    onClick={() => selectMenu(target)}
-                    className="text-left rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 hover:border-[var(--accent)] transition-colors space-y-1"
-                  >
-                    <div className="flex items-center justify-between">
-                      <Icon className="h-4 w-4 text-[var(--accent)]" />
-                      <ChevronRight className="h-3.5 w-3.5 text-[var(--muted)]" />
-                    </div>
-                    <strong className="text-sm block">{label}</strong>
-                    <span className="text-xs text-[var(--muted)] block">{desc}</span>
-                  </button>
-                ))}
-              </div>
+          {activeMenu === 'home' && (() => {
+            const hour = new Date().getHours();
+            const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
+            const cleanUserName = operatorName.replace(/\s*\([^)]*\)/g, '').trim() || 'Stephanye Mary';
+            const longDate = today.toLocaleDateString('pt-BR', {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+            });
 
-              <div className="rounded-xl border border-[var(--line)] overflow-hidden">
-                <div className="px-4 py-2.5 bg-[var(--surface-2)] border-b border-[var(--line)] flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
-                    Próximos atendimentos & pendências de hoje
-                  </h3>
-                  <span className="text-xs font-mono-num text-[var(--muted)]">
-                    {rows.filter((r) => r.status === 'Confirmada').length} confirmadas
-                  </span>
-                </div>
-                <div className="divide-y divide-[var(--line)]">
-                  {rows.slice(0, 6).map((r) => (
-                    <div
-                      key={r.id}
-                      className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setActiveModal({ type: 'historico', rowId: r.id })}
-                        className="flex items-center gap-2.5 min-w-[200px] text-left hover:opacity-80"
-                      >
-                        <span className="h-8 w-8 rounded-full bg-[var(--sunk)] text-[var(--accent)] font-bold text-[10px] grid place-items-center shrink-0">
-                          {initials(r.nome)}
-                        </span>
-                        <div>
-                          <strong className="block">{r.nome}</strong>
-                          <span className="text-[11px] text-[var(--muted)]">
-                            {r.medico} · {r.dataBr} às {r.hora}
-                          </span>
-                        </div>
-                      </button>
+            const insights = [
+              {
+                tag: 'PRESENÇA',
+                title: 'Monitore a presença!',
+                desc: 'Acompanhe a taxa de presença e reduza cancelamentos com confirmações antecipadas.',
+              },
+              {
+                tag: 'ANAMNESE',
+                title: 'Valide a anamnese antes da sala!',
+                desc: 'Verifique pacientes confirmados com anamnese pendente 2h antes do horário médico.',
+              },
+              {
+                tag: 'REAGENDAMENTO',
+                title: 'Recupere pacientes com falta!',
+                desc: 'Encaminhe faltas e atrasos rapidamente para reagendamento mantendo a taxa acima de 93%.',
+              },
+            ];
+            const currentInsight = insights[insightIdx % insights.length];
 
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <button
-                          type="button"
-                          onClick={() => setActiveModal({ type: 'status', rowId: r.id })}
-                        >
-                          <StatusBadge tone={getConsultationTone(r.status)}>{r.status}</StatusBadge>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProntuarioId(r.id);
-                            selectMenu('prontuarios');
-                          }}
-                        >
-                          <StatusBadge tone={getEffectiveAnamnese(r) ? 'ok' : 'bad'}>
-                            {getEffectiveAnamnese(r) ? 'Anamnese OK' : 'Sem anamnese'}
-                          </StatusBadge>
-                        </button>
-                        {r.pid ? (
-                          <button
-                            type="button"
-                            onClick={() => onAccessChat(r.pid!)}
-                            className="rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] px-2.5 py-1 font-semibold hover:brightness-95"
-                          >
-                            Acessar chat
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setProntuarioId(r.id);
-                              selectMenu('prontuarios');
-                            }}
-                            className="rounded-lg border border-[var(--line)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
-                          >
-                            Ver prontuário
-                          </button>
-                        )}
+            const quickAccessPages: Array<
+              Array<{
+                label: string;
+                hasIconBadge?: boolean;
+                onClick: () => void;
+              }>
+            > = [
+              [
+                {
+                  label: 'Todas as consultas',
+                  hasIconBadge: true,
+                  onClick: () => selectMenu('todas'),
+                },
+                {
+                  label: 'Acompanhar',
+                  hasIconBadge: true,
+                  onClick: () => selectMenu('acompanhar'),
+                },
+                {
+                  label: 'Consultas Agendadas',
+                  hasIconBadge: true,
+                  onClick: () => selectMenu('agendadas'),
+                },
+                {
+                  label: 'Histórico de consultas',
+                  onClick: () => selectMenu('historico'),
+                },
+                {
+                  label: 'Prontuários',
+                  onClick: () => selectMenu('prontuarios'),
+                },
+                {
+                  label: 'Anamnese',
+                  onClick: () => selectMenu('anamnese'),
+                },
+                {
+                  label: 'Atendimento Inicial',
+                  onClick: () =>
+                    onOpenQuickSim ? onOpenQuickSim('agendamento') : onGoView('simulacao'),
+                },
+                {
+                  label: 'Consulta médica',
+                  onClick: () => selectMenu('medicos'),
+                },
+                {
+                  label: 'Receita e orçamento',
+                  onClick: () => selectMenu('crm_pipeline'),
+                },
+                {
+                  label: 'Documentação',
+                  onClick: () => onGoView('subsetores'),
+                },
+              ],
+              [
+                {
+                  label: 'Dashboard',
+                  hasIconBadge: true,
+                  onClick: () => selectMenu('dashboard'),
+                },
+                {
+                  label: 'Agenda dos Médicos',
+                  hasIconBadge: true,
+                  onClick: () => selectMenu('medicos'),
+                },
+                {
+                  label: 'Pipeline CRM',
+                  hasIconBadge: true,
+                  onClick: () => selectMenu('crm_pipeline'),
+                },
+                {
+                  label: 'CMS · Mapa',
+                  onClick: () => selectMenu('cms'),
+                },
+                {
+                  label: 'Estornos',
+                  onClick: () => selectMenu('financeiro'),
+                },
+                {
+                  label: 'Risco de falta',
+                  onClick: () => selectMenu('estrategia'),
+                },
+                {
+                  label: 'Reagendar Consultas',
+                  onClick: () => onGoView('reagendar'),
+                },
+                {
+                  label: 'Solicitações',
+                  onClick: () => onGoView('solicitacoes'),
+                },
+                {
+                  label: 'Confirmar Rotina',
+                  onClick: () => onGoView('confirmacao'),
+                },
+                {
+                  label: 'Operação Simulada',
+                  onClick: () => onGoView('simulacao'),
+                },
+              ],
+            ];
+
+            const periodMult =
+              homePeriodFilter === 'hoje' ? 1 : homePeriodFilter === '7d' ? 6 : 22;
+            const cancVal = 36 + stats.canc + (periodMult > 1 ? periodMult * 18 : 0);
+            const faltaVal = 28 + stats.nao + (periodMult > 1 ? periodMult * 14 : 0);
+            const presencaPct =
+              homePeriodFilter === 'hoje'
+                ? '91,6%'
+                : homePeriodFilter === '7d'
+                  ? '92,4%'
+                  : '93,1%';
+            const aguardandoVal = 80 + (periodMult > 1 ? periodMult * 12 : 0);
+            const tempoMedioVal =
+              homePeriodFilter === 'hoje'
+                ? '14,84h'
+                : homePeriodFilter === '7d'
+                  ? '12,40h'
+                  : '11,15h';
+            const semMotivoVal = homePeriodFilter === 'mes' ? '4' : '—';
+            const faltasPermitidasVal = homePeriodFilter === 'mes' ? '3' : '0';
+
+            const homeKpis = [
+              {
+                val: String(cancVal),
+                label: 'Consultas canceladas',
+                onClick: () => {
+                  setHistoricoFilter('Cancelada');
+                  selectMenu('historico');
+                },
+              },
+              {
+                val: String(faltaVal),
+                label: 'Consultas com falta',
+                onClick: () => {
+                  setHistoricoFilter('Não realizada');
+                  selectMenu('historico');
+                },
+              },
+              {
+                val: presencaPct,
+                label: 'Taxa de presença',
+                onClick: () => selectMenu('dashboard'),
+              },
+              {
+                val: String(aguardandoVal),
+                label: 'Pacientes aguardando agendamento',
+                onClick: () => selectMenu('crm_pipeline'),
+              },
+              {
+                val: tempoMedioVal,
+                label: 'Tempo médio entre pagar e realizar a consulta',
+                onClick: () => selectMenu('acompanhar'),
+              },
+              {
+                val: semMotivoVal,
+                label: 'Cancelamentos sem motivo registrado',
+                onClick: () => selectMenu('estrategia'),
+              },
+              {
+                val: faltasPermitidasVal,
+                label: 'Faltas permitidas dentro da meta de 93%',
+                onClick: () => selectMenu('estrategia'),
+              },
+            ];
+
+            return (
+              <div className="space-y-6">
+                {/* Hero Greeting Banner with Subtle Watermark + Insights Card */}
+                <div className="relative rounded-2xl border border-[#e3ece5] bg-gradient-to-r from-[#eef4ef] via-[#f5f8f5] to-[#e9f0ea] p-5 md:p-7 overflow-hidden">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 opacity-[0.06]"
+                    style={{
+                      backgroundImage:
+                        'radial-gradient(circle at 24px 24px, #14532d 1.5px, transparent 1.5px)',
+                      backgroundSize: '42px 42px',
+                    }}
+                  />
+
+                  <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_390px] gap-6 items-center">
+                    <div className="space-y-4">
+                      <div className="h-14 w-14 rounded-full bg-[#e4f1e7] border-2 border-white shadow-xs grid place-items-center text-base font-semibold text-[#166534]">
+                        {initials(cleanUserName)}
+                      </div>
+                      <div>
+                        <h1 className="text-xl md:text-2xl font-medium text-[#111827]">
+                          {greeting},{' '}
+                          <span className="font-semibold text-[#166534]">{cleanUserName}</span> !
+                        </h1>
+                        <p className="text-xs text-[#4b5563] mt-1">
+                          Como você está? Hoje é{' '}
+                          <strong className="font-semibold text-[#111827]">{longDate}.</strong>
+                        </p>
                       </div>
                     </div>
-                  ))}
+
+                    <div className="rounded-2xl bg-white/95 border border-[var(--line)] p-5 shadow-xs space-y-4">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase text-[#854d0e]">
+                        <Lightbulb className="h-3.5 w-3.5 text-[#a16207]" />
+                        <span>INSIGHTS #{currentInsight.tag}</span>
+                      </div>
+
+                      <div className="space-y-1.5 min-h-[68px]">
+                        <h2 className="text-base font-bold text-[#111827]">
+                          {currentInsight.title}
+                        </h2>
+                        <p className="text-xs text-[#6b7280] leading-relaxed">
+                          {currentInsight.desc}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1">
+                        <div className="flex items-center gap-1.5">
+                          {insights.map((ins, i) => (
+                            <button
+                              key={ins.tag}
+                              type="button"
+                              aria-label={`Ver insight ${i + 1}`}
+                              onClick={() => setInsightIdx(i)}
+                              className={`h-1.5 rounded-full transition-all ${
+                                insightIdx % insights.length === i
+                                  ? 'w-3.5 bg-[#14532d]'
+                                  : 'w-1.5 bg-[#d1d5db] hover:bg-[#9ca3af]'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            aria-label="Insight anterior"
+                            onClick={() =>
+                              setInsightIdx((i) => (i - 1 + insights.length) % insights.length)
+                            }
+                            className="h-7 w-7 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                          >
+                            <ChevronLeft className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Próximo insight"
+                            onClick={() => setInsightIdx((i) => (i + 1) % insights.length)}
+                            className="h-7 w-7 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                          >
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Acessos rápidos */}
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-[var(--ink)]">Acessos rápidos</h2>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                    {quickAccessPages[quickAccessPage].map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={item.onClick}
+                        className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-3 text-left flex items-center gap-2.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--accent)] hover:bg-[var(--surface-2)]/50 transition-colors"
+                      >
+                        {item.hasIconBadge && (
+                          <span className="h-7 w-7 rounded-full bg-[#e8f1fb] text-[#2563eb] grid place-items-center shrink-0">
+                            <History className="h-3.5 w-3.5" />
+                          </span>
+                        )}
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-0.5">
+                    <div className="flex items-center gap-1.5">
+                      {[0, 1].map((pg) => (
+                        <button
+                          key={pg}
+                          type="button"
+                          aria-label={`Página ${pg + 1} de acessos rápidos`}
+                          onClick={() => setQuickAccessPage(pg as 0 | 1)}
+                          className={`h-1.5 w-1.5 rounded-full transition-colors ${
+                            quickAccessPage === pg ? 'bg-[#14532d]' : 'bg-[#d1d5db]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label="Acessos rápidos anteriores"
+                        onClick={() => setQuickAccessPage((p) => (p === 0 ? 1 : 0))}
+                        className="h-7 w-7 rounded-lg border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)] hover:border-[var(--accent)]"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Próximos acessos rápidos"
+                        onClick={() => setQuickAccessPage((p) => (p === 0 ? 1 : 0))}
+                        className="h-7 w-7 rounded-lg border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)] hover:border-[var(--accent)]"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Filtrar por + Strip de KPIs */}
+                <div className="space-y-3 pt-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[var(--muted)]">Filtrar por:</span>
+                    <select
+                      aria-label="Filtrar indicadores por período"
+                      value={homePeriodFilter}
+                      onChange={(e) =>
+                        setHomePeriodFilter(e.target.value as 'hoje' | '7d' | 'mes')
+                      }
+                      className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                    >
+                      <option value="hoje">Hoje</option>
+                      <option value="7d">Últimos 7 dias</option>
+                      <option value="mes">Este mês</option>
+                    </select>
+                  </div>
+
+                  <div className="relative">
+                    <div
+                      ref={kpiStripRef}
+                      className="flex gap-3 overflow-x-auto pb-2 scroll-smooth pr-10"
+                    >
+                      {homeKpis.map((kpi) => (
+                        <button
+                          key={kpi.label}
+                          type="button"
+                          onClick={kpi.onClick}
+                          className="min-w-[185px] flex-1 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 text-left hover:border-[var(--accent)] transition-colors flex flex-col justify-between gap-4"
+                        >
+                          <strong className="font-display text-2xl font-bold tabular-nums text-[var(--ink)] block">
+                            {kpi.val}
+                          </strong>
+                          <span className="text-xs text-[var(--muted)] leading-snug block">
+                            {kpi.label}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      aria-label="Rolar indicadores para a direita"
+                      onClick={() => {
+                        const el = kpiStripRef.current;
+                        if (!el) return;
+                        if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 20) {
+                          el.scrollTo({ left: 0, behavior: 'smooth' });
+                        } else {
+                          el.scrollBy({ left: 260, behavior: 'smooth' });
+                        }
+                      }}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 rounded-full border border-[var(--line)] bg-[var(--surface)] shadow-sm grid place-items-center text-[var(--muted)] hover:text-[var(--ink)] hover:border-[var(--accent)]"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* PRONTUÁRIOS & ANAMNESE SUBVIEWS */}
           {(activeMenu === 'prontuarios' || activeMenu === 'anamnese') && (
@@ -2821,9 +3119,7 @@ export function ConsultationsView({
                                 ? 'Primeira'
                                 : tipoFilter === 'recorrente'
                                   ? 'Recorrência'
-                                  : tipoFilter === 'gratuita'
-                                    ? 'Gratuita'
-                                    : 'Selecione o tipo'}
+                                  : 'Selecione o tipo'}
                             </span>
                             <ChevronDown
                               className={`h-3.5 w-3.5 text-[var(--muted)] transition-transform ${
@@ -3036,11 +3332,7 @@ export function ConsultationsView({
                 {tipoFilter !== 'todos' && (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 py-1 font-semibold">
                     Tipo:{' '}
-                    {tipoFilter === 'primeira'
-                      ? 'Primeira vez'
-                      : tipoFilter === 'recorrente'
-                        ? 'Recorrente'
-                        : 'Gratuita'}
+                    {tipoFilter === 'primeira' ? 'Primeira vez' : 'Recorrente'}
                     <button
                       type="button"
                       onClick={() => {
@@ -3504,101 +3796,6 @@ export function ConsultationsView({
           )}
         </section>
       </div>
-
-      {/* CONFIGURAR AGENDA MODAL */}
-      {agendaModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(6,20,12,0.52)] flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setAgendaModalOpen(false);
-          }}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Configurar agenda médica"
-        >
-          <div className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl w-full max-w-[540px] overflow-hidden shadow-2xl">
-            <div className="px-5 py-3.5 border-b border-[var(--line)] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="h-9 w-9 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] grid place-items-center shrink-0">
-                  <Settings className="h-4 w-4" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold">Configurar agenda médica</h3>
-                  <p className="text-xs text-[var(--muted)]">
-                    A agenda abre no dia (Hoje). Datas futuras dependem de liberação da Liderança.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAgendaModalOpen(false)}
-                aria-label="Fechar modal"
-                className="h-8 w-8 rounded-lg border border-[var(--line)] grid place-items-center"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4 text-xs">
-              <div className="space-y-1.5">
-                <label htmlFor="cfg-agenda-doc" className="block font-bold">
-                  Selecionar médico
-                </label>
-                <select
-                  id="cfg-agenda-doc"
-                  value={agendaDoc}
-                  onChange={(e) => setAgendaDoc(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--ink)]"
-                >
-                  {allDoctors.map((doc) => (
-                    <option key={doc} value={doc}>
-                      {doc}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-2">
-                <span className="block font-bold">Horários livres hoje ({agendaDoc})</span>
-                <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
-                  {getDoctorSlotsForDate(agendaDoc, todayKey).slots.map((slot) => (
-                    <span
-                      key={slot}
-                      className="rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] py-1.5 text-center font-mono-num font-semibold"
-                    >
-                      {slot}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="px-5 py-3.5 border-t border-[var(--line)] flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setAgendaModalOpen(false);
-                  jumpToFilteredTodas({ doctor: agendaDoc });
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-4 py-2 text-xs font-semibold hover:border-[var(--accent)]"
-              >
-                <Users className="h-3.5 w-3.5" />
-                Ver consultas de {agendaDoc.split(' ')[0]}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAgendaModalOpen(false);
-                  onToast(`Agenda de ${agendaDoc} verificada.`);
-                }}
-                className="rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-4 py-2 text-xs font-semibold"
-              >
-                Concluir
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {activeModal?.type === 'reagendar' && modalRow && (
         <ReagendarModal

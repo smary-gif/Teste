@@ -133,7 +133,7 @@ export function NegotiationModal({
     {
       num: `#${284500 + patient.k}`,
       data: patient.data.replaceAll('-', '/'),
-      tipo: patient.tipo === 'Gratuita' ? 'Gratuita' : patient.tipo || 'Consulta Médica',
+      tipo: patient.tipo || 'Consulta Médica',
       medico: patient.medico,
       status: activeStatusDisplay,
       obs: `Consulta agendada para ${patient.data.replaceAll('-', '/')} às ${patient.hora}.`,
@@ -170,16 +170,11 @@ export function NegotiationModal({
   };
 
   const handleForwardInvoice = () => {
-    const isFree = patient.tipo === 'Gratuita';
-    const text = isFree
-      ? `Olá, ${patient.first}! Sua consulta com ${patient.medico} foi na modalidade Gratuita (R$ 0,00), sem cobrança de Nota Fiscal.`
-      : `Olá, ${patient.first}! Seguem as Notas Fiscais da sua consulta com ${patient.medico} (Total R$ 50,00):\n• NF Médico (${links.nfMedicoNumero} · R$ 45,00): ${links.nfMedicoLink}\n• NF ClickCannabis (${links.nfClickNumero} · R$ 5,00): ${links.nfClickLink}`;
+    const text = `Olá, ${patient.first}! Seguem as Notas Fiscais da sua consulta com ${patient.medico} (Total R$ 50,00):\n• NF Médico (${links.nfMedicoNumero} · R$ 45,00): ${links.nfMedicoLink}\n• NF ClickCannabis (${links.nfClickNumero} · R$ 5,00): ${links.nfClickLink}`;
     copyToClipboard(
-      isFree ? links.nfMedicoLink : `${links.nfMedicoLink} | ${links.nfClickLink}`,
+      `${links.nfMedicoLink} | ${links.nfClickLink}`,
       onToast,
-      isFree
-        ? 'Informação de consulta gratuita copiada.'
-        : `Notas fiscais (Médico R$ 45 + Click R$ 5) copiadas.`
+      'Notas fiscais (Médico R$ 45 + Click R$ 5) copiadas.'
     );
     onForwardToChat?.(text, 'Nota fiscal');
   };
@@ -1356,21 +1351,17 @@ export function NegotiationModal({
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div>
                     <h3 className="text-base font-bold">
-                      Notas Fiscais ·{' '}
-                      {patient.tipo === 'Gratuita' ? 'Gratuita (R$ 0,00)' : 'Médico R$ 45,00 + Click R$ 5,00'}
+                      Notas Fiscais · Médico R$ 45,00 + Click R$ 5,00
                     </h3>
                     <p className="text-[var(--muted)] mt-0.5">
                       Referente à consulta de {patient.data.replaceAll('-', '/')} às {patient.hora} com{' '}
                       <strong className="text-[var(--ink)]">{patient.medico}</strong>.
                     </p>
                   </div>
-                  <StatusBadge tone={patient.tipo === 'Gratuita' ? 'neutral' : 'ok'}>
-                    {patient.tipo === 'Gratuita' ? 'Isenta' : '2 NFS-e Emitidas · R$ 50,00'}
-                  </StatusBadge>
+                  <StatusBadge tone="ok">2 NFS-e Emitidas · R$ 50,00</StatusBadge>
                 </div>
 
-                {patient.tipo !== 'Gratuita' && (
-                  <div className="grid sm:grid-cols-2 gap-3">
+                <div className="grid sm:grid-cols-2 gap-3">
                     <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
@@ -1425,7 +1416,6 @@ export function NegotiationModal({
                       </button>
                     </div>
                   </div>
-                )}
 
                 <div className="flex justify-end pt-1">
                   <button
