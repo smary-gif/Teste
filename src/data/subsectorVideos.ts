@@ -25,7 +25,7 @@ export interface SubsectorVideoScene {
   audioUrl?: string;
 }
 
-export const OFFICIAL_VIDEO_VERSION = '2026-11-30-manuais-v2';
+export const OFFICIAL_VIDEO_VERSION = '2026-11-30-manuais-v4';
 
 export interface SubsectorVideoScript {
   key: string;
@@ -275,12 +275,12 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
       },
       {
         id: 'a5',
-        title: '05. Salvar nota e encaminhar à Confirmação',
-        screenLabel: 'Nota Interna · Depto: Confirmação em andamento',
+        title: '05. Salvar nota e envio direto para Consulta Médica',
+        screenLabel: 'Nota Interna · Depto: Consulta médica (Chat geral)',
         narration:
-          'Registre na nota interna o médico, data e horário marcados e transfira o departamento para Confirmação em andamento sem deixar o chat parado.',
+          'Registre na nota interna o médico, data e horário marcados; assim que o paciente agenda, a conversa vai direto para o departamento Consulta médica, que é o Chat geral.',
         visualType: 'agendamento',
-        highlights: ['Nota: médico + data + hora', 'Botão Departamento', 'Confirmação em andamento'],
+        highlights: ['Nota: médico + data + hora', 'Consulta médica (Geral)', 'Direto ao agendar'],
         topics: [
           {
             title: 'Registrar médico, data e hora na nota interna',
@@ -288,13 +288,13 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
               'Deixe salvo em Nota interna o profissional escolhido, dia, horário e se o contato veio do Pipeline.',
           },
           {
-            title: 'Transferir para Confirmação em andamento',
+            title: 'Vai direto para Consulta médica (Chat geral)',
             detail:
-              'Mude o Departamento para Confirmação em andamento garantindo que o paciente receba toda a régua de lembretes.',
+              'Quando o paciente agenda a consulta, o atendimento vai direto para o departamento Consulta médica, que é o Chat geral.',
           },
         ],
         callout:
-          'Consulta marcada deve ir imediatamente para Confirmação em andamento para evitar faltas.',
+          'Assim que o agendamento é concluído, o chat vai direto para Consulta médica (Chat geral).',
         durationSec: 10,
       },
     ],
@@ -537,26 +537,26 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
       },
       {
         id: 'c5',
-        title: '05. Cap. 05 · Encaminhar para Consulta Médica',
-        screenLabel: 'Departamento: Consulta médica · Marcar como lido',
+        title: '05. Permanência na caixa e quando alterar',
+        screenLabel: 'Caixa Confirmação · /confirmacao · Só muda se pedir algo',
         narration:
-          'Não acumule conversas no chat central: transfira manualmente para Consulta médica, envie solicitação de contato e marque como lido para a caixa acompanhar.',
+          'Na Confirmação, o paciente continua na caixa. Se ele confirmar, basta mandar o atalho de confirmação e ele segue no chat; só altere o departamento se pedir reagendamento ou outra informação.',
         visualType: 'confirmacao',
-        highlights: ['Depto: Consulta médica', 'Solicitação de contato', 'Marcar como lido'],
+        highlights: ['Continua na Confirmação', 'Confirmou → /confirmacao', 'Só muda se pedir outro setor'],
         topics: [
           {
-            title: 'Transferir manualmente e marcar como lido',
+            title: 'Confirmou? Só enviar /confirmacao e manter na caixa',
             detail:
-              'Altere o departamento para "Consulta médica", envie a solicitação de contato e marque o chat como lido para não acumular na central.',
+              'Quando o paciente confirmar presença, envie apenas o atalho /confirmacao: ele continua normalmente no chat dentro da caixa de Confirmação.',
           },
           {
-            title: 'Retorno na caixa Consulta médica',
+            title: 'Só altere se pedir reagendamento ou outra informação',
             detail:
-              'Assim que o paciente responder, a colaboradora responsável pela caixa "Consulta médica" em Confirmação assume o chat.',
+              'Não tire da caixa sem necessidade: altere o departamento apenas se o paciente solicitar reagendamento ou outra informação de outro setor.',
           },
         ],
         callout:
-          'Manter o chat central limpo e encaminhar para Consulta médica evita atraso na régua do dia.',
+          'Paciente confirmado recebe /confirmacao e continua na caixa de Confirmação até a consulta.',
         durationSec: 10,
       },
     ],
@@ -698,7 +698,7 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
     version: OFFICIAL_VIDEO_VERSION,
     title: 'Videoaula · Suporte aos Médicos (Manual V4)',
     subtitle:
-      '5 slides detalhados · Saudação, regra dos 5 min e proibições, ausência (Lya/Fanie), Trello + #receitas-pendentes e Gestão.',
+      '5 slides detalhados · Saudação, regra dos 5 min e proibições, ausência (Lya/Fanie), Trello automático e Gestão.',
     totalLabel: '5 slides · ~50s',
     scenes: [
       {
@@ -751,12 +751,12 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
       },
       {
         id: 'm3',
-        title: '03. Ausência no minuto 10 e escalonamento (Lya / Fanie)',
-        screenLabel: 'Minuto 10 · Gestão Médica: Lya ou Fanie',
+        title: '03. Ausência no minuto 10 e report no formulário (Lya / Fanie)',
+        screenLabel: 'Minuto 10 · Formulário de Report (Lya / Fanie)',
         narration:
-          'No minuto 10 sem o médico, avise o time de Acompanhamento para reagendar o paciente; duas consultas seguidas sem acesso devem ser reportadas a Lya ou Fanie.',
+          'No minuto 10 sem o médico, avise o Acompanhamento para reagendar; em 2 consultas seguidas sem acesso, suba o report via formulário no portal para as gestoras acompanharem.',
         visualType: 'medicos',
-        highlights: ['Min 05: msg + LIGAR', 'Min 10: avisar Acompanhamento', '2 faltas → Lya ou Fanie'],
+        highlights: ['Min 05: msg + LIGAR', 'Min 10: avisar Acompanhamento', 'Report via formulário'],
         topics: [
           {
             title: 'Fluxo do Minuto 05 ao Minuto 10',
@@ -764,9 +764,9 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
               'Até o min 05 sem entrada: mensagem + ligação. Persistindo no min 10: avise o Acompanhamento aos pacientes para reagendar o paciente.',
           },
           {
-            title: '2 consultas seguidas sem acesso → Lya ou Fanie',
+            title: '2 consultas sem acesso → report via formulário',
             detail:
-              'Acumulando 2 consultas seguidas sem acesso do profissional, reporte obrigatoriamente para a Gestão dos médicos (Lya ou Fanie).',
+              'Acumulando 2 consultas seguidas sem acesso, suba o report via formulário no portal: as gestoras (Lya ou Fanie) verificam diretamente se o médico acessou ou não.',
           },
         ],
         callout:
@@ -775,12 +775,12 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
       },
       {
         id: 'm4',
-        title: '04. Receitas no CRM, Trello e Slack #receitas-pendentes',
-        screenLabel: 'CRM Validação · Trello · #receitas-pendentes',
+        title: '04. Receitas no CRM, Trello e report via formulário',
+        screenLabel: 'CRM Validação · Trello · Formulário no Portal',
         narration:
-          'Valide no CRM se a receita não está pendente de validação antes de concluir; no Trello, ao passar para as gestoras, avise no canal receitas-pendentes do Slack.',
+          'Valide no CRM se a receita não está pendente de validação; ao subir o report via formulário no portal, as gestoras conseguem verificar se a receita ainda não foi encaminhada.',
         visualType: 'medicos',
-        highlights: ['Checar pendente no CRM', '4 colunas do Trello', 'Slack #receitas-pendentes'],
+        highlights: ['Checar pendente no CRM', '4 colunas do Trello', 'Report via formulário no portal'],
         topics: [
           {
             title: 'Validação no CRM antes de marcar Concluído',
@@ -788,28 +788,28 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
               'Confira se a receita não consta como "pendente de validação" no CRM; estando validada, confirme recebimento no ClickChat e marque Concluído.',
           },
           {
-            title: 'Fluxo Trello e aviso no Slack',
+            title: 'Trello e report via formulário no portal',
             detail:
-              'Colunas: A solicitar → Solicitado ao médico → Médico cobrado → Passado para as gestoras (obrigatório avisar no Slack #receitas-pendentes marcando as gestoras).',
+              'Colunas: A solicitar → Solicitado ao médico → Médico cobrado → Passado para as gestoras. Suba o report via formulário no portal para as gestoras conferirem acessos e receitas não encaminhadas.',
           },
         ],
         callout:
-          'Mover card para Passado para as gestoras sem marcar as gestoras no Slack #receitas-pendentes quebra o fluxo.',
+          'Ao subir o report via formulário no portal, as gestoras conseguem checar acesso às consultas e receitas ainda não encaminhadas.',
         durationSec: 10,
       },
       {
         id: 'm5',
         title: '05. Direcionamentos: Solicitações vs Time de Gestão',
-        screenLabel: 'Carol/Brenda/Michele · WhatsApp (21) 3955-2521',
+        screenLabel: 'Brenda / Michele · WhatsApp (21) 3955-2521',
         narration:
-          'Dúvidas de Solicitações devem ser respondidas dentro da própria solicitação com Carol, Brenda ou Michele; agenda, Nota Fiscal e pagamentos vão para o Time de Gestão.',
+          'Dúvidas de Solicitações devem ser respondidas dentro da própria solicitação com Brenda ou Michele; agenda, Nota Fiscal e pagamentos vão para o Time de Gestão.',
         visualType: 'medicos',
-        highlights: ['Solicitação: nunca no chat', 'Carol · Brenda · Michele', 'Gestão (21) 3955-2521'],
+        highlights: ['Solicitação: nunca no chat', 'Brenda · Michele', 'Gestão (21) 3955-2521'],
         topics: [
           {
             title: 'Solicitações: responder dentro do sistema (nunca no chat)',
             detail:
-              'Qualquer dúvida de Solicitações Médicas deve ser respondida dentro da própria solicitação com Carol, Brenda ou Michele — jamais pelo chat.',
+              'Qualquer dúvida de Solicitações Médicas deve ser respondida dentro da própria solicitação com Brenda ou Michele — jamais pelo chat.',
           },
           {
             title: 'Agenda, Nota Fiscal e pagamentos → Time de Gestão',
@@ -829,22 +829,22 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
     version: OFFICIAL_VIDEO_VERSION,
     title: 'Videoaula · Solicitações Médicas (Guia Oficial)',
     subtitle:
-      '5 slides detalhados · Regras Liberado/Proibido, mapa de motivos (COA + Nota Fiscal), prazos úteis, modelos e revisão.',
+      '5 slides detalhados · Nova consulta vs solicitação (casos), motivos (COA + Nota Fiscal), prazos úteis e revisão.',
     totalLabel: '5 slides · ~50s',
     scenes: [
       {
         id: 'k1',
-        title: '01. Regras: Liberado, Atenção e Proibido',
-        screenLabel: 'Solicitações · Alçada de Pedidos Médicos',
+        title: '01. Regras: Nova consulta, Atenção e Proibido',
+        screenLabel: 'Solicitações · Análise caso a caso',
         narration:
-          'Pedidos de associação, troca de produto ou fabricante são liberados; aumento de quantidade só antes da venda; negativa médica não pode ser refeita e renovação sem consulta é proibida.',
+          'Troca de medicamento e associação normalmente exigem nova consulta, variando conforme cada caso; aumento de quantidade só antes da venda, e negativa médica nunca pode ser refeita.',
         visualType: 'kanban',
-        highlights: ['Liberado vs Antes venda', 'Negativa: não refazer', 'Proibidos sem consulta'],
+        highlights: ['Troca/Associação: caso a caso', 'Aumento: antes da venda', 'Negativa: não refazer'],
         topics: [
           {
-            title: 'Liberado vs Atenção (negativa médica)',
+            title: 'Troca de medicamento e associação: avaliar caso a caso',
             detail:
-              'Liberado: associação, alteração, troca de fabricante e dúvidas. Atenção: aumento de quantidade só ANTES da venda; em negativa médica, NÃO refaça mesmo com insistência.',
+              'Solicitações de troca de medicamento e associação em regra exigem nova consulta (tem casos e casos — valide antes de abrir). Aumento de quantidade só ANTES da venda; em negativa médica, NÃO refaça.',
           },
           {
             title: 'Proibições absolutas sem coordenação',
@@ -853,7 +853,7 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
           },
         ],
         callout:
-          'Mesmo diante de insistência do paciente, jamais reabra solicitação após negativa médica.',
+          'Troca de medicamento e associação têm casos e casos (geralmente nova consulta); negativa médica nunca se reabre.',
         durationSec: 10,
       },
       {
@@ -861,7 +861,7 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
         title: '02. Mapa de motivos e anexos obrigatórios',
         screenLabel: 'CRM › Solicitações · COA + Catálogo · Nota Fiscal',
         narration:
-          'Escolha o motivo exato entre cadastrais, conformidade, farmacológicos e Nota Fiscal; troca para associação exige COA e Catálogo técnico, e Nota Fiscal exige e-mail, endereço e CEP.',
+          'Escolha o motivo exato entre cadastrais, conformidade, farmacológicos e Nota Fiscal; quando liberada no caso, associação exige COA e Catálogo técnico, e Nota Fiscal exige e-mail, endereço e CEP.',
         visualType: 'kanban',
         highlights: ['Cadastral & Conformidade', 'Associação: COA + Catálogo', 'NF: E-mail + Endereço + CEP'],
         topics: [
@@ -873,7 +873,7 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
           {
             title: 'Farmacológicas, Associação e Nota Fiscal',
             detail:
-              'Troca para associação EXIGE anexar COA + Catálogo técnico. Nota Fiscal EXIGE E-mail + Endereço completo + CEP. Outros cobre prontuário e declarações.',
+              'Quando liberada no caso, Troca para associação EXIGE anexar COA + Catálogo técnico. Nota Fiscal EXIGE E-mail + Endereço completo + CEP. Outros cobre prontuário e declarações.',
           },
         ],
         callout:

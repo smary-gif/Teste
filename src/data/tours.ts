@@ -102,7 +102,7 @@ export function buildTourSteps(
         { sel: '[data-coach="note-add"]', text: 'Clique em "Adicionar Nota".' },
         { sel: '[data-coach="rail-profile"]', text: 'Volte para Detalhes do Paciente no painel lateral.' },
         { sel: '#dept-btn', text: 'Agora encaminhe o chat: abra o seletor de Departamento.' },
-        { sel: '[data-coach="dept-confirmacao"]', text: 'Escolha "Confirmação em andamento".' },
+        { sel: '[data-coach="dept-andamento"]', text: 'Escolha "Consulta médica" (Chat geral).' },
       ],
     };
   }

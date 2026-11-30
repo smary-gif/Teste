@@ -73,7 +73,7 @@ export const DEFAULT_LEADERSHIP = {
   treinadora: 'Andréia',
 };
 
-export const OFFICIAL_SUBSETORES_VERSION = '2026-11-30-manuais-v2';
+export const OFFICIAL_SUBSETORES_VERSION = '2026-11-30-manuais-v4';
 
 export const DEFAULT_CONFIG: PortalConfig = {
   portalNome: 'Central de Treinamentos',
@@ -210,14 +210,14 @@ export const DEFAULT_CONFIG: PortalConfig = {
       nome: 'Pipe e Agendamento',
       desc: 'Pipeline de não agendados (Home › Acesso Rápido › Pipeline) e caixa Consulta Médica - Agendamento.',
       passos:
-        'Para o Pipe: acesse Home › Acesso Rápido › Seta seguinte › Pipeline (Ativos › Aguardando Agendamento) e priorize os +4 semanas.\nNa caixa Consulta Médica - Agendamento, confirme pagamento aprovado e verifique se o paciente é Primeira consulta ou Recorrência.\nEntre em contato proativamente e lembre que o link pós-pagamento libera apenas Hoje; outra data exige agendamento manual pela equipe.\nAntes de concluir o agendamento manual, colete obrigatoriamente Nome completo, E-mail e CPF do paciente.\nApós reservar o horário (priorizando mesmo médico no retorno), envie /importante com tolerância de 5 min e regra de 2h.\nRegistre médico, data e horário na nota interna e encaminhe para Confirmação em andamento pelo botão Departamento.',
+        'Para o Pipe: acesse Home › Acesso Rápido › Seta seguinte › Pipeline (Ativos › Aguardando Agendamento) e priorize os +4 semanas.\nNa caixa Consulta Médica - Agendamento, confirme pagamento aprovado e verifique se o paciente é Primeira consulta ou Recorrência.\nEntre em contato proativamente e lembre que o link pós-pagamento libera apenas Hoje; outra data exige agendamento manual pela equipe.\nAntes de concluir o agendamento manual, colete obrigatoriamente Nome completo, E-mail e CPF do paciente.\nApós reservar o horário (priorizando mesmo médico no retorno), envie /importante com tolerância de 5 min e regra de 2h.\nRegistre médico, data e horário na nota interna; ao agendar, a consulta vai direto para o departamento Consulta médica (Chat geral).',
     },
     {
       tour: 'confirmacao',
       nome: 'Confirmação',
       desc: 'Régua 4.1–4.4, contato ativo (ligar/áudio), antecipação 2h, Anamnese e padrão de cadastro.',
       passos:
-        'Em Todas as consultas, remova a tag "Confirmadas" no X, filtre data/horário e exiba 50 linhas; nos 3 pontinhos clique em Acessar chat.\nAcompanhe os marcos 4.1 (véspera), 4.2 (07:00 e 2h antes) e 4.3 (link 10 min antes); quando confirmar, envie /confirmacao.\nCap. 01: sem contato hoje → LIGAR (nunca deixe de ligar); resposta > 3h → áudio; janela 24h fechada → Solicitação de contato + anotar tentativas.\nCap. 02 e 03: notando risco de falta, avise o Reagendamento no prazo de 2h; cobre a Anamnese e reforce /importante.\nCap. 04: mantenha cadastro com nome completo e apenas 1ª letra maiúscula, sem abreviação, CAPS LOCK ou emojis.\nCap. 05: transfira manualmente para Consulta médica, envie solicitação de contato e marque como lido para a caixa acompanhar.',
+        'Em Todas as consultas, remova a tag "Confirmadas" no X, filtre data/horário e exiba 50 linhas; nos 3 pontinhos clique em Acessar chat.\nAcompanhe os marcos 4.1 (véspera), 4.2 (07:00 e 2h antes) e 4.3 (link 10 min antes); quando confirmar, envie apenas /confirmacao e o paciente continua no chat.\nCap. 01: sem contato hoje → LIGAR (nunca deixe de ligar); resposta > 3h → áudio; janela 24h fechada → Solicitação de contato + anotar tentativas.\nCap. 02 e 03: notando risco de falta, avise o Reagendamento no prazo de 2h; cobre a Anamnese e reforce /importante.\nCap. 04: mantenha cadastro com nome completo e apenas 1ª letra maiúscula, sem abreviação, CAPS LOCK ou emojis.\nO paciente continua na caixa de Confirmação: só altere o departamento se ele solicitar reagendamento ou outra informação de outro setor.',
     },
     {
       tour: 'andamento',
@@ -236,16 +236,16 @@ export const DEFAULT_CONFIG: PortalConfig = {
     {
       tour: 'medicos',
       nome: 'Suporte aos médicos',
-      desc: 'Manual V4: regra dos 5 min, proibições, Lya/Fanie, Trello + #receitas-pendentes e Time de Gestão.',
+      desc: 'Manual V4: regra dos 5 min, proibições, Lya/Fanie, Trello automático e Time de Gestão.',
       passos:
-        'Em Departamentos busque Médicos, abra o chat do profissional e envie saudação de início e despedida ao fim do plantão.\nAcompanhe os 5 min de tolerância para reenviar link. PROIBIDO enviar Google Meet ou pedir acesso após o min 05/06 sem pedido expresso.\nSem médico até o min 05: mensagem + LIGAR. Min 10: avisar Acompanhamento para reagendar. 2 faltas seguidas: reportar a Lya ou Fanie.\nReceitas: valide no CRM que não está "pendente de validação", confirme no ClickChat e marque Concluído.\nTrello (A solicitar → Solicitado → Cobrado → Passado para as gestoras): obrigatório avisar no Slack #receitas-pendentes marcando as gestoras.\nDúvidas de Solicitações: responder dentro da própria solicitação (Carol, Brenda ou Michele). Agenda/NF/pagamentos: WhatsApp (21) 3955-2521.',
+        'Em Departamentos busque Médicos, abra o chat do profissional e envie saudação de início e despedida ao fim do plantão.\nAcompanhe os 5 min de tolerância para reenviar link. PROIBIDO enviar Google Meet ou pedir acesso após o min 05/06 sem pedido expresso.\nSem médico até o min 05: mensagem + LIGAR. Min 10: avisar Acompanhamento para reagendar. 2 faltas seguidas: reportar via formulário para Lya ou Fanie.\nReceitas: valide no CRM que não está "pendente de validação", confirme no ClickChat e marque Concluído.\nTrello e formulário no portal: ao subir o report via formulário, as gestoras verificam automaticamente se o médico acessou a consulta ou se ainda não encaminhou a receita.\nDúvidas de Solicitações: responder dentro da própria solicitação (Brenda ou Michele). Agenda/NF/pagamentos: WhatsApp (21) 3955-2521.',
     },
     {
       tour: 'solicitacoes',
       nome: 'Solicitações',
-      desc: 'Guia de Solicitações Médicas: regras, motivos (COA + Nota Fiscal), prazos úteis e Kanban.',
+      desc: 'Guia de Solicitações Médicas: nova consulta vs solicitação (casos), motivos (COA + Nota Fiscal), prazos úteis e Kanban.',
       passos:
-        'Regras: Liberado (associação, troca de medicamento/fabricante, dúvidas). Atenção: aumento só ANTES da venda; negativa médica NÃO pode ser refeita.\nProibido: renovação sem consulta (fazer retorno), validade > 1 mês, troca de titularidade e unificação (salvo coordenação).\nEscolha o motivo exato: Troca para associação exige COA + Catálogo técnico; Nota Fiscal exige Nome, CPF, E-mail, Endereço e CEP.\nPrazos úteis: Dúvida pós-consulta 3d; Ajuste de receita 3d; Prontuário/relatório 5d. Prioridade 24h só com justificativa real.\nSiga Em atraso → Intervenção → Pendente; revise legibilidade em Intervenção, entregue ao paciente com nota e mova para Concluído.',
+        'Regras: troca de medicamento e associação em regra exigem nova consulta (tem casos e casos). Aumento só ANTES da venda; negativa médica NÃO pode ser refeita.\nProibido: renovação sem consulta (fazer retorno), validade > 1 mês, troca de titularidade e unificação (salvo coordenação).\nEscolha o motivo exato: quando liberada no caso, Troca para associação exige COA + Catálogo técnico; Nota Fiscal exige Nome, CPF, E-mail, Endereço e CEP.\nPrazos úteis: Dúvida pós-consulta 3d; Ajuste de receita 3d; Prontuário/relatório 5d. Prioridade 24h só com justificativa real.\nSiga Em atraso → Intervenção → Pendente; revise legibilidade em Intervenção, entregue ao paciente com nota e mova para Concluído.',
     },
   ],
   subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
@@ -894,7 +894,7 @@ export const TRAINEE_DAYS: TraineeDayDef[] = [
           'Abra a Negociação para saber se é primeira consulta ou retorno (retorno prioriza o mesmo médico).',
           'Ofereça os horários disponíveis e confirme o escolhido pelo paciente.',
           'Envie /importante: tolerância de até 5 minutos de atraso e regra de reagendamento com menos de 2 horas.',
-          'Registre nas notas e encaminhe o chat para Confirmação em andamento.',
+          'Registre nas notas; ao concluir o agendamento, vai direto para Consulta médica (Chat geral).',
         ],
       ],
       [
@@ -917,8 +917,8 @@ export const TRAINEE_DAYS: TraineeDayDef[] = [
       {
         id: 'd1_1',
         deptKey: 'agendamento',
-        text: 'Agendamento: simule um agendamento, envie /importante, registre nota e encaminhe para Confirmação em andamento.',
-        hint: 'No Simulador, filtre por "Agendamento", envie /importante, adicione nota e use Departamento → Confirmação em andamento.',
+        text: 'Agendamento: simule um agendamento, envie /importante, registre nota e conclua indo para Consulta médica (Chat geral).',
+        hint: 'No Simulador, filtre por "Agendamento", envie /importante, adicione nota e confira o departamento Consulta médica.',
       },
       {
         id: 'd1_2',
@@ -979,10 +979,10 @@ export const TRAINEE_DAYS: TraineeDayDef[] = [
         '/importante comunica a tolerância de 5 minutos e a regra de reagendamento (2h).'
       ),
       Q(
-        'Concluído o agendamento, para onde o chat é encaminhado?',
-        ['Chat geral', 'Confirmação em andamento', 'Suporte aos médicos', 'Fica no Agendamento'],
-        1,
-        'Após agendar e registrar a nota, encaminha-se para Confirmação em andamento.'
+        'Concluído o agendamento, para qual departamento a consulta vai diretamente?',
+        ['Consulta médica (Chat geral)', 'Confirmação em andamento', 'Suporte aos médicos', 'Fica no Agendamento'],
+        0,
+        'Ao concluir o agendamento e registrar a nota, a consulta vai direto para Consulta médica (Chat geral).'
       ),
       Q(
         'O paciente entra na sala 6 minutos após o horário. Pela regra do /importante:',
