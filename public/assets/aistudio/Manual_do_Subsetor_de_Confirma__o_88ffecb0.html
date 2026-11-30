@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manual do Subsetor de Confirmação</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Work+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --cream:#F7F1E4;
+    --paper:#FFFDF8;
+    --ink:#212F29;
+    --ink-soft:#4B5A53;
+    --teal:#1F5C50;
+    --teal-dark:#123832;
+    --amber:#CE9A3D;
+    --amber-soft:#F4E6C6;
+    --rose:#AE5B6C;
+    --rose-soft:#F2DEE1;
+    --line:#E2D6BC;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--cream);
+    color:var(--ink);
+    font-family:'Work Sans', sans-serif;
+    line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  ::selection{background:var(--amber-soft);}
+
+  .eyebrow{
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--teal);
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .eyebrow::before{
+    content:"";
+    width:22px;
+    height:1px;
+    background:var(--teal);
+    display:inline-block;
+  }
+
+  h1,h2,h3{
+    font-family:'Fraunces', serif;
+    color:var(--teal-dark);
+    margin:0;
+  }
+
+  /* ---------- TOPBAR ---------- */
+  .topbar{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    max-width:920px;
+    margin:0 auto;
+    padding:28px 24px 0;
+  }
+  .topbar .brand{
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+  }
+  .topbar .brand strong{color:var(--teal-dark);}
+  .topbar .tag{
+    font-family:'Space Mono', monospace;
+    font-size:11px;
+    letter-spacing:.08em;
+    color:var(--rose);
+    border:1px solid var(--rose);
+    border-radius:20px;
+    padding:5px 12px;
+  }
+
+  /* ---------- HERO ---------- */
+  .hero{
+    max-width:920px;
+    margin:0 auto;
+    padding:70px 24px 50px;
+    position:relative;
+  }
+  .hero h1{
+    font-size:clamp(42px, 7vw, 72px);
+    font-weight:600;
+    line-height:1.02;
+    letter-spacing:-0.01em;
+  }
+  .hero h1 em{
+    font-style:italic;
+    color:var(--rose);
+    font-weight:500;
+  }
+  .hero .sub{
+    max-width:520px;
+    margin-top:22px;
+    font-size:18px;
+    color:var(--ink-soft);
+  }
+  .hero-deco{
+    position:absolute;
+    top:60px;
+    right:24px;
+    width:150px;
+    height:150px;
+    display:grid;
+    place-items:center;
+  }
+  .clockface{
+    width:120px;height:120px;
+    border-radius:50%;
+    border:1.5px solid var(--teal);
+    position:relative;
+  }
+  .clockface::before, .clockface::after{
+    content:"";
+    position:absolute;
+    background:var(--teal-dark);
+    top:50%; left:50%;
+    transform-origin:0 0;
+  }
+  .clockface::before{ width:34px; height:2px; transform:rotate(45deg);}
+  .clockface::after{ width:24px; height:2px; background:var(--rose); transform:rotate(150deg);}
+  .clockface .dot{position:absolute; top:50%;left:50%;width:6px;height:6px;background:var(--teal-dark);border-radius:50%;transform:translate(-50%,-50%);}
+  @media (max-width:720px){ .hero-deco{display:none;} }
+
+  /* ---------- MISSION STRIP ---------- */
+  .mission{
+    max-width:920px;
+    margin:0 auto;
+    padding:0 24px 60px;
+  }
+  .mission-box{
+    background:var(--teal-dark);
+    color:var(--cream);
+    border-radius:6px;
+    padding:34px 38px;
+    display:grid;
+    grid-template-columns:auto 1fr;
+    gap:26px;
+    align-items:center;
+  }
+  .mission-box .quote-mark{
+    font-family:'Fraunces', serif;
+    font-size:64px;
+    line-height:1;
+    color:var(--amber);
+  }
+  .mission-box p{
+    margin:0;
+    font-size:17px;
+    color:#EDE7D8;
+  }
+  .mission-box strong{color:#fff;}
+  @media (max-width:600px){ .mission-box{grid-template-columns:1fr;} .mission-box .quote-mark{display:none;} }
+
+  /* ---------- SUMMARY / INDEX ---------- */
+  .index{
+    max-width:920px;
+    margin:0 auto;
+    padding:0 24px 70px;
+  }
+  .index-title{margin-bottom:22px;}
+  .index-list{
+    list-style:none;
+    margin:0; padding:0;
+    border-top:1px solid var(--line);
+  }
+  .index-list li{
+    display:flex;
+    align-items:baseline;
+    gap:12px;
+    padding:14px 0;
+    border-bottom:1px solid var(--line);
+    font-size:15px;
+  }
+  .index-list li .num{
+    font-family:'Space Mono', monospace;
+    color:var(--rose);
+    font-size:13px;
+    width:26px;
+  }
+  .index-list li .leader{
+    flex:1;
+    border-bottom:1px dotted #C9BC9C;
+    transform:translateY(-4px);
+  }
+  .index-list li .pg{
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    color:var(--ink-soft);
+  }
+
+  /* ---------- SECTION SHELL ---------- */
+  section.chapter{
+    max-width:920px;
+    margin:0 auto;
+    padding:20px 24px 80px;
+  }
+  section.chapter h2{
+    font-size:34px;
+    font-weight:600;
+    margin-top:10px;
+    margin-bottom:16px;
+  }
+  section.chapter .lead{
+    font-size:16.5px;
+    color:var(--ink-soft);
+    max-width:640px;
+    margin-bottom:38px;
+  }
+
+  /* ---------- GOLDEN RULE FLOW ---------- */
+  .rule-grid{
+    display:grid;
+    grid-template-columns:repeat(3, 1fr);
+    gap:20px;
+  }
+  @media (max-width:800px){ .rule-grid{grid-template-columns:1fr;} }
+
+  .rule-card{
+    background:var(--paper);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:26px 22px;
+    display:flex;
+    flex-direction:column;
+    gap:18px;
+    position:relative;
+  }
+  .rule-card .status{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+  }
+  .status-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;}
+  .dot-off{background:#B7B0A0;}
+  .dot-clock{background:var(--amber);}
+  .dot-live{background:var(--teal);box-shadow:0 0 0 3px rgba(31,92,80,.15);}
+
+  .rule-card .condition{
+    font-size:15.5px;
+    color:var(--ink);
+    min-height:44px;
+  }
+  .rule-arrow{
+    font-family:'Space Mono', monospace;
+    color:#C9BC9C;
+    font-size:13px;
+  }
+  .rule-card .action{
+    font-family:'Fraunces', serif;
+    font-size:22px;
+    font-weight:600;
+    color:var(--teal-dark);
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .rule-card.b .action{color:var(--amber);}
+  .rule-card.c .action{color:var(--rose);}
+  .action-icon{font-size:18px;}
+
+  .rule-note{
+    margin-top:22px;
+    font-size:14px;
+    color:var(--ink-soft);
+    border-left:2px solid var(--rose);
+    padding-left:14px;
+  }
+
+  .important-note{
+    margin-top:26px;
+    display:flex;
+    gap:16px;
+    align-items:flex-start;
+    background:var(--amber-soft);
+    border:1px solid #E7D19E;
+    border-radius:8px;
+    padding:20px 22px;
+  }
+  .important-note .icon{
+    font-family:'Fraunces', serif;
+    font-size:24px;
+    color:#8A6A1F;
+    line-height:1;
+  }
+  .important-note .label{
+    font-family:'Space Mono', monospace;
+    font-size:11px;
+    letter-spacing:.08em;
+    text-transform:uppercase;
+    color:#8A6A1F;
+    margin-bottom:6px;
+    display:block;
+  }
+  .important-note p{margin:0; font-size:14.5px; color:var(--ink);}
+  .important-note strong{color:#6B4F0F;}
+
+  /* ---------- RESPONSIBILITY CARDS ---------- */
+  .resp-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:18px;
+  }
+  @media (max-width:700px){ .resp-grid{grid-template-columns:1fr;} }
+
+  .resp-card{
+    background:var(--paper);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:24px 24px 22px;
+  }
+  .resp-card .tag{
+    font-family:'Space Mono', monospace;
+    font-size:11px;
+    letter-spacing:.08em;
+    text-transform:uppercase;
+    color:#fff;
+    background:var(--teal);
+    border-radius:20px;
+    padding:4px 11px;
+    display:inline-block;
+    margin-bottom:14px;
+  }
+  .resp-card.urgent .tag{background:var(--rose);}
+  .resp-card h3{
+    font-size:19px;
+    font-weight:600;
+    margin-bottom:8px;
+  }
+  .resp-card p{
+    font-size:14.5px;
+    color:var(--ink-soft);
+    margin:0;
+  }
+  .resp-card .deadline{
+    margin-top:14px;
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    color:var(--rose);
+    display:flex;
+    align-items:center;
+    gap:6px;
+  }
+
+  /* ---------- CERTO x ERRADO ---------- */
+  .compare{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:18px;
+    margin-bottom:10px;
+  }
+  @media (max-width:700px){ .compare{grid-template-columns:1fr;} }
+  .compare-col{
+    border-radius:8px;
+    padding:22px 24px;
+  }
+  .compare-col.wrong{ background:var(--rose-soft); border:1px solid #E4C3C9;}
+  .compare-col.right{ background:var(--amber-soft); border:1px solid #E7D19E;}
+  .compare-col .label{
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    letter-spacing:.08em;
+    text-transform:uppercase;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin-bottom:14px;
+  }
+  .compare-col.wrong .label{color:#9C3F4F;}
+  .compare-col.right .label{color:#8A6A1F;}
+  .compare-sample{
+    font-family:'Space Mono', monospace;
+    font-size:14px;
+    background:#fff;
+    border-radius:5px;
+    padding:12px 14px;
+    margin-bottom:8px;
+    color:var(--ink);
+    border:1px solid rgba(0,0,0,.06);
+  }
+  .compare-col ul{
+    margin:14px 0 0;
+    padding-left:18px;
+    font-size:13.5px;
+    color:var(--ink-soft);
+  }
+  .compare-col ul li{margin-bottom:5px;}
+
+  .field-note{
+    font-size:13.5px;
+    color:var(--ink-soft);
+    margin-top:16px;
+  }
+  .field-note strong{color:var(--ink);}
+
+  /* ---------- STEPS ---------- */
+  .steps{
+    list-style:none;
+    margin:26px 0 0;
+    padding:0;
+    display:grid;
+    gap:16px;
+  }
+  .steps li{
+    display:flex;
+    gap:16px;
+    align-items:flex-start;
+    background:var(--paper);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:16px 20px;
+  }
+  .step-num{
+    flex-shrink:0;
+    width:26px;height:26px;
+    border-radius:50%;
+    background:var(--teal-dark);
+    color:#fff;
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    margin-top:2px;
+  }
+  .steps li p{margin:0; font-size:14.5px; color:var(--ink);}
+  .steps li p strong{color:var(--teal-dark);}
+
+  /* ---------- CONTACT REQUEST CALLOUT ---------- */
+  .callout{
+    display:flex;
+    gap:20px;
+    align-items:flex-start;
+    background:var(--paper);
+    border:1px solid var(--line);
+    border-left:3px solid var(--teal);
+    border-radius:6px;
+    padding:24px 26px;
+  }
+  .callout .icon{
+    font-family:'Fraunces', serif;
+    font-size:28px;
+    color:var(--teal);
+    line-height:1;
+  }
+  .callout p{margin:0; font-size:15px; color:var(--ink-soft);}
+  .callout strong{color:var(--ink);}
+
+  /* ---------- CHECKLIST ---------- */
+  .checklist-wrap{
+    background:var(--teal-dark);
+    border-radius:10px;
+    padding:44px 40px;
+    color:var(--cream);
+  }
+  .checklist-wrap h2{color:#fff; font-size:28px; margin-bottom:6px;}
+  .checklist-wrap .lead{color:#C9D8D3; margin-bottom:30px;}
+  .checklist{
+    list-style:none;
+    margin:0; padding:0;
+    display:grid;
+    gap:14px;
+  }
+  .checklist li{
+    display:flex;
+    gap:14px;
+    align-items:flex-start;
+    font-size:15px;
+    color:#EDE7D8;
+  }
+  .box{
+    flex-shrink:0;
+    width:18px;height:18px;
+    border:1.5px solid var(--amber);
+    border-radius:3px;
+    margin-top:2px;
+  }
+
+  /* ---------- FOOTER ---------- */
+  footer{
+    max-width:920px;
+    margin:0 auto;
+    padding:70px 24px 90px;
+    text-align:center;
+  }
+  footer h2{font-size:30px; margin-bottom:14px;}
+  footer p{
+    color:var(--ink-soft);
+    font-size:15.5px;
+    max-width:460px;
+    margin:0 auto;
+  }
+  footer .sign{
+    margin-top:26px;
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    color:var(--rose);
+  }
+
+  hr.rule{
+    border:none;
+    border-top:1px solid var(--line);
+    max-width:920px;
+    margin:0 auto;
+  }
+</style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="brand">Manual de Integração · <strong>Time de Agenda</strong></div>
+    <div class="tag">Subsetor · Confirmação</div>
+  </div>
+
+  <section class="hero">
+    <div class="hero-deco">
+      <div class="clockface"><span class="dot"></span></div>
+    </div>
+    <h1>Confirmar é<br><em>cuidar</em> da agenda.</h1>
+    <p class="sub">Guia de boas-vindas para quem está chegando no subsetor de Confirmação. Aqui você encontra as regras, os prazos e os padrões que mantêm a agenda cheia — e o paciente bem cuidado antes mesmo de chegar.</p>
+  </section>
+
+  <div class="mission">
+    <div class="mission-box">
+      <span class="quote-mark">“</span>
+      <p>O subsetor de Confirmação é responsável por <strong>toda a confirmação da agenda</strong>. É a nossa primeira linha de cuidado: quem garante que o paciente vai chegar, e quem avisa a tempo quando ele não vai.</p>
+    </div>
+  </div>
+
+  <div class="index">
+    <div class="eyebrow">Sumário</div>
+    <h2 class="index-title">O que você vai encontrar aqui</h2>
+    <ul class="index-list">
+      <li><span class="num">01</span> A Regra de Ouro da confirmação <span class="leader"></span> <span class="pg">contato do dia</span></li>
+      <li><span class="num">02</span> Antecipar reagendamento e falta <span class="leader"></span> <span class="pg">prazo de 2h</span></li>
+      <li><span class="num">03</span> Cobrança da anamnese <span class="leader"></span> <span class="pg">pré-consulta</span></li>
+      <li><span class="num">04</span> Padrão de cadastro <span class="leader"></span> <span class="pg">CRM · ClickChat</span></li>
+      <li><span class="num">05</span> Encaminhar para o chat da consulta médica <span class="leader"></span> <span class="pg">não acumular</span></li>
+    </ul>
+  </div>
+
+  <hr class="rule">
+
+  <!-- 01 -->
+  <section class="chapter">
+    <div class="eyebrow">Capítulo 01</div>
+    <h2>A Regra de Ouro</h2>
+    <p class="lead">O jeito de falar com o paciente muda de acordo com o comportamento dele no dia. Antes de mandar qualquer mensagem, olhe o histórico de contato:</p>
+
+    <div class="rule-grid">
+      <div class="rule-card a">
+        <div class="status"><span class="status-dot dot-off"></span>Sem contato hoje</div>
+        <div class="condition">Paciente ainda não teve nenhuma interação conosco no dia da consulta.</div>
+        <div class="rule-arrow">↓ ação</div>
+        <div class="action"><span class="action-icon">☎</span>Ligar</div>
+      </div>
+
+      <div class="rule-card b">
+        <div class="status"><span class="status-dot dot-clock"></span>Resposta lenta</div>
+        <div class="condition">Paciente respondeu, mas levou mais de 3 horas para retornar.</div>
+        <div class="rule-arrow">↓ ação</div>
+        <div class="action"><span class="action-icon">🎙</span>Enviar áudio</div>
+      </div>
+
+      <div class="rule-card c">
+        <div class="status"><span class="status-dot dot-live"></span>Ativo no chat</div>
+        <div class="condition">Paciente está respondendo normalmente, dentro do chat.</div>
+        <div class="rule-arrow">↓ ação</div>
+        <div class="action"><span class="action-icon">✓</span>Só o template</div>
+      </div>
+    </div>
+
+    <div class="resp-card urgent" style="margin-top:22px;">
+      <span class="tag">Atenção</span>
+      <h3>Ligação sem sucesso e janela de 24h fechada</h3>
+      <p>Se não conseguimos contato por ligação e a janela de 24 horas está fechada, além de ligar, é preciso: enviar a solicitação de contato e deixar uma anotação registrando as tentativas de contato feitas.</p>
+    </div>
+
+    <p class="rule-note">O áudio e a ligação existem para reaproximar quem está distante. Se o paciente já está respondendo bem, o template de confirmação é suficiente — não é preciso insistir com áudio ou ligação.</p>
+
+    <div class="important-note">
+      <span class="icon">!</span>
+      <div>
+        <span class="label">Observação importante</span>
+        <p>É dever do setor <strong>tentar se comunicar com o paciente por todos os meios</strong> — nunca deixe de ligar.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 -->
+  <section class="chapter">
+    <div class="eyebrow">Capítulo 02</div>
+    <h2>Antecipar reagendamento e falta</h2>
+    <p class="lead">Perceber um problema antes que ele aconteça é a parte mais importante do trabalho.</p>
+
+    <div class="callout">
+      <span class="icon">◈</span>
+      <p><strong>Assim que perceber sinais de possível reagendamento ou falta</strong>, avise imediatamente o subsetor de Reagendamento. Eles vão tentar reverter a situação ou reagendar a consulta.</p>
+    </div>
+
+    <div class="resp-card urgent" style="margin-top:18px;">
+      <span class="tag">Prazo</span>
+      <h3>2 horas para agir</h3>
+      <p>Esse é o prazo estipulado para o Reagendamento tentar reverter ou reagendar. Quanto antes você avisar, maior a chance de recuperar o horário — por isso a antecipação é sua responsabilidade, não a deles.</p>
+    </div>
+  </section>
+
+  <!-- 03 -->
+  <section class="chapter">
+    <div class="eyebrow">Capítulo 03</div>
+    <h2>Cobrança da anamnese</h2>
+    <p class="lead">Também é responsabilidade do subsetor cobrar o preenchimento da anamnese junto ao paciente, garantindo que ela esteja pronta antes da consulta.</p>
+  </section>
+
+  <!-- 04 -->
+  <section class="chapter">
+    <div class="eyebrow">Capítulo 04</div>
+    <h2>Padrão de cadastro</h2>
+    <p class="lead">O cadastro do paciente precisa estar completo e padronizado — tanto no <strong>CRM</strong> quanto no <strong>ClickChat</strong>. Nome completo, sem abreviações, sem caixa alta e sem emoji.</p>
+
+    <div class="compare">
+      <div class="compare-col wrong">
+        <div class="label">✕ Errado</div>
+        <div class="compare-sample">MARIA C. SILVA 😊</div>
+        <ul>
+          <li>Nome abreviado</li>
+          <li>Tudo em caixa alta (caps lock)</li>
+          <li>Emoji no cadastro</li>
+        </ul>
+      </div>
+      <div class="compare-col right">
+        <div class="label">✓ Certo</div>
+        <div class="compare-sample">Maria Carolina Silva</div>
+        <ul>
+          <li>Nome completo, sem abreviações</li>
+          <li>Apenas a primeira letra maiúscula</li>
+          <li>Sem emoji, sem símbolos extras</li>
+        </ul>
+      </div>
+    </div>
+    <p class="field-note">Esse padrão vale para <strong>todos os campos de nome</strong>, em <strong>ambos os sistemas</strong> — CRM e ClickChat. Um cadastro fora do padrão gera retrabalho para os outros setores.</p>
+  </section>
+
+  <!-- 05 -->
+  <section class="chapter">
+    <div class="eyebrow">Capítulo 05</div>
+    <h2>Encaminhar para o chat da consulta médica</h2>
+    <p class="lead">Perguntas sobre a consulta médica não ficam com a Confirmação — elas têm um chat próprio.</p>
+
+    <div class="resp-card urgent">
+      <span class="tag">Obrigatório</span>
+      <h3>Encaminhar para o chat da consulta médica</h3>
+      <p>Sempre que o assunto for sobre a consulta médica, encaminhe o paciente para o chat correspondente (consulta médica) para que seja respondido lá.</p>
+    </div>
+
+    <div class="callout" style="margin-top:18px;">
+      <span class="icon">⇥</span>
+      <p><strong>Não deixe o assunto acumular no chat central.</strong> O encaminhamento evita fila parada e garante que o paciente seja respondido por quem realmente cuida daquele assunto.</p>
+    </div>
+
+    <ol class="steps">
+      <li>
+        <span class="step-num">1</span>
+        <p>Ao abrir o chat do paciente, <strong>mude manualmente o departamento dele</strong> para o chat (consulta médica).</p>
+      </li>
+      <li>
+        <span class="step-num">2</span>
+        <p>Ao enviar a solicitação de contato, <strong>marque como lido</strong>.</p>
+      </li>
+      <li>
+        <span class="step-num">3</span>
+        <p>Quando esse paciente responder, a partir daí <strong>é responsabilidade da colaboradora responsável pela caixa "Consulta médica"</strong>, dentro do chat de Confirmação.</p>
+      </li>
+    </ol>
+  </section>
+
+  <hr class="rule">
+
+  <!-- CHECKLIST -->
+  <section class="chapter">
+    <div class="checklist-wrap">
+      <div class="eyebrow" style="color:var(--amber);">Resumo</div>
+      <h2>Checklist do dia a dia</h2>
+      <p class="lead">Antes de fechar um atendimento, revise:</p>
+      <ul class="checklist">
+        <li><span class="box"></span> Verifiquei o histórico de contato antes de decidir entre ligar, mandar áudio ou template.</li>
+        <li><span class="box"></span> Fiquei atenta a sinais de possível falta ou reagendamento e avisei o subsetor de Reagendamento dentro do prazo de 2h.</li>
+        <li><span class="box"></span> Cobrei o preenchimento da anamnese do paciente.</li>
+        <li><span class="box"></span> Preenchi o cadastro com nome completo, sem abreviação, sem caps lock e sem emoji — no CRM e no ClickChat.</li>
+        <li><span class="box"></span> Quando não consegui contato por ligação e a janela de 24h está fechada, enviei a solicitação de contato e anotei as tentativas feitas.</li>
+        <li><span class="box"></span> Encaminhei para o chat da consulta médica os assuntos que são dela — mudei o departamento manualmente e marquei a solicitação de contato como lida.</li>
+        <li><span class="box"></span> Nunca deixei de ligar: tentei me comunicar com o paciente por todos os meios possíveis.</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>
+    <h2>Seja bem-vinda ao time.</h2>
+    <p>Cada confirmação bem feita é uma consulta que acontece. Qualquer dúvida sobre esse fluxo, pergunte para a sua liderança direta.</p>
+    <div class="sign">Subsetor de Confirmação</div>
+  </footer>
+
+</body>
+</html>

@@ -185,7 +185,7 @@ function renderSceneToCanvas(
   ctx.font = '700 32px system-ui, sans-serif';
   ctx.fillText(wrapCanvasLines(ctx, scene.title, cardW - 68)[0] || scene.title, cardX + 34, cardY + 90);
 
-  let rowY = cardY + 132;
+  let rowY = cardY + 126;
   topics.slice(0, 2).forEach((tp, ti) => {
     drawRoundedRect(ctx, cardX + 34, rowY - 18, 28, 28, 8);
     ctx.fillStyle = 'rgba(76, 199, 122, 0.25)';
@@ -199,12 +199,12 @@ function renderSceneToCanvas(
     ctx.fillText(tp.title, cardX + 74, rowY + 1);
 
     ctx.fillStyle = '#dcf2e3';
-    ctx.font = '400 18px system-ui, sans-serif';
+    ctx.font = '400 17px system-ui, sans-serif';
     const dLines = wrapCanvasLines(ctx, tp.detail, cardW - 110);
-    dLines.slice(0, 2).forEach((dl, di) => {
-      ctx.fillText(dl, cardX + 74, rowY + 28 + di * 24);
+    dLines.slice(0, 3).forEach((dl, di) => {
+      ctx.fillText(dl, cardX + 74, rowY + 27 + di * 22);
     });
-    rowY += 96;
+    rowY += 108;
   });
 
   if (scene.callout) {

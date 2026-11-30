@@ -199,51 +199,51 @@ export const DEFAULT_CONFIG: PortalConfig = {
     {
       tour: 'geral',
       nome: 'Chat geral',
-      desc: 'Primeiro atendimento das dúvidas gerais dos pacientes.',
+      desc: 'Triagem completa no ClickChat, Diálogos Favoritos, regras clínicas e botão Suporte.',
       passos:
-        'Abra a barra "Selecionar departamento para trabalhar" e escolha Chat geral.\nAbra a conversa e leia a dúvida com atenção.\nClique no ícone de pasta ao lado do nome (Abrir negociação) para ver as consultas e as entregas do paciente.\nResponda com clareza e cordialidade. Se a dúvida for de outro setor, use o botão Departamento para encaminhar.\nRegistre uma nota interna com o que foi resolvido.\nAltere o status do atendimento para Resolvido.',
+        'Acesse Chat › Departamentos › Chat geral, filtre "Não lidos" e ordene por Atualização: Mais antigos.\nLeia todo o histórico, Dados do Atendimento, Atributos e o último Diálogo API / Template meta antes de responder.\nResponda da mensagem mais antiga à mais nova usando Diálogos Favoritos (Executar ▷), atalho /link e modo Nota (fixe notas cruciais).\nRegras: Click não prescreve flores (só gomas, óleos e soft gels); consulta ~20 min; tolerância 5 min; janela 24h fechada usa INICIAL - Solicitação de Contato.\nResultado de exame abre Solicitação ao médico (3 dias úteis, marcar "Solicitação Aberta"); erros no sistema vão no botão Suporte com print/gravação.\nAo encaminhar para outro setor mantenha como Não lido; se concluir no Geral, salve a Nota e mude o status para Resolvido.',
     },
     {
       tour: 'agendamento',
-      nome: 'Agendamento',
-      desc: 'Marcar a consulta com as informações corretas.',
+      nome: 'Pipe e Agendamento',
+      desc: 'Pipeline de não agendados (Home › Acesso Rápido › Pipeline) e caixa Consulta Médica - Agendamento.',
       passos:
-        'Escolha Agendamento na barra de departamentos e abra a conversa.\nAbra a negociação para ver se é a primeira consulta ou um retorno.\nOfereça os horários disponíveis e confirme o escolhido pelo paciente.\nEnvie /importante com a tolerância de 5 minutos e a regra de reagendamento.\nRegistre o agendamento nas notas internas.\nEncaminhe o chat para Confirmação em andamento pelo botão Departamento.',
+        'Para o Pipe: acesse Home › Acesso Rápido › Seta seguinte › Pipeline (Ativos › Aguardando Agendamento) e priorize os +4 semanas.\nNa caixa Consulta Médica - Agendamento, confirme pagamento aprovado e verifique se o paciente é Primeira consulta ou Recorrência.\nEntre em contato proativamente e lembre que o link pós-pagamento libera apenas Hoje; outra data exige agendamento manual pela equipe.\nAntes de concluir o agendamento manual, colete obrigatoriamente Nome completo, E-mail e CPF do paciente.\nApós reservar o horário (priorizando mesmo médico no retorno), envie /importante com tolerância de 5 min e regra de 2h.\nRegistre médico, data e horário na nota interna e encaminhe para Confirmação em andamento pelo botão Departamento.',
     },
     {
       tour: 'confirmacao',
       nome: 'Confirmação',
-      desc: 'Garantir que o paciente confirme e compareça à consulta.',
+      desc: 'Régua 4.1–4.4, contato ativo (ligar/áudio), antecipação 2h, Anamnese e padrão de cadastro.',
       passos:
-        'Escolha Consulta Médica - Confirmação na barra de departamentos.\nNo sistema, abra Consultas > Todas as consultas, remova o filtro "Status: Confirmadas", filtre o dia e o horário e mostre 50 linhas.\nNos 3 pontinhos da consulta, clique em Acessar chat.\nO paciente já recebeu o template com data e horário. Envie /importante.\nÀs 07:00 sai o lembrete com "Tudo certo para hoje!" ou "Gostaria de tirar dúvidas".\nQuando o paciente confirmar, envie /confirmacao.\n2 horas antes sai o lembrete com as orientações de acesso.\nSem contato do paciente: ligue, envie pedido de contato e registre todas as tentativas nas notas.\n10 minutos antes sai o link de acesso e o chat passa sozinho para Em andamento.',
+        'Em Todas as consultas, remova a tag "Confirmadas" no X, filtre data/horário e exiba 50 linhas; nos 3 pontinhos clique em Acessar chat.\nAcompanhe os marcos 4.1 (véspera), 4.2 (07:00 e 2h antes) e 4.3 (link 10 min antes); quando confirmar, envie /confirmacao.\nCap. 01: sem contato hoje → LIGAR (nunca deixe de ligar); resposta > 3h → áudio; janela 24h fechada → Solicitação de contato + anotar tentativas.\nCap. 02 e 03: notando risco de falta, avise o Reagendamento no prazo de 2h; cobre a Anamnese e reforce /importante.\nCap. 04: mantenha cadastro com nome completo e apenas 1ª letra maiúscula, sem abreviação, CAPS LOCK ou emojis.\nCap. 05: transfira manualmente para Consulta médica, envie solicitação de contato e marque como lido para a caixa acompanhar.',
     },
     {
       tour: 'andamento',
       nome: 'Suporte aos pacientes (em andamento e aguardando)',
-      desc: 'Ajudar o paciente a entrar na consulta e acompanhar pelo CRM.',
+      desc: 'Acompanhamento V11: fluxo em 6 passos, contingência Meet, faltas, sem receita e queda do CFM.',
       passos:
-        'O paciente recebe o template com o horário e o link 10 minutos antes da consulta.\nEnvie /acesso perguntando se ele conseguiu acessar.\nSe conseguiu, envie /aguarde.\nSe não conseguiu, envie /devido e siga a conversa conforme a resposta (sim ou não).\nAbra o CRM pelo ícone à direita do chat.\nEm andamento: no ícone de mensagem do card, escolha Chat do paciente, escreva a nota interna "Consulta em andamento" e mude o status do atendimento para Aguardando.\nAguardando (o médico ainda não entrou): no Chat do paciente, envie /aguarde2.\nFaltou: adicione a nota de falta (com custo ou sem custo) e envie /faltou.\nUse Abrir negociação (ícone ao lado do nome) para ver as consultas e as entregas do paciente.',
+        'O link 10 min antes traz o chat para "Consulta médica - em atendimento". Responda tudo e mantenha o Chat Sempre Limpo (Meet se o link falhar).\n10 min antes: /conseguiu (câmera/microfone). No horário: /lembrando + áudio + ligação anotando tentativa. Entrou: /andamento + status Aguardando.\nFalta 1ª consulta: nota "FALTA", /faltou, Não lido → Consulta médica - Reagendamento.\nFalta Retorno: nota "FALTA", Dept Pós-vendas → Agendamento, Resp. Gabriela Mello, Em atendimento, Não lido.\nAcesso pós-tolerância (1ª): informe encerramento, nota "paciente acessou após o prazo de tolerância", Reagendamento (Resp. Andreia), Não lido.\nSem receita (Ver histórico no CRM): nota "sem receita, consulta de retorno", /sem receita, Pós-vendas → Recorrência, Resp. Bianca, Em atendimento, Não lido.\nQueda do CFM ou atraso na receita: mantenha Aguardando, envie /24 horas ou /site fora e escale no Trello se demorar.',
     },
     {
       tour: 'reagendamento',
       nome: 'Reagendamento',
-      desc: 'Remarcar respeitando a regra das 2 horas.',
+      desc: 'Fluxo em 5 etapas, regra das 2h (/devido), exceções <1h, fora de horário e regra pediátrica.',
       passos:
-        'Escolha Reagendamento e abra a conversa.\nAbra a negociação para ver a consulta atual e as anteriores.\nCom menos de 2h de antecedência ou em caso de falta, envie /devido.\nOfereça novos horários e confirme o escolhido.\nRegistre o novo horário e o motivo nas notas internas.\nAltere o status do atendimento para Resolvido.',
+        'Confira nome, médico, data e horário em Atributos antes de analisar o prazo e consultar a agenda.\nRegra padrão: ≥ 2h de antecedência é gratuito; < 2h ou falta envie /devido (Pix ou Cartão) e aguarde confirmação no sistema.\nExceções (saúde/emergência): analise isenção abaixo de 1h (médico recebe pela reserva); acima de 1h sem exceção segue regra padrão.\nFora do horário (CRM Dashboard): Recorrente mantém o mesmo médico sem taxa; Novo Lead tenta troca para outro médico no mesmo horário.\nPacientes pediátricos só podem ser remarcados para médicos com atendimento pediátrico (nunca troca automática).\nAtualize no ClickAgendamento, reforce tolerância de 5 min, confirme checklist final, salve nota e aguarde delegação automática.',
     },
     {
       tour: 'medicos',
       nome: 'Suporte aos médicos',
-      desc: 'Atender os médicos durante a agenda do dia.',
+      desc: 'Manual V4: regra dos 5 min, proibições, Lya/Fanie, Trello + #receitas-pendentes e Time de Gestão.',
       passos:
-        'Escolha Suporte aos médicos e abra a conversa com o médico.\nConsulte o CRM para ver o status da consulta do paciente.\nVolte ao chat e responda ao médico, combinando o próximo passo.\nSe precisar, fale com o paciente pelo chat dele.\nRegistre tudo nas notas internas.\nAltere o status do atendimento para Resolvido.',
+        'Em Departamentos busque Médicos, abra o chat do profissional e envie saudação de início e despedida ao fim do plantão.\nAcompanhe os 5 min de tolerância para reenviar link. PROIBIDO enviar Google Meet ou pedir acesso após o min 05/06 sem pedido expresso.\nSem médico até o min 05: mensagem + LIGAR. Min 10: avisar Acompanhamento para reagendar. 2 faltas seguidas: reportar a Lya ou Fanie.\nReceitas: valide no CRM que não está "pendente de validação", confirme no ClickChat e marque Concluído.\nTrello (A solicitar → Solicitado → Cobrado → Passado para as gestoras): obrigatório avisar no Slack #receitas-pendentes marcando as gestoras.\nDúvidas de Solicitações: responder dentro da própria solicitação (Carol, Brenda ou Michele). Agenda/NF/pagamentos: WhatsApp (21) 3955-2521.',
     },
     {
       tour: 'solicitacoes',
       nome: 'Solicitações',
-      desc: 'Gerenciar demandas médicas no Kanban de 5 colunas sem orientar posologia por conta própria.',
+      desc: 'Guia de Solicitações Médicas: regras, motivos (COA + Nota Fiscal), prazos úteis e Kanban.',
       passos:
-        'Na abertura do turno, priorize as colunas Em atraso (urgentes) e Intervenção antes de novos Pendentes.\nAbra uma solicitação formal ao médico para Traduzir receita, Posologia e orientações, Renovação, Alterar receita ou Laudo.\nNunca oriente ou estime dose por conta própria: aguarde validação médica legível.\nQuando o médico responder em Intervenção, confira os anexos e entregue ao paciente no chat.\nRegistre a entrega nas notas internas e só então mova o card para Concluído.',
+        'Regras: Liberado (associação, troca de medicamento/fabricante, dúvidas). Atenção: aumento só ANTES da venda; negativa médica NÃO pode ser refeita.\nProibido: renovação sem consulta (fazer retorno), validade > 1 mês, troca de titularidade e unificação (salvo coordenação).\nEscolha o motivo exato: Troca para associação exige COA + Catálogo técnico; Nota Fiscal exige Nome, CPF, E-mail, Endereço e CEP.\nPrazos úteis: Dúvida pós-consulta 3d; Ajuste de receita 3d; Prontuário/relatório 5d. Prioridade 24h só com justificativa real.\nSiga Em atraso → Intervenção → Pendente; revise legibilidade em Intervenção, entregue ao paciente com nota e mova para Concluído.',
     },
   ],
   pacientesSimulados: 15,
