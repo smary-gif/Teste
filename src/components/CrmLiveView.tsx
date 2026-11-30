@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Bell,
-  Calendar,
+  Check,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -22,9 +22,15 @@ import {
 import { MEDS } from '../data/defaults';
 import type { PatientCase } from '../types';
 import { buildConsultationLinks } from './ConsultationModals';
-import { initials, norm, nowTime } from '../utils/helpers';
+import { norm, nowTime } from '../utils/helpers';
 
-export type LiveColumnId = 'confirmadas' | 'medico_ausente' | 'paciente_ausente' | 'em_consulta';
+export type LiveColumnId =
+  | 'confirmadas'
+  | 'medico_ausente'
+  | 'paciente_ausente'
+  | 'sala_vazia'
+  | 'em_consulta'
+  | 'anteriores';
 
 export interface LiveCardEntry {
   id: string;
@@ -35,6 +41,9 @@ export interface LiveCardEntry {
   presenceText?: string;
   waitText?: string;
   waitUrgent?: boolean;
+  durationMin?: number;
+  startTime?: string;
+  endTime?: string;
   receivedAt: string;
   doctorBanner: string;
   initialToleranceSec: number;
@@ -57,6 +66,15 @@ function formatMinSec(totalSec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+function addMinutesStr(hhmm: string, mins: number): string {
+  const [h, m] = hhmm.split(':').map((n) => parseInt(n, 10));
+  if (Number.isNaN(h) || Number.isNaN(m)) return hhmm;
+  const total = h * 60 + m + mins;
+  const nh = Math.floor((total % (24 * 60)) / 60);
+  const nm = total % 60;
+  return `${String(nh).padStart(2, '0')}:${String(nm).padStart(2, '0')}`;
+}
+
 function buildInitialLiveQueue(patients: PatientCase[]): LiveCardEntry[] {
   const nonMeds = patients.filter((p) => !p.isMed);
   const entries: LiveCardEntry[] = [];
@@ -68,7 +86,7 @@ function buildInitialLiveQueue(patients: PatientCase[]): LiveCardEntry[] {
     return found;
   };
 
-  // Seed active "Meu atendimento" lead first (Roberto / nao_acessa)
+  // Seed active "Meu atendimento" lead first (nao_acessa)
   const pNaoAcessa1 =
     pickBy((p) => p.key === 'andamento' && p.sc.id === 'nao_acessa') ||
     pickBy((p) => p.key === 'andamento');
@@ -84,7 +102,7 @@ function buildInitialLiveQueue(patients: PatientCase[]): LiveCardEntry[] {
       waitUrgent: true,
       receivedAt: '08:29',
       doctorBanner: 'Médico na sala',
-      initialToleranceSec: 621, // 5:21 past 5-min tolerance
+      initialToleranceSec: 621,
     });
   }
 
@@ -99,12 +117,12 @@ function buildInitialLiveQueue(patients: PatientCase[]): LiveCardEntry[] {
       col: 'paciente_ausente',
       badgeText: 'Aguardando',
       badgeTone: 'amber',
-      presenceText: 'Médico na sala · aguardando',
-      waitText: 'Médico esperando há 6 min',
-      waitUrgent: true,
-      receivedAt: '08:24',
+      presenceText: 'Médico na sala · paciente saiu',
+      waitText: 'Médico esperando há menos de 1 min',
+      waitUrgent: false,
+      receivedAt: '08:47',
       doctorBanner: 'Médico aguardando na sala',
-      initialToleranceSec: 365,
+      initialToleranceSec: 55,
     });
   }
 
@@ -128,7 +146,7 @@ function buildInitialLiveQueue(patients: PatientCase[]): LiveCardEntry[] {
     });
   }
 
-  const pMedAus2 = pickBy((p) => p.key === 'andamento' || p.key === 'confirmacao');
+  const pMedAus2 = pickBy((p) => p.key === 'andamento');
   if (pMedAus2) {
     entries.push({
       id: `live-${pMedAus2.id}`,
@@ -145,24 +163,70 @@ function buildInitialLiveQueue(patients: PatientCase[]): LiveCardEntry[] {
     });
   }
 
-  // Confirmed upcoming & in consultation from remaining patients
-  nonMeds.forEach((p, idx) => {
-    if (used.has(p.id)) return;
-    if (p.key === 'andamento' && p.crm === 'Em andamento') {
-      used.add(p.id);
+  // Seed "Consulta em andamento" cards
+  const inProgressSeeds = nonMeds.filter(
+    (p) => !used.has(p.id) && p.key === 'andamento' && p.crm === 'Em andamento'
+  );
+  inProgressSeeds.forEach((p, idx) => {
+    used.add(p.id);
+    const start = p.hora || '08:41';
+    entries.push({
+      id: `live-${p.id}`,
+      patient: p,
+      col: 'em_consulta',
+      badgeText: 'Consulta iniciada',
+      badgeTone: 'green',
+      presenceText: 'Paciente e médico na sala',
+      durationMin: 6 + idx * 2,
+      startTime: start,
+      endTime: addMinutesStr(start, 18),
+      receivedAt: start,
+      doctorBanner: 'Consulta em andamento',
+      initialToleranceSec: 0,
+    });
+  });
+
+  // Fallback so "Consulta em andamento" always has visible active sessions
+  if (!entries.some((e) => e.col === 'em_consulta')) {
+    const pEm1 = pickBy((p) => p.key === 'confirmacao' || p.key === 'agendamento');
+    if (pEm1) {
       entries.push({
-        id: `live-${p.id}`,
-        patient: p,
+        id: `live-${pEm1.id}`,
+        patient: pEm1,
         col: 'em_consulta',
-        badgeText: 'Em consulta',
-        badgeTone: 'sky',
+        badgeText: 'Consulta iniciada',
+        badgeTone: 'green',
         presenceText: 'Paciente e médico na sala',
-        receivedAt: p.hora,
+        durationMin: 6,
+        startTime: '08:41',
+        endTime: '08:59',
+        receivedAt: '08:41',
         doctorBanner: 'Consulta em andamento',
         initialToleranceSec: 0,
       });
-      return;
     }
+  }
+
+  // Seed "Anteriores" (recent history)
+  const histSeeds = nonMeds.filter((p) => !used.has(p.id) && p.key === 'geral').slice(0, 3);
+  histSeeds.forEach((p, idx) => {
+    used.add(p.id);
+    entries.push({
+      id: `live-${p.id}`,
+      patient: p,
+      col: 'anteriores',
+      badgeText: 'Provavelmente finalizada',
+      badgeTone: 'amber',
+      durationMin: 9 + idx * 3,
+      receivedAt: p.hora || '08:15',
+      doctorBanner: 'Histórico recente',
+      initialToleranceSec: 0,
+    });
+  });
+
+  // Confirmed upcoming consultations from remaining patients
+  nonMeds.forEach((p, idx) => {
+    if (used.has(p.id)) return;
     if (p.key === 'confirmacao' || p.key === 'agendamento' || p.key === 'reagendamento') {
       used.add(p.id);
       entries.push({
@@ -198,11 +262,24 @@ export function CrmLiveView({
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [doctorFilter, setDoctorFilter] = useState('Todos');
-  const [scopeFilter, setScopeFilter] = useState<'todas' | 'alertas' | 'confirmadas'>('todas');
+  const [scopeFilter, setScopeFilter] = useState<'todas' | 'primeira' | 'recorrencia'>('todas');
+  const [scopeMenuOpen, setScopeMenuOpen] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
+  const scopeDropdownRef = useRef<HTMLDivElement | null>(null);
 
-  // "Meu atendimento" recovery workspace states
+  useEffect(() => {
+    if (!scopeMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (scopeDropdownRef.current && !scopeDropdownRef.current.contains(e.target as Node)) {
+        setScopeMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [scopeMenuOpen]);
+
+  // "Meu atendimento" automatic delegation states
   const [activeCaseId, setActiveCaseId] = useState<string | null>(() => {
     const firstAlert = entries.find(
       (e) => e.col === 'paciente_ausente' || e.col === 'medico_ausente'
@@ -233,6 +310,23 @@ export function CrmLiveView({
     return () => window.clearInterval(timer);
   }, [distributionOn]);
 
+  // Automatic delegation when distribution is ON and no case is active
+  useEffect(() => {
+    if (!distributionOn || activeCaseId !== null) return;
+    const nextPending = entries.find(
+      (e) =>
+        !resolvedIds.includes(e.id) &&
+        !retryQueueIds.includes(e.id) &&
+        (e.col === 'paciente_ausente' || e.col === 'medico_ausente')
+    );
+    if (!nextPending) return;
+    const timer = window.setTimeout(() => {
+      setActiveCaseId(nextPending.id);
+      onToast?.(`Caso delegado automaticamente: ${nextPending.patient.first}`);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [distributionOn, activeCaseId, entries, resolvedIds, retryQueueIds, onToast]);
+
   const allDoctors = useMemo(() => {
     const s = new Set<string>(MEDS);
     patients.forEach((p) => {
@@ -244,22 +338,21 @@ export function CrmLiveView({
   const filteredEntries = useMemo(() => {
     const q = norm(query.trim());
     return entries.filter((e) => {
-      if (resolvedIds.includes(e.id)) return false;
       if (q && !norm(`${e.patient.nome} ${e.patient.medico} ${e.patient.tel}`).includes(q)) {
         return false;
       }
       if (doctorFilter !== 'Todos' && e.patient.medico !== doctorFilter) {
         return false;
       }
-      if (scopeFilter === 'alertas' && e.col !== 'medico_ausente' && e.col !== 'paciente_ausente') {
+      if (scopeFilter === 'primeira' && e.patient.tipo !== 'Primeira') {
         return false;
       }
-      if (scopeFilter === 'confirmadas' && e.col !== 'confirmadas') {
+      if (scopeFilter === 'recorrencia' && e.patient.tipo !== 'Recorrência') {
         return false;
       }
       return true;
     });
-  }, [entries, resolvedIds, query, doctorFilter, scopeFilter]);
+  }, [entries, query, doctorFilter, scopeFilter]);
 
   const activeCase = useMemo(() => {
     if (!activeCaseId) return null;
@@ -284,22 +377,13 @@ export function CrmLiveView({
     [entries, resolvedIds]
   );
 
-  const selectNextPending = (excludeId?: string) => {
-    const next = entries.find(
-      (e) =>
-        e.id !== excludeId &&
-        !resolvedIds.includes(e.id) &&
-        !retryQueueIds.includes(e.id) &&
-        (e.col === 'paciente_ausente' || e.col === 'medico_ausente')
-    );
-    setActiveCaseId(next?.id ?? null);
-  };
-
   const handleResolution = (outcome: 'entering' | 'no_answer' | 'reschedule') => {
     if (!activeCase) return;
     const target = activeCase;
+
     if (outcome === 'entering') {
-      setResolvedIds((prev) => [...prev, target.id]);
+      const start = nowTime();
+      setResolvedIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
       setRetryQueueIds((prev) => prev.filter((id) => id !== target.id));
       setEntries((prev) =>
         prev.map((e) =>
@@ -307,27 +391,47 @@ export function CrmLiveView({
             ? {
                 ...e,
                 col: 'em_consulta',
-                badgeText: 'Em consulta',
-                badgeTone: 'sky',
+                badgeText: 'Consulta iniciada',
+                badgeTone: 'green',
                 presenceText: 'Paciente e médico na sala',
+                waitText: undefined,
+                durationMin: 1,
+                startTime: start,
+                endTime: addMinutesStr(start, 18),
               }
             : e
         )
       );
-      onToast?.(`${target.patient.first} confirmado entrando na sala!`);
-      selectNextPending(target.id);
+      setActiveCaseId(null);
+      onToast?.(`${target.patient.first} entrou na sala! Movido para Consulta em andamento.`);
       return;
     }
 
     if (outcome === 'no_answer') {
       setRetryQueueIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
+      setActiveCaseId(null);
       onToast?.(`${target.patient.first} movido para "Religar (também seus)".`);
-      selectNextPending(target.id);
       return;
     }
 
     // Reschedule
+    setResolvedIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
     setRetryQueueIds((prev) => prev.filter((id) => id !== target.id));
+    setEntries((prev) =>
+      prev.map((e) =>
+        e.id === target.id
+          ? {
+              ...e,
+              col: 'confirmadas',
+              badgeText: 'Reagendamento solicitado',
+              badgeTone: 'amber',
+              presenceText: undefined,
+              waitText: undefined,
+            }
+          : e
+      )
+    );
+    setActiveCaseId(null);
     if (onOpenNegotiation) {
       onOpenNegotiation(target.patient.id);
     } else if (onOpenQuickSim) {
@@ -346,26 +450,34 @@ export function CrmLiveView({
   const recoveryPct =
     totalAttempts > 0 ? Math.round(((resolvedIds.length - 1) / totalAttempts) * 100) : 0;
 
+  const scopeLabelMap: Record<'todas' | 'primeira' | 'recorrencia', string> = {
+    todas: 'Todas as consultas',
+    primeira: 'Primeira consulta',
+    recorrencia: 'Recorrência',
+  };
+
   const LIVE_COLUMNS: Array<{
     id: LiveColumnId;
     kicker: string;
     title: string;
-    icon: 'check' | 'clock' | 'pulse';
+    icon: 'check' | 'alert' | 'empty' | 'pulse' | 'history';
   }> = [
     { id: 'confirmadas', kicker: 'Próximas', title: 'Confirmadas', icon: 'check' },
-    { id: 'medico_ausente', kicker: 'Agora', title: 'Médico não acessou', icon: 'clock' },
+    { id: 'medico_ausente', kicker: 'Agora', title: 'Médico não acessou', icon: 'alert' },
     {
       id: 'paciente_ausente',
       kicker: 'Agora · tolerância de 5 min',
       title: 'Paciente não acessou',
-      icon: 'clock',
+      icon: 'alert',
     },
-    { id: 'em_consulta', kicker: 'Ao vivo', title: 'Em consulta', icon: 'pulse' },
+    { id: 'sala_vazia', kicker: 'Agora', title: 'Sala vazia', icon: 'empty' },
+    { id: 'em_consulta', kicker: 'Agora', title: 'Consulta em andamento', icon: 'pulse' },
+    { id: 'anteriores', kicker: 'Histórico', title: 'Anteriores', icon: 'history' },
   ];
 
   return (
     <div className="space-y-3.5">
-      {/* Toolbar matching screenshot */}
+      {/* Toolbar */}
       <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -384,8 +496,8 @@ export function CrmLiveView({
                 setDistributionOn((v) => !v);
                 onToast?.(
                   distributionOn
-                    ? 'Recebimento de novos alertas pausado.'
-                    : 'Distribuição automática religada.'
+                    ? 'Recebimento automático pausado.'
+                    : 'Distribuição automática ligada.'
                 );
               }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--accent)]"
@@ -458,18 +570,56 @@ export function CrmLiveView({
               ))}
             </select>
 
-            <select
-              aria-label="Escopo das consultas"
-              value={scopeFilter}
-              onChange={(e) =>
-                setScopeFilter(e.target.value as 'todas' | 'alertas' | 'confirmadas')
-              }
-              className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
-            >
-              <option value="todas">Todas as consultas</option>
-              <option value="alertas">Somente em atraso</option>
-              <option value="confirmadas">Somente confirmadas</option>
-            </select>
+            {/* Custom "Todas as consultas" Dropdown matching screenshot */}
+            <div className="relative" ref={scopeDropdownRef}>
+              <button
+                type="button"
+                onClick={() => setScopeMenuOpen((o) => !o)}
+                aria-haspopup="listbox"
+                aria-expanded={scopeMenuOpen}
+                className="inline-flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--accent)] whitespace-nowrap"
+              >
+                <span>{scopeLabelMap[scopeFilter]}</span>
+                <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" />
+              </button>
+
+              {scopeMenuOpen && (
+                <div
+                  role="listbox"
+                  className="absolute right-0 top-full mt-1.5 z-40 w-48 rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1.5 space-y-0.5 text-xs"
+                >
+                  {(
+                    [
+                      ['todas', 'Todas as consultas'],
+                      ['primeira', 'Primeira consulta'],
+                      ['recorrencia', 'Recorrência'],
+                    ] as const
+                  ).map(([val, label]) => {
+                    const selected = scopeFilter === val;
+                    return (
+                      <button
+                        key={val}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => {
+                          setScopeFilter(val);
+                          setScopeMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors ${
+                          selected
+                            ? 'border border-[var(--line)] bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
+                            : 'text-[var(--ink)] hover:bg-[var(--surface-2)]'
+                        }`}
+                      >
+                        <span className="truncate">{label}</span>
+                        {selected && <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             {/* Notifications Bell */}
             <div className="relative">
@@ -501,22 +651,28 @@ export function CrmLiveView({
                     </button>
                   </div>
                   <div className="space-y-1.5 max-h-56 overflow-y-auto">
-                    {urgentAlerts.map((a) => (
-                      <button
-                        key={a.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveCaseId(a.id);
-                          setNotifOpen(false);
-                        }}
-                        className="w-full text-left rounded-xl border border-[var(--line)] p-2 hover:border-[var(--accent)] space-y-0.5"
-                      >
-                        <strong className="block truncate">{a.patient.nome}</strong>
-                        <span className="text-[11px] text-amber-700 block">
-                          {a.waitText || a.presenceText}
-                        </span>
-                      </button>
-                    ))}
+                    {urgentAlerts.length > 0 ? (
+                      urgentAlerts.map((a) => (
+                        <button
+                          key={a.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveCaseId(a.id);
+                            setNotifOpen(false);
+                          }}
+                          className="w-full text-left rounded-xl border border-[var(--line)] p-2 hover:border-[var(--accent)] space-y-0.5"
+                        >
+                          <strong className="block truncate">{a.patient.nome}</strong>
+                          <span className="text-[11px] text-amber-700 block">
+                            {a.waitText || a.presenceText}
+                          </span>
+                        </button>
+                      ))
+                    ) : (
+                      <p className="text-xs text-[var(--muted)] py-2 text-center">
+                        Nenhum alerta pendente no momento.
+                      </p>
+                    )}
                   </div>
                 </div>
               )}
@@ -549,7 +705,7 @@ export function CrmLiveView({
         </div>
       </div>
 
-      {/* Main Split: Horizontal Live Columns (Left) + Meu atendimento Recovery Panel (Right) */}
+      {/* Main Split: Horizontal Live Columns (Left) + Meu atendimento Automatic Delegation Panel (Right) */}
       <div className="flex flex-col lg:flex-row gap-3.5 items-stretch">
         {/* Left: Horizontally Scrollable Live Columns */}
         <div className="flex-1 min-w-0 flex gap-3 overflow-x-auto pb-2 items-start">
@@ -558,7 +714,7 @@ export function CrmLiveView({
             return (
               <section
                 key={col.id}
-                className="w-[290px] sm:w-[300px] shrink-0 rounded-2xl border border-[var(--line)] bg-[var(--surface-2)] p-3 space-y-2.5"
+                className="w-[285px] sm:w-[295px] shrink-0 rounded-2xl border border-[var(--line)] bg-[var(--surface-2)] p-3 space-y-2.5 min-h-[420px]"
               >
                 <div className="space-y-0.5 px-1">
                   <span className="text-[11px] font-medium text-[var(--muted)] block">
@@ -568,11 +724,17 @@ export function CrmLiveView({
                     {col.icon === 'check' ? (
                       <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
                     ) : col.icon === 'pulse' ? (
-                      <Activity className="h-4 w-4 text-sky-600 shrink-0" />
+                      <Activity className="h-4 w-4 text-emerald-600 shrink-0" />
+                    ) : col.icon === 'history' ? (
+                      <Clock className="h-4 w-4 text-emerald-600 shrink-0" />
+                    ) : col.icon === 'empty' ? (
+                      <Clock className="h-4 w-4 text-[var(--ink)] shrink-0" />
                     ) : (
                       <User className="h-4 w-4 text-amber-600 shrink-0" />
                     )}
-                    <strong className="text-sm font-bold text-[var(--ink)]">{col.title}</strong>
+                    <strong className="text-sm font-bold text-[var(--ink)] truncate">
+                      {col.title}
+                    </strong>
                     <span className="inline-flex items-center justify-center rounded-md bg-[var(--surface)] border border-[var(--line)] px-2 py-0.5 text-[11px] font-bold font-mono-num text-[var(--muted)]">
                       {colCards.length}
                     </span>
@@ -626,11 +788,31 @@ export function CrmLiveView({
                             <div className="rounded-lg bg-[var(--surface-2)] px-2.5 py-1.5 flex items-center gap-2 text-[11px] font-medium text-[var(--ink)]">
                               <span
                                 className={`h-2 w-2 rounded-full shrink-0 ${
-                                  item.badgeTone === 'sky' ? 'bg-emerald-500' : 'bg-amber-500'
+                                  item.badgeTone === 'green' ? 'bg-emerald-500' : 'bg-amber-500'
                                 }`}
                               />
                               <span className="truncate">{item.presenceText}</span>
                             </div>
+                          )}
+
+                          {col.id === 'em_consulta' && (
+                            <div className="space-y-1 text-xs">
+                              <div className="flex items-center gap-1.5 text-[var(--ink)] font-medium">
+                                <Clock className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
+                                <span>Em consulta há {item.durationMin ?? 6} min</span>
+                              </div>
+                              {item.startTime && (
+                                <span className="text-[11px] text-[var(--muted)] font-mono-num block">
+                                  Início {item.startTime} · término previsto {item.endTime}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {col.id === 'anteriores' && item.durationMin !== undefined && (
+                            <span className="text-xs text-[var(--muted)] block">
+                              Durou {item.durationMin} min
+                            </span>
                           )}
 
                           {item.waitText && (
@@ -645,7 +827,7 @@ export function CrmLiveView({
                           )}
 
                           {/* Paciente & Médico 4-icon rows */}
-                          <div className="pt-1 border-t border-[var(--line)] space-y-1.5 text-[11px] text-[var(--muted)]">
+                          <div className="pt-2 border-t border-[var(--line)] space-y-1.5 text-[11px] text-[var(--muted)]">
                             <div className="flex items-center justify-between gap-2">
                               <span>Paciente</span>
                               <div className="flex items-center gap-1.5">
@@ -746,13 +928,13 @@ export function CrmLiveView({
                                     onClick={() => {
                                       setActiveCaseId(item.id);
                                       onToast?.(
-                                        `${p.first} assumido no painel "Meu atendimento".`
+                                        `${p.first} delegado para o painel "Meu atendimento".`
                                       );
                                     }}
                                     className="flex-1 rounded-lg bg-[#0e5a36] text-white py-1.5 px-2 font-semibold inline-flex items-center justify-center gap-1"
                                   >
                                     <UserCheck className="h-3 w-3" />
-                                    <span>Assumir atendimento</span>
+                                    <span>Atender agora</span>
                                   </button>
                                 )}
                                 {onOpenNegotiation && (
@@ -785,8 +967,8 @@ export function CrmLiveView({
                       );
                     })
                   ) : (
-                    <div className="rounded-xl border border-dashed border-[var(--line)] p-5 text-center text-xs text-[var(--muted)]">
-                      Nenhuma consulta nesta coluna
+                    <div className="py-12 px-4 text-center text-xs text-[var(--muted)]">
+                      Nenhuma consulta.
                     </div>
                   )}
                 </div>
@@ -795,17 +977,15 @@ export function CrmLiveView({
           })}
         </div>
 
-        {/* Right: "Meu atendimento" Real-Time Call Recovery Panel */}
+        {/* Right: "Meu atendimento" Automatic Delegation Recovery Panel */}
         <aside className="w-full lg:w-[345px] shrink-0 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 flex flex-col justify-between gap-4">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <strong className="text-sm font-bold text-[var(--ink)]">Meu atendimento</strong>
               <span className="text-xs text-[var(--muted)] font-medium">
-                {activeCase
-                  ? activeCase.col === 'medico_ausente'
-                    ? 'Médico não acessou'
-                    : 'Paciente não acessou'
-                  : 'Fila livre'}
+                {activeCase && activeCase.col === 'medico_ausente'
+                  ? 'Médico não acessou'
+                  : 'Paciente não acessou'}
               </span>
             </div>
 
@@ -940,18 +1120,14 @@ export function CrmLiveView({
                 );
               })()
             ) : (
-              <div className="rounded-2xl border border-dashed border-[var(--line)] p-5 text-center space-y-2 text-xs text-[var(--muted)]">
-                <CheckCircle2 className="h-6 w-6 text-emerald-600 mx-auto" />
-                <p>Nenhum atendimento pendente atribuído agora.</p>
-                {urgentAlerts.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => selectNextPending()}
-                    className="rounded-lg bg-[#0e5a36] text-white px-3 py-1.5 text-xs font-semibold"
-                  >
-                    Puxar próximo alerta ({urgentAlerts.length})
-                  </button>
-                )}
+              <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-2)]/40 p-4 space-y-1.5">
+                <strong className="text-xs font-bold text-[var(--ink)] block">
+                  Nenhum caso com você agora
+                </strong>
+                <p className="text-xs text-[var(--muted)] leading-relaxed">
+                  Quando um paciente passar do horário sem entrar na sala, o caso chega aqui com um
+                  aviso.
+                </p>
               </div>
             )}
 
