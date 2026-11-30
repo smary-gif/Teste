@@ -371,6 +371,7 @@ export interface EditableVideoScene {
     | 'medicos'
     | 'kanban';
   highlights: string[];
+  topics?: { title: string; detail: string }[];
   callout: string;
   durationSec: number;
   audioUrl?: string;

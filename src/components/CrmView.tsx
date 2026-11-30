@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   Bot,
   Check,
   CheckCircle2,
   ChevronDown,
   Clock,
+  Columns3,
   FolderOpen,
   Loader2,
   MessageCircle,
@@ -23,6 +25,7 @@ import {
 import { MEDS } from '../data/defaults';
 import type { PatientCase } from '../types';
 import { initials, norm, nowTime } from '../utils/helpers';
+import { CrmLiveView } from './CrmLiveView';
 
 export type CrmCardStatus =
   | 'Paciente faltou'
@@ -230,6 +233,7 @@ export function CrmView({
   onOpenQuickSim,
   onToast,
 }: CrmViewProps) {
+  const [viewMode, setViewMode] = useState<'kanban' | 'ao_vivo'>('kanban');
   const [query, setQuery] = useState('');
   const [moreId, setMoreId] = useState<string | null>(null);
   const [popId, setPopId] = useState<string | null>(null);
@@ -425,9 +429,45 @@ export function CrmView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-xs text-[var(--muted)]">
-            Home · Consultas · Acompanhamento de consultas
+            Home · Consultas ·{' '}
+            {viewMode === 'ao_vivo' ? 'Consultas ao vivo' : 'Acompanhamento de consultas'}
           </p>
-          <h1 className="text-2xl font-bold mt-0.5">Acompanhamento de consultas</h1>
+          <div className="flex flex-wrap items-center gap-3 mt-0.5">
+            <h1 className="text-2xl font-bold">
+              {viewMode === 'ao_vivo' ? 'Consultas ao vivo' : 'Acompanhamento de consultas'}
+            </h1>
+            <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('kanban')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  viewMode === 'kanban'
+                    ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
+                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <Columns3 className="h-3.5 w-3.5" />
+                <span>Acompanhamento</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('ao_vivo')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  viewMode === 'ao_vivo'
+                    ? 'bg-[var(--surface)] text-[#0e5a36] shadow-xs'
+                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <Activity className="h-3.5 w-3.5" />
+                <span>Consultas ao vivo</span>
+              </button>
+            </div>
+          </div>
+          {viewMode === 'ao_vivo' && (
+            <p className="text-xs text-[var(--muted)] mt-0.5">
+              Próximas consultas, presença em tempo real e histórico recente.
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -453,7 +493,19 @@ export function CrmView({
         </div>
       </div>
 
-      {/* Barra superior fiel ao CRM real */}
+      {viewMode === 'ao_vivo' ? (
+        <CrmLiveView
+          patients={patients}
+          onOpenPatientChat={onOpenPatientChat}
+          onOpenDoctorChat={(p) => setMedDrawerPatient(p)}
+          onOpenNegotiation={onOpenNegotiation}
+          onStartCall={onStartCall}
+          onOpenQuickSim={onOpenQuickSim}
+          onToast={onToast}
+        />
+      ) : (
+        <>
+          {/* Barra superior fiel ao CRM real */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3">
         <div className="flex flex-wrap items-center gap-4 text-xs">
           <button
@@ -944,6 +996,8 @@ export function CrmView({
           );
         })}
       </div>
+        </>
+      )}
 
       {medDrawerPatient && (
         <div

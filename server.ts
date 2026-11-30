@@ -749,9 +749,35 @@ Extraia:
         return;
       }
 
+      const rawMime = (part?.inlineData?.mimeType || 'audio/wav').toLowerCase();
+      let finalBase64 = audioBase64;
+      let finalMime = part?.inlineData?.mimeType || 'audio/wav';
+
+      if (rawMime.includes('l16') || rawMime.includes('pcm')) {
+        const rateMatch = rawMime.match(/rate=(\d+)/);
+        const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
+        const pcmBuf = Buffer.from(audioBase64, 'base64');
+        const wavHeader = Buffer.alloc(44);
+        wavHeader.write('RIFF', 0);
+        wavHeader.writeUInt32LE(36 + pcmBuf.length, 4);
+        wavHeader.write('WAVE', 8);
+        wavHeader.write('fmt ', 12);
+        wavHeader.writeUInt32LE(16, 16); // PCM fmt chunk size
+        wavHeader.writeUInt16LE(1, 20); // PCM format
+        wavHeader.writeUInt16LE(1, 22); // Mono
+        wavHeader.writeUInt32LE(sampleRate, 24);
+        wavHeader.writeUInt32LE(sampleRate * 2, 28); // ByteRate
+        wavHeader.writeUInt16LE(2, 32); // BlockAlign
+        wavHeader.writeUInt16LE(16, 34); // BitsPerSample
+        wavHeader.write('data', 36);
+        wavHeader.writeUInt32LE(pcmBuf.length, 40);
+        finalBase64 = Buffer.concat([wavHeader, pcmBuf]).toString('base64');
+        finalMime = 'audio/wav';
+      }
+
       res.json({
-        audioBase64,
-        mimeType: part?.inlineData?.mimeType || 'audio/wav',
+        audioBase64: finalBase64,
+        mimeType: finalMime,
       });
     } catch (err) {
       const parsed = extractApiError(err);

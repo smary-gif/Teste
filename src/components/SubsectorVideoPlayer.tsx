@@ -88,52 +88,20 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-interface SceneSlate {
-  kind: 'intro' | 'step' | 'rule';
-  badge: string;
-  stepIdx: number;
-  title: string;
-  subtitle: string;
-  detail: string;
-}
-
-function buildSceneSlates(scene: SubsectorVideoScene): SceneSlate[] {
-  const stepSlates: SceneSlate[] = scene.highlights.map((hl, idx) => ({
-    kind: 'step',
-    badge: `PASSO 0${idx + 1} DE 0${scene.highlights.length}`,
-    stepIdx: idx,
+function getSlideTopics(scene: SubsectorVideoScene): { title: string; detail: string }[] {
+  if (scene.topics && scene.topics.length > 0) {
+    return scene.topics.slice(0, 3);
+  }
+  const hls = scene.highlights.length > 0 ? scene.highlights : [scene.title];
+  return hls.slice(0, 3).map((hl) => ({
     title: hl,
-    subtitle: `${scene.screenLabel} · Etapa ${idx + 1}`,
-    detail: scene.narration,
+    detail: `Execute esta etapa em ${scene.screenLabel} antes de seguir para o próximo passo.`,
   }));
-
-  return [
-    {
-      kind: 'intro',
-      badge: 'TELA DO PORTAL · VISÃO GERAL',
-      stepIdx: -1,
-      title: scene.title,
-      subtitle: scene.screenLabel,
-      detail: `Sequência em ${scene.highlights.length} passos práticos dentro do atendimento ClickCannabis.`,
-    },
-    ...stepSlates,
-    {
-      kind: 'rule',
-      badge: 'PONTO DE ATENÇÃO CLICKCANNABIS',
-      stepIdx: scene.highlights.length,
-      title: 'Regra de Ouro Operacional',
-      subtitle: scene.screenLabel,
-      detail: scene.callout,
-    },
-  ];
 }
 
-function getActiveSlateInfo(slates: SceneSlate[], sceneProgress: number) {
-  const clamped = Math.min(0.9999, Math.max(0, sceneProgress));
-  const raw = clamped * slates.length;
-  const idx = Math.min(slates.length - 1, Math.floor(raw));
-  const localProgress = raw - idx;
-  return { idx, slate: slates[idx], localProgress };
+function getCacheKey(scene: SubsectorVideoScene, voiceTag: string): string {
+  const n = scene.narration || '';
+  return `${scene.id}:${voiceTag}:${n.length}:${n.slice(0, 24)}:${n.slice(-16)}`;
 }
 
 function renderSceneToCanvas(
@@ -141,13 +109,14 @@ function renderSceneToCanvas(
   script: SubsectorVideoScript,
   scene: SubsectorVideoScene,
   sceneIdx: number,
+  totalScenes: number,
   sceneProgress: number
 ) {
   const W = 1280;
   const H = 720;
-  const slates = buildSceneSlates(scene);
-  const { idx: slateIdx, slate, localProgress } = getActiveSlateInfo(slates, sceneProgress);
-  const slideShift = localProgress < 0.14 ? Math.round((1 - localProgress / 0.14) * 56) : 0;
+  const cappedScenes = script.scenes.slice(0, 5);
+  const topics = getSlideTopics(scene);
+  const slideShift = sceneProgress < 0.08 ? Math.round((1 - sceneProgress / 0.08) * 44) : 0;
 
   const grad = ctx.createLinearGradient(0, 0, W, H);
   grad.addColorStop(0, '#0a1f14');
@@ -156,25 +125,25 @@ function renderSceneToCanvas(
   ctx.fillRect(0, 0, W, H);
 
   ctx.fillStyle = 'rgba(255,255,255,0.06)';
-  ctx.fillRect(0, 0, W, 74);
+  ctx.fillRect(0, 0, W, 70);
 
   ctx.fillStyle = '#8fe89c';
   ctx.font = '700 22px system-ui, sans-serif';
-  ctx.fillText('ClickCannabis · Passo a Passo Operacional', 48, 45);
+  ctx.fillText(`ClickCannabis · ${script.title}`, 48, 43);
 
   ctx.fillStyle = '#cbead2';
   ctx.font = '600 18px monospace';
-  const counter = `Cena ${sceneIdx + 1}/${script.scenes.length} · Slate ${slateIdx + 1}/${slates.length}`;
-  ctx.fillText(counter, W - ctx.measureText(counter).width - 48, 45);
+  const counter = `Slide ${sceneIdx + 1}/${totalScenes}`;
+  ctx.fillText(counter, W - ctx.measureText(counter).width - 48, 43);
 
-  // Slate Progress Pills Bar
+  // Slides Stepper Pills Bar (01..05)
   const pillGap = 10;
-  const pillW = (W - 96 - pillGap * (slates.length - 1)) / slates.length;
-  slates.forEach((s, si) => {
+  const pillW = (W - 96 - pillGap * (cappedScenes.length - 1)) / Math.max(1, cappedScenes.length);
+  cappedScenes.forEach((sc, si) => {
     const px = 48 + si * (pillW + pillGap);
-    const done = si < slateIdx;
-    const active = si === slateIdx;
-    drawRoundedRect(ctx, px, 94, pillW, 34, 10);
+    const done = si < sceneIdx;
+    const active = si === sceneIdx;
+    drawRoundedRect(ctx, px, 88, pillW, 34, 9);
     ctx.fillStyle = active
       ? '#4cc77a'
       : done
@@ -183,96 +152,87 @@ function renderSceneToCanvas(
     ctx.fill();
     ctx.fillStyle = active ? '#052110' : done ? '#8fe89c' : '#9cc5a8';
     ctx.font = '700 13px monospace';
-    const label =
-      s.kind === 'intro' ? '00 TELA' : s.kind === 'rule' ? 'REGRA' : `PASSO 0${s.stepIdx + 1}`;
-    ctx.fillText(label, px + 14, 116);
+    const label = `${done ? '✓ ' : ''}0${si + 1} · ${sc.title}`;
+    const shortLine = wrapCanvasLines(ctx, label, pillW - 22)[0] || '';
+    ctx.fillText(shortLine, px + 12, 110);
   });
 
-  // Animated Passing Slate Card
+  // Single Detailed Slide Card
   ctx.save();
-  ctx.globalAlpha = localProgress < 0.12 ? Math.max(0.25, localProgress / 0.12) : 1;
+  ctx.globalAlpha = sceneProgress < 0.08 ? Math.max(0.35, sceneProgress / 0.08) : 1;
   const cardX = 48 + slideShift;
-  const cardY = 152;
+  const cardY = 140;
   const cardW = W - 96;
-  const cardH = 304;
+  const cardH = 420;
 
   drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 20);
-  ctx.fillStyle =
-    slate.kind === 'rule' ? 'rgba(251, 236, 210, 0.14)' : 'rgba(255, 255, 255, 0.08)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
   ctx.fill();
-  ctx.strokeStyle =
-    slate.kind === 'rule' ? 'rgba(240, 179, 84, 0.7)' : 'rgba(143, 232, 156, 0.55)';
+  ctx.strokeStyle = 'rgba(143, 232, 156, 0.55)';
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  ctx.fillStyle = slate.kind === 'rule' ? '#f0b354' : '#8fe89c';
-  ctx.font = '700 17px monospace';
-  ctx.fillText(slate.badge, cardX + 34, cardY + 46);
+  ctx.fillStyle = '#8fe89c';
+  ctx.font = '700 16px monospace';
+  ctx.fillText(`SLIDE 0${sceneIdx + 1} DE 0${totalScenes}`, cardX + 34, cardY + 42);
 
   ctx.fillStyle = '#cbead2';
-  ctx.font = '500 18px system-ui, sans-serif';
-  ctx.fillText(slate.subtitle, cardX + 34, cardY + 78);
+  ctx.font = '500 16px system-ui, sans-serif';
+  const scrW = ctx.measureText(scene.screenLabel).width;
+  ctx.fillText(scene.screenLabel, cardX + cardW - scrW - 34, cardY + 42);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '700 38px system-ui, sans-serif';
-  const slateTitleLines = wrapCanvasLines(ctx, slate.title, cardW - 68);
-  let ty = cardY + 132;
-  for (const tl of slateTitleLines.slice(0, 2)) {
-    ctx.fillText(tl, cardX + 34, ty);
-    ty += 46;
-  }
+  ctx.font = '700 32px system-ui, sans-serif';
+  ctx.fillText(wrapCanvasLines(ctx, scene.title, cardW - 68)[0] || scene.title, cardX + 34, cardY + 90);
 
-  ctx.fillStyle = slate.kind === 'rule' ? '#f8e7c9' : '#dcf2e3';
-  ctx.font = '500 22px system-ui, sans-serif';
-  const detailLines = wrapCanvasLines(ctx, slate.detail, cardW - 68);
-  detailLines.slice(0, 2).forEach((dl, di) => {
-    ctx.fillText(dl, cardX + 34, ty + 16 + di * 30);
-  });
-  ctx.restore();
-
-  // Bottom Checklist Strip of all passos
-  const stepGap = 14;
-  const stepCount = Math.max(1, scene.highlights.length);
-  const stepW = (W - 96 - stepGap * (stepCount - 1)) / stepCount;
-  scene.highlights.forEach((hl, idx) => {
-    const sx = 48 + idx * (stepW + stepGap);
-    const isCur = slate.kind === 'step' && slate.stepIdx === idx;
-    const isDone = slate.stepIdx > idx;
-    drawRoundedRect(ctx, sx, 478, stepW, 74, 12);
-    ctx.fillStyle = isCur
-      ? 'rgba(76, 199, 122, 0.24)'
-      : isDone
-        ? 'rgba(76, 199, 122, 0.1)'
-        : 'rgba(255, 255, 255, 0.05)';
+  let rowY = cardY + 132;
+  topics.slice(0, 2).forEach((tp, ti) => {
+    drawRoundedRect(ctx, cardX + 34, rowY - 18, 28, 28, 8);
+    ctx.fillStyle = 'rgba(76, 199, 122, 0.25)';
     ctx.fill();
-    ctx.strokeStyle = isCur ? '#4cc77a' : 'rgba(143, 232, 156, 0.25)';
-    ctx.lineWidth = isCur ? 2 : 1;
-    ctx.stroke();
-
-    ctx.fillStyle = isCur || isDone ? '#8fe89c' : '#9cc5a8';
-    ctx.font = '700 13px monospace';
-    ctx.fillText(`${isDone ? '✓ ' : ''}PASSO 0${idx + 1}`, sx + 16, 504);
+    ctx.fillStyle = '#8fe89c';
+    ctx.font = '700 15px monospace';
+    ctx.fillText(String(ti + 1), cardX + 43, rowY + 1);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '600 16px system-ui, sans-serif';
-    const hlShort = wrapCanvasLines(ctx, hl, stepW - 32)[0] || '';
-    ctx.fillText(hlShort, sx + 16, 532);
+    ctx.font = '700 20px system-ui, sans-serif';
+    ctx.fillText(tp.title, cardX + 74, rowY + 1);
+
+    ctx.fillStyle = '#dcf2e3';
+    ctx.font = '400 18px system-ui, sans-serif';
+    const dLines = wrapCanvasLines(ctx, tp.detail, cardW - 110);
+    dLines.slice(0, 2).forEach((dl, di) => {
+      ctx.fillText(dl, cardX + 74, rowY + 28 + di * 24);
+    });
+    rowY += 96;
   });
 
+  if (scene.callout) {
+    drawRoundedRect(ctx, cardX + 30, cardY + cardH - 66, cardW - 60, 44, 12);
+    ctx.fillStyle = 'rgba(240, 179, 84, 0.14)';
+    ctx.fill();
+    ctx.fillStyle = '#f8d08a';
+    ctx.font = '600 16px system-ui, sans-serif';
+    const ruleText = `Regra de ouro: ${scene.callout}`;
+    const ruleLine = wrapCanvasLines(ctx, ruleText, cardW - 96)[0] || ruleText;
+    ctx.fillText(ruleLine, cardX + 46, cardY + cardH - 38);
+  }
+  ctx.restore();
+
   // Subtitle Strip
-  drawRoundedRect(ctx, 48, H - 144, W - 96, 104, 14);
+  drawRoundedRect(ctx, 48, H - 134, W - 96, 94, 14);
   ctx.fillStyle = 'rgba(6, 18, 11, 0.88)';
   ctx.fill();
   ctx.fillStyle = '#eef8f1';
-  ctx.font = '500 20px system-ui, sans-serif';
+  ctx.font = '500 19px system-ui, sans-serif';
   const subLines = wrapCanvasLines(ctx, scene.narration, W - 144);
-  subLines.slice(0, 3).forEach((sl, si) => {
-    ctx.fillText(sl, 72, H - 108 + si * 28);
+  subLines.slice(0, 2).forEach((sl, si) => {
+    ctx.fillText(sl, 72, H - 96 + si * 28);
   });
 
   ctx.fillStyle = 'rgba(255,255,255,0.16)';
   ctx.fillRect(0, H - 10, W, 10);
-  const totalFrac = (sceneIdx + sceneProgress) / script.scenes.length;
+  const totalFrac = (sceneIdx + sceneProgress) / Math.max(1, totalScenes);
   ctx.fillStyle = '#4cc77a';
   ctx.fillRect(0, H - 10, Math.round(W * Math.min(1, Math.max(0, totalFrac))), 10);
 }
@@ -291,6 +251,7 @@ export function SubsectorVideoPlayer({
 }: SubsectorVideoPlayerProps) {
   const [sceneIdx, setSceneIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [hasEnded, setHasEnded] = useState(false);
   const [muted, setMuted] = useState(false);
   const [showSubtitles, setShowSubtitles] = useState(true);
   const [speed, setSpeed] = useState<1 | 1.25 | 1.5>(1);
@@ -319,9 +280,29 @@ export function SubsectorVideoPlayer({
   const voiceUrlsRef = useRef<Record<string, string>>({});
   voiceUrlsRef.current = voiceUrls;
 
-  const scenes = script.scenes;
+  const scenes = useMemo(() => script.scenes.slice(0, 5), [script.scenes]);
   const safeIdx = Math.min(sceneIdx, Math.max(0, scenes.length - 1));
   const scene = scenes[safeIdx];
+
+  // Stable refs so object updates (e.g. background focus refresh or voice hydration) never restart active scene audio
+  const sceneRef = useRef(scene);
+  sceneRef.current = scene;
+  const safeIdxRef = useRef(safeIdx);
+  safeIdxRef.current = safeIdx;
+  const scenesRef = useRef(scenes);
+  scenesRef.current = scenes;
+  const scriptTitleRef = useRef(script.title);
+  scriptTitleRef.current = script.title;
+  const sharedSceneAudiosRef = useRef(sharedSceneAudios);
+  sharedSceneAudiosRef.current = sharedSceneAudios;
+  const voiceProfileRef = useRef(voiceProfile);
+  voiceProfileRef.current = voiceProfile;
+  const sharedVoiceProfileRef = useRef(sharedVoiceProfile);
+  sharedVoiceProfileRef.current = sharedVoiceProfile;
+  const onToastRef = useRef(onToast);
+  onToastRef.current = onToast;
+  const elapsedSecRef = useRef(elapsedSec);
+  elapsedSecRef.current = elapsedSec;
 
   // Hydrate saved user recordings on mount
   useEffect(() => {
@@ -348,6 +329,7 @@ export function SubsectorVideoPlayer({
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
       audioRef.current.onended = null;
+      audioRef.current.onerror = null;
       audioRef.current = null;
     }
     if (previewAudioRef.current) {
@@ -381,6 +363,7 @@ export function SubsectorVideoPlayer({
     }
     stopRecordingStream();
     setPlaying(false);
+    setHasEnded(false);
     setSceneIdx(0);
     setElapsedSec(0);
   }, [script.key, stopAudio, stopRecordingStream]);
@@ -403,39 +386,112 @@ export function SubsectorVideoPlayer({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  const advanceOrFinish = useCallback(
-    (token: number) => {
-      if (playTokenRef.current !== token) return;
-      if (safeIdx < scenes.length - 1) {
-        setElapsedSec(0);
-        setSceneIdx((prev) => prev + 1);
-      } else {
-        setPlaying(false);
-        setElapsedSec(0);
-        onToast?.(`Videoaula "${script.title}" concluída! Agora pratique no Simulador.`);
-      }
-    },
-    [safeIdx, scenes.length, script.title, onToast]
-  );
+  const advanceOrFinish = useCallback((token: number) => {
+    if (playTokenRef.current !== token) return;
+    // Invalidate token immediately so duplicate events never fire twice for the same scene
+    playTokenRef.current += 1;
 
-  // Playback driver per scene — zero robotic browser speechSynthesis!
+    const currentIdx = safeIdxRef.current;
+    const allScenes = scenesRef.current;
+    if (currentIdx < allScenes.length - 1) {
+      setElapsedSec(0);
+      setHasEnded(false);
+      setSceneIdx(currentIdx + 1);
+    } else {
+      const lastDuration = allScenes[currentIdx]?.durationSec ?? 0;
+      setPlaying(false);
+      setHasEnded(true);
+      setElapsedSec(lastDuration);
+      onToastRef.current?.(
+        `Videoaula "${scriptTitleRef.current}" concluída! Agora pratique no Simulador.`
+      );
+    }
+  }, []);
+
+  const activeSceneId = scene?.id ?? '';
+
+  // Playback driver per scene — zero robotic browser speechSynthesis & zero unexpected scene loops!
   useEffect(() => {
-    if (!playing || !scene) return;
+    const activeScene = sceneRef.current;
+    if (!playing || !activeScene) return;
 
     const token = ++playTokenRef.current;
-    setElapsedSec(0);
+    const startOffset =
+      elapsedSecRef.current > 0.05 && elapsedSecRef.current < activeScene.durationSec - 0.15
+        ? elapsedSecRef.current
+        : 0;
+    if (startOffset === 0) {
+      setElapsedSec(0);
+    }
+
+    let usingRealAudio = false;
+    let waitingAudio = false;
+    let fallbackScheduled = false;
+    let silenceTimer: number | null = null;
 
     const progressTimer = window.setInterval(() => {
-      setElapsedSec((prev) => Math.min(scene.durationSec, prev + 0.25 * speed));
-    }, 250);
-
-    let silenceTimer: number | null = null;
-    const scheduleSilentAdvance = () => {
       if (playTokenRef.current !== token) return;
+      const audio = audioRef.current;
+      if (usingRealAudio && audio) {
+        if (!audio.paused) {
+          if (Number.isFinite(audio.duration) && audio.duration > 0) {
+            const syncedSec = (audio.currentTime / audio.duration) * activeScene.durationSec;
+            setElapsedSec(Math.min(activeScene.durationSec, syncedSec));
+          } else {
+            // Fallback smooth tick while audio metadata duration is Infinity/NaN (e.g. WebM recordings)
+            setElapsedSec((prev) => Math.min(activeScene.durationSec - 0.1, prev + 0.15 * speed));
+          }
+        }
+        return;
+      }
+      if (!waitingAudio) {
+        setElapsedSec((prev) => Math.min(activeScene.durationSec, prev + 0.15 * speed));
+      }
+    }, 150);
+
+    const scheduleSilentAdvance = () => {
+      if (playTokenRef.current !== token || fallbackScheduled) return;
+      fallbackScheduled = true;
+      usingRealAudio = false;
+      waitingAudio = false;
+      if (audioRef.current) {
+        audioRef.current.onended = null;
+        audioRef.current.onerror = null;
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+      const remainingSec = Math.max(0.4, activeScene.durationSec - elapsedSecRef.current);
+      if (silenceTimer) window.clearTimeout(silenceTimer);
       silenceTimer = window.setTimeout(
         () => advanceOrFinish(token),
-        (scene.durationSec * 1000) / speed
+        (remainingSec * 1000) / speed
       );
+    };
+
+    const playAudioUrl = async (src: string) => {
+      const audio = new Audio(src);
+      audio.playbackRate = speed;
+      audioRef.current = audio;
+      usingRealAudio = true;
+      waitingAudio = true;
+
+      if (startOffset > 0) {
+        const resumeFrac = Math.min(0.95, startOffset / Math.max(1, activeScene.durationSec));
+        audio.addEventListener(
+          'loadedmetadata',
+          () => {
+            if (Number.isFinite(audio.duration) && audio.duration > 0) {
+              audio.currentTime = resumeFrac * audio.duration;
+            }
+          },
+          { once: true }
+        );
+      }
+
+      audio.onended = () => advanceOrFinish(token);
+      audio.onerror = () => scheduleSilentAdvance();
+      await audio.play();
+      waitingAudio = false;
     };
 
     const run = async () => {
@@ -445,17 +501,12 @@ export function SubsectorVideoPlayer({
       }
 
       // 1. User's own recorded voice always takes top priority
-      const customUrl = voiceUrls[scene.id];
-      const sharedUrl = scene.audioUrl || sharedSceneAudios[scene.id];
+      const customUrl = voiceUrlsRef.current[activeScene.id];
+      const sharedUrl = activeScene.audioUrl || sharedSceneAudiosRef.current[activeScene.id];
       const directAudioUrl = customUrl || sharedUrl;
       if (directAudioUrl) {
         try {
-          const audio = new Audio(directAudioUrl);
-          audio.playbackRate = speed;
-          audioRef.current = audio;
-          audio.onended = () => advanceOrFinish(token);
-          audio.onerror = () => scheduleSilentAdvance();
-          await audio.play();
+          await playAudioUrl(directAudioUrl);
           return;
         } catch {
           scheduleSilentAdvance();
@@ -466,27 +517,27 @@ export function SubsectorVideoPlayer({
       // 2. Natural Gemini neural voice (uses trainee voice profile, or shared admin voice profile)
       if (aiConfigured) {
         try {
+          const vp = voiceProfileRef.current;
+          const svp = sharedVoiceProfileRef.current;
           const chosenVoice =
-            voiceProfile && voiceProfile.enabled
-              ? voiceProfile
-              : sharedVoiceProfile && sharedVoiceProfile.enabled
-                ? sharedVoiceProfile
-                : null;
+            vp && vp.enabled ? vp : svp && svp.enabled ? svp : null;
           const activeProfile = chosenVoice
             ? {
                 matchedBaseVoice: chosenVoice.matchedBaseVoice,
                 ttsStylePrompt: chosenVoice.ttsStylePrompt,
               }
             : null;
-          const cacheKey = `${scene.id}:${chosenVoice ? chosenVoice.updatedAt : 'default'}:${scene.narration.length}`;
+          const voiceTag = chosenVoice ? String(chosenVoice.updatedAt) : 'default';
+          const cacheKey = getCacheKey(activeScene, voiceTag);
           let audioSrc = ttsAudioCache.get(cacheKey);
           if (!audioSrc) {
+            waitingAudio = true;
             setLoadingAudio(true);
             const resp = await fetch('/api/ai/tts', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                text: scene.narration,
+                text: activeScene.narration,
                 voiceProfile: activeProfile,
               }),
             });
@@ -501,13 +552,38 @@ export function SubsectorVideoPlayer({
             }
           }
 
+          // Quietly pre-warm the next slide's audio while current slide plays
+          const nextScene = scenesRef.current[safeIdxRef.current + 1];
+          if (
+            nextScene &&
+            !voiceUrlsRef.current[nextScene.id] &&
+            !(nextScene.audioUrl || sharedSceneAudiosRef.current[nextScene.id])
+          ) {
+            const nextKey = getCacheKey(nextScene, voiceTag);
+            if (!ttsAudioCache.has(nextKey)) {
+              void fetch('/api/ai/tts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  text: nextScene.narration,
+                  voiceProfile: activeProfile,
+                }),
+              })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((d: { audioBase64?: string; mimeType?: string } | null) => {
+                  if (d?.audioBase64) {
+                    ttsAudioCache.set(
+                      nextKey,
+                      `data:${d.mimeType || 'audio/wav'};base64,${d.audioBase64}`
+                    );
+                  }
+                })
+                .catch(() => undefined);
+            }
+          }
+
           if (audioSrc && playTokenRef.current === token) {
-            const audio = new Audio(audioSrc);
-            audio.playbackRate = speed;
-            audioRef.current = audio;
-            audio.onended = () => advanceOrFinish(token);
-            audio.onerror = () => scheduleSilentAdvance();
-            await audio.play();
+            await playAudioUrl(audioSrc);
             return;
           }
         } catch {
@@ -527,33 +603,34 @@ export function SubsectorVideoPlayer({
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current.onended = null;
+        audioRef.current.onerror = null;
         audioRef.current = null;
       }
       setLoadingAudio(false);
     };
-  }, [
-    playing,
-    safeIdx,
-    scene,
-    muted,
-    speed,
-    aiConfigured,
-    voiceProfile,
-    sharedVoiceProfile,
-    sharedSceneAudios,
-    voiceUrls,
-    advanceOrFinish,
-  ]);
+  }, [playing, script.key, safeIdx, activeSceneId, muted, speed, aiConfigured, advanceOrFinish]);
 
   const handleTogglePlay = () => {
     if (playing) {
-      stopAudio();
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.onended = null;
+        audioRef.current.onerror = null;
+        audioRef.current = null;
+      }
+      playTokenRef.current += 1;
+      setLoadingAudio(false);
       setPlaying(false);
     } else {
       if (previewAudioRef.current) {
         previewAudioRef.current.pause();
         previewAudioRef.current = null;
         setPreviewingVoice(false);
+      }
+      if (hasEnded) {
+        setSceneIdx(0);
+        setElapsedSec(0);
+        setHasEnded(false);
       }
       setPlaying(true);
     }
@@ -562,15 +639,9 @@ export function SubsectorVideoPlayer({
   const handleGoScene = (nextIndex: number) => {
     const clamped = Math.max(0, Math.min(scenes.length - 1, nextIndex));
     stopAudio();
+    setHasEnded(false);
     setElapsedSec(0);
     setSceneIdx(clamped);
-  };
-
-  const handleGoSlate = (targetSlateIdx: number, totalSlates: number) => {
-    if (!scene || totalSlates <= 0) return;
-    const clamped = Math.max(0, Math.min(totalSlates - 1, targetSlateIdx));
-    const nextElapsed = (clamped / totalSlates) * scene.durationSec + 0.05;
-    setElapsedSec(Math.min(scene.durationSec - 0.1, nextElapsed));
   };
 
   const handleToggleFullscreen = () => {
@@ -817,7 +888,7 @@ export function SubsectorVideoPlayer({
 
         const frames = Math.ceil(msPerScene / frameStepMs);
         for (let f = 0; f < frames; f++) {
-          renderSceneToCanvas(ctx, script, sc, si, f / frames);
+          renderSceneToCanvas(ctx, script, sc, si, scenes.length, f / frames);
           setExportPct(Math.round(((si + f / frames) / scenes.length) * 100));
           await new Promise((r) => window.setTimeout(r, frameStepMs));
         }
@@ -870,9 +941,7 @@ export function SubsectorVideoPlayer({
             ? Stethoscope
             : MessageSquare;
 
-  const slates = useMemo(() => (scene ? buildSceneSlates(scene) : []), [scene]);
-  const sceneProgress = scene ? Math.min(0.9999, Math.max(0, elapsedSec / scene.durationSec)) : 0;
-  const { idx: activeSlateIdx, slate: activeSlate } = getActiveSlateInfo(slates, sceneProgress);
+  const activeTopics = useMemo(() => (scene ? getSlideTopics(scene) : []), [scene]);
 
   return (
     <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden">
@@ -880,7 +949,7 @@ export function SubsectorVideoPlayer({
       <div className="px-5 py-3.5 border-b border-[var(--line)] flex flex-wrap items-center justify-between gap-3">
         <div>
           <span className="text-[11px] font-bold text-[var(--accent)]">
-            Videoaula Passo a Passo · {script.totalLabel} · Slates automáticos
+            Videoaula Objetiva · {scenes.length} slides detalhados ({script.totalLabel})
             {recordedCount > 0 && ` · ${recordedCount}/${scenes.length} com sua voz`}
             {sceneHasSharedAudio && !sceneHasCustomVoice && ' · Áudio oficial compartilhado'}
             {voiceProfile?.enabled && ' · Voz IA personalizada ativa'}
@@ -949,7 +1018,7 @@ export function SubsectorVideoPlayer({
         </div>
       )}
 
-      {/* 16:9 Cinema Frame with Passing Step-by-Step Slates */}
+      {/* 16:9 Cinema Frame with 1 Detailed Slide per Scene (Max 5 Slides, Zero Repetition) */}
       <div ref={stageRef} className="bg-[#0b2115] text-[#eef8f1] flex flex-col">
         <div className="relative aspect-video w-full p-4 md:p-6 flex flex-col justify-between bg-[radial-gradient(circle_at_top_right,rgba(76,199,122,0.18),transparent_55%)] overflow-hidden">
           {/* Top overlay bar inside frame */}
@@ -973,32 +1042,24 @@ export function SubsectorVideoPlayer({
                   <span>Carregando áudio...</span>
                 </span>
               )}
-              <span className="rounded-md bg-[rgba(255,255,255,0.08)] border border-[rgba(255,255,255,0.14)] px-2 py-0.5 text-[11px] text-[#8fe89c]">
-                Slate {activeSlateIdx + 1}/{slates.length}
-              </span>
-              <span>
-                Cena {safeIdx + 1}/{scenes.length}
+              <span className="rounded-md bg-[rgba(255,255,255,0.08)] border border-[rgba(255,255,255,0.14)] px-2.5 py-0.5 text-[11px] font-bold text-[#8fe89c]">
+                Slide {safeIdx + 1}/{scenes.length}
               </span>
             </div>
           </div>
 
-          {/* Passing Slates Stepper Strip */}
-          <div className="max-w-[960px] w-full mx-auto pt-2 flex items-center gap-1.5">
-            {slates.map((s, si) => {
-              const isCur = si === activeSlateIdx;
-              const isPast = si < activeSlateIdx;
-              const shortLbl =
-                s.kind === 'intro'
-                  ? 'Tela'
-                  : s.kind === 'rule'
-                    ? 'Regra'
-                    : `Passo 0${s.stepIdx + 1}`;
+          {/* Slides 01..05 Stepper Strip */}
+          <div className="max-w-[960px] w-full mx-auto pt-1.5 flex items-center gap-1.5">
+            {scenes.map((sc, si) => {
+              const isCur = si === safeIdx;
+              const isPast = si < safeIdx || (hasEnded && si === scenes.length - 1);
+              const shortLbl = `0${si + 1} · ${sc.title}`;
               return (
                 <button
-                  key={`${scene.id}-slate-${si}`}
+                  key={`${sc.id}-step`}
                   type="button"
-                  onClick={() => handleGoSlate(si, slates.length)}
-                  className={`flex-1 rounded-lg px-2 py-1 text-[10px] font-mono-num font-bold transition-all text-left truncate border ${
+                  onClick={() => handleGoScene(si)}
+                  className={`flex-1 rounded-lg px-2.5 py-1.5 text-[11px] font-mono-num font-bold transition-all text-left truncate border ${
                     isCur
                       ? 'bg-[#4cc77a] text-[#052110] border-[#8fe89c] shadow-sm'
                       : isPast
@@ -1006,113 +1067,90 @@ export function SubsectorVideoPlayer({
                         : 'bg-[rgba(255,255,255,0.06)] text-[#a9ccb4] border-[rgba(255,255,255,0.12)] hover:border-[#8fe89c]'
                   }`}
                 >
-                  {isPast ? `✓ ${shortLbl}` : shortLbl}
+                  {isPast && !isCur ? `✓ ${shortLbl}` : shortLbl}
                 </button>
               );
             })}
           </div>
 
-          {/* Center Animated Passing Slate */}
-          <div className="my-auto py-2 max-w-[960px] w-full mx-auto space-y-2.5">
+          {/* Center Single Detailed Slide Card */}
+          <div className="my-auto py-1.5 max-w-[960px] w-full mx-auto">
             <div className="relative flex items-center gap-2">
               <button
                 type="button"
-                disabled={activeSlateIdx <= 0}
-                onClick={() => handleGoSlate(activeSlateIdx - 1, slates.length)}
-                aria-label="Slate anterior"
+                disabled={safeIdx <= 0}
+                onClick={() => handleGoScene(safeIdx - 1)}
+                aria-label="Slide anterior"
                 className="hidden sm:grid h-8 w-8 rounded-full border border-[rgba(255,255,255,0.2)] bg-[rgba(0,0,0,0.25)] place-items-center text-[#d5f3dc] hover:border-[#8fe89c] disabled:opacity-30 shrink-0"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
 
               <div
-                key={`${scene.id}-active-slate-${activeSlateIdx}`}
-                className={`animate-slate-in flex-1 rounded-2xl border p-4 md:p-5 shadow-lg ${
-                  activeSlate?.kind === 'rule'
-                    ? 'border-[rgba(240,179,84,0.65)] bg-[rgba(251,236,210,0.13)]'
-                    : 'border-[rgba(143,232,156,0.45)] bg-[rgba(255,255,255,0.07)]'
-                }`}
+                key={scene.id}
+                className="animate-slate-in flex-1 rounded-2xl border border-[rgba(143,232,156,0.45)] bg-[rgba(255,255,255,0.07)] p-4 md:p-5 shadow-lg space-y-3"
               >
                 <div className="flex items-start gap-3">
-                  <div
-                    className={`h-11 w-11 rounded-xl border grid place-items-center shrink-0 ${
-                      activeSlate?.kind === 'rule'
-                        ? 'bg-[rgba(240,179,84,0.2)] border-[rgba(240,179,84,0.5)] text-[#f0b354]'
-                        : 'bg-[rgba(143,232,156,0.18)] border-[rgba(143,232,156,0.4)] text-[#8fe89c]'
-                    }`}
-                  >
-                    {activeSlate?.kind === 'rule' ? (
-                      <AlertCircle className="h-5 w-5" />
-                    ) : (
-                      <VisualIcon className="h-5 w-5" />
-                    )}
+                  <div className="h-10 w-10 rounded-xl border border-[rgba(143,232,156,0.4)] bg-[rgba(143,232,156,0.18)] text-[#8fe89c] grid place-items-center shrink-0">
+                    <VisualIcon className="h-5 w-5" />
                   </div>
 
-                  <div className="min-w-0 flex-1 space-y-1">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className={`text-[11px] font-mono-num font-bold tracking-wide ${
-                          activeSlate?.kind === 'rule' ? 'text-[#f0b354]' : 'text-[#8fe89c]'
-                        }`}
-                      >
-                        {activeSlate?.badge}
+                      <span className="text-[11px] font-mono-num font-bold tracking-wide text-[#8fe89c]">
+                        SLIDE 0{safeIdx + 1} DE 0{scenes.length}
                       </span>
                       <span className="text-[11px] text-[#cbead2] truncate">
-                        {activeSlate?.subtitle}
+                        {scene.screenLabel}
                       </span>
                     </div>
-                    <h4 className="text-lg md:text-2xl font-bold text-white leading-snug">
-                      {activeSlate?.title}
+                    <h4 className="text-base md:text-xl font-bold text-white leading-snug mt-0.5">
+                      {scene.title}
                     </h4>
-                    <p
-                      className={`text-xs md:text-sm leading-relaxed ${
-                        activeSlate?.kind === 'rule' ? 'text-[#f8e7c9]' : 'text-[#d9f2e1]'
-                      }`}
-                    >
-                      {activeSlate?.detail}
-                    </p>
                   </div>
                 </div>
+
+                {/* Detailed Steps Inside Slide (all visible at once, zero sub-slate repetition) */}
+                <div className="grid gap-2">
+                  {activeTopics.map((tp, ti) => (
+                    <div
+                      key={`${scene.id}-tp-${ti}`}
+                      className="rounded-xl border border-[rgba(255,255,255,0.12)] bg-[rgba(5,20,12,0.45)] px-3.5 py-2.5 flex items-start gap-2.5"
+                    >
+                      <span className="h-5 w-5 rounded-md bg-[rgba(76,199,122,0.24)] text-[#8fe89c] font-mono-num text-[11px] font-bold grid place-items-center shrink-0 mt-0.5">
+                        {ti + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <strong className="text-xs md:text-sm font-bold text-white block leading-snug">
+                          {tp.title}
+                        </strong>
+                        <p className="text-[11px] md:text-xs text-[#dcf2e3] leading-relaxed mt-0.5">
+                          {tp.detail}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {scene.callout && (
+                  <div className="rounded-xl border border-[rgba(240,179,84,0.4)] bg-[rgba(240,179,84,0.12)] px-3.5 py-2 flex items-start gap-2">
+                    <AlertCircle className="h-4 w-4 text-[#f0b354] shrink-0 mt-0.5" />
+                    <p className="text-[11px] md:text-xs text-[#f8e7c9] leading-snug">
+                      <strong className="text-[#f0b354]">Regra de ouro:</strong> {scene.callout}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <button
                 type="button"
-                disabled={activeSlateIdx >= slates.length - 1}
-                onClick={() => handleGoSlate(activeSlateIdx + 1, slates.length)}
-                aria-label="Próximo slate"
+                disabled={safeIdx >= scenes.length - 1}
+                onClick={() => handleGoScene(safeIdx + 1)}
+                aria-label="Próximo slide"
                 className="hidden sm:grid h-8 w-8 rounded-full border border-[rgba(255,255,255,0.2)] bg-[rgba(0,0,0,0.25)] place-items-center text-[#d5f3dc] hover:border-[#8fe89c] disabled:opacity-30 shrink-0"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
-            </div>
-
-            {/* Step-by-Step Checklist Track synchronized with passing slates */}
-            <div className="grid sm:grid-cols-3 gap-2">
-              {scene.highlights.map((hl, idx) => {
-                const isActiveStep = activeSlate?.kind === 'step' && activeSlate.stepIdx === idx;
-                const isCompletedStep = activeSlate ? activeSlate.stepIdx > idx : false;
-                return (
-                  <button
-                    key={hl}
-                    type="button"
-                    onClick={() => handleGoSlate(idx + 1, slates.length)}
-                    className={`rounded-xl border px-3 py-2 text-left transition-all ${
-                      isActiveStep
-                        ? 'border-[#4cc77a] bg-[rgba(76,199,122,0.22)] ring-1 ring-[#8fe89c]/50'
-                        : isCompletedStep
-                          ? 'border-[rgba(143,232,156,0.35)] bg-[rgba(76,199,122,0.1)]'
-                          : 'border-[rgba(255,255,255,0.14)] bg-[rgba(255,255,255,0.04)] hover:border-[#8fe89c]/60'
-                    }`}
-                  >
-                    <span className="text-[10px] font-mono-num font-bold text-[#8fe89c] block">
-                      {isCompletedStep ? '✓ ' : isActiveStep ? '▶ ' : ''}PASSO 0{idx + 1}
-                    </span>
-                    <strong className="text-xs text-white block leading-snug truncate">
-                      {hl}
-                    </strong>
-                  </button>
-                );
-              })}
             </div>
           </div>
 
@@ -1125,8 +1163,23 @@ export function SubsectorVideoPlayer({
             <div className="h-2" />
           )}
 
-          {/* Play Overlay when paused at beginning */}
-          {!playing && elapsedSec === 0 && (
+          {/* Overlay CTA at start (0s) or finished (stopped at last slide, never loops) */}
+          {!playing && hasEnded && (
+            <div className="absolute right-5 bottom-20 md:right-7 md:bottom-24 flex items-center gap-2 rounded-xl bg-[#071a10]/95 border border-[#8fe89c]/50 px-3.5 py-2 shadow-xl">
+              <span className="text-xs font-bold text-[#8fe89c]">Videoaula concluída</span>
+              <button
+                type="button"
+                onClick={handleTogglePlay}
+                aria-label="Assistir do início"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#4cc77a] text-[#052110] px-3 py-1.5 text-xs font-bold hover:brightness-105"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" />
+                <span>Assistir do início</span>
+              </button>
+            </div>
+          )}
+
+          {!playing && !hasEnded && elapsedSec === 0 && (
             <button
               type="button"
               onClick={handleTogglePlay}
@@ -1134,7 +1187,9 @@ export function SubsectorVideoPlayer({
               className="absolute right-5 bottom-20 md:right-7 md:bottom-24 inline-flex items-center gap-2 rounded-xl bg-[#4cc77a] text-[#052110] px-4 py-2.5 text-xs font-bold shadow-xl hover:brightness-105 transition-transform"
             >
               <Play className="h-4 w-4 fill-current" />
-              <span>{sceneHasCustomVoice ? 'Assistir com sua voz' : 'Assistir videoaula'}</span>
+              <span>
+                {sceneHasCustomVoice ? 'Assistir com sua voz' : 'Assistir videoaula'}
+              </span>
             </button>
           )}
         </div>
@@ -1143,7 +1198,7 @@ export function SubsectorVideoPlayer({
         <div className="h-1.5 w-full bg-[rgba(255,255,255,0.12)]">
           <div
             className="h-full bg-[#4cc77a] transition-all duration-200"
-            style={{ width: `${totalPct}%` }}
+            style={{ width: `${hasEnded ? 100 : totalPct}%` }}
           />
         </div>
 
@@ -1156,14 +1211,14 @@ export function SubsectorVideoPlayer({
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#4cc77a] text-[#052110] px-3 py-1.5 font-bold hover:brightness-105 whitespace-nowrap shrink-0"
             >
               {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-              <span>{playing ? 'Pausar' : 'Reproduzir'}</span>
+              <span>{playing ? 'Pausar' : hasEnded ? 'Recomeçar' : elapsedSec > 0 ? 'Continuar' : 'Reproduzir'}</span>
             </button>
 
             <button
               type="button"
               disabled={safeIdx <= 0}
               onClick={() => handleGoScene(safeIdx - 1)}
-              aria-label="Cena anterior"
+              aria-label="Slide anterior"
               className="h-8 w-8 rounded-lg border border-[rgba(255,255,255,0.16)] grid place-items-center text-[#d5f3dc] hover:border-[#8fe89c] disabled:opacity-35"
             >
               <SkipBack className="h-3.5 w-3.5" />
@@ -1173,14 +1228,14 @@ export function SubsectorVideoPlayer({
               type="button"
               disabled={safeIdx >= scenes.length - 1}
               onClick={() => handleGoScene(safeIdx + 1)}
-              aria-label="Próxima cena"
+              aria-label="Próximo slide"
               className="h-8 w-8 rounded-lg border border-[rgba(255,255,255,0.16)] grid place-items-center text-[#d5f3dc] hover:border-[#8fe89c] disabled:opacity-35"
             >
               <SkipForward className="h-3.5 w-3.5" />
             </button>
 
             <span className="ml-1.5 font-mono-num text-[#cbead2] whitespace-nowrap">
-              Cena {safeIdx + 1}/{scenes.length} · Slide {activeSlateIdx + 1}/{slates.length}
+              Slide {safeIdx + 1}/{scenes.length}
             </span>
           </div>
 
@@ -1241,7 +1296,7 @@ export function SubsectorVideoPlayer({
           <div className="flex items-center gap-2">
             <Mic className="h-4 w-4 text-[var(--accent)] shrink-0" />
             <strong className="text-xs font-bold text-[var(--ink)]">
-              Usar a minha voz nesta cena (Cena {safeIdx + 1}/{scenes.length})
+              Usar a minha voz neste slide (Slide {safeIdx + 1}/{scenes.length})
             </strong>
             {sceneHasCustomVoice ? (
               <span className="text-[11px] font-bold text-[var(--accent)]">

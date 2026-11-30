@@ -8,16 +8,25 @@ import {
   CheckCheck,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
+  ClipboardList,
   Clock,
   Code2,
+  Coins,
   Columns3,
+  Copy,
+  CreditCard,
+  Download,
+  ExternalLink,
   Eye,
   EyeOff,
   FileText,
   Filter,
   Flag,
   FolderOpen,
+  Globe,
   Headphones,
   Heart,
   History,
@@ -36,6 +45,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Paperclip,
+  Pencil,
   Pin,
   Plus,
   Receipt,
@@ -173,11 +183,37 @@ export function SimulatorView({
   >('departamentos');
   const [tagFilter, setTagFilter] = useState<string>('Todas');
 
-  // Rich ClickChat UI states matching screenshot
+  // Rich ClickChat UI states matching screenshots
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const [rightRailTab, setRightRailTab] = useState<
-    'profile' | 'notes' | 'crm' | 'history' | 'shortcuts' | 'files'
+    'profile' | 'notes' | 'dialogs' | 'history' | 'attributes' | 'media' | 'crm'
   >('profile');
+  const [notesTab, setNotesTab] = useState<'todas' | 'equipe' | 'sistema' | 'resumo'>('todas');
+  const [notesMinimized, setNotesMinimized] = useState(false);
+  const [dialogSearch, setDialogSearch] = useState('');
+  const [historyTab, setHistoryTab] = useState<'todos' | 'delegacao' | 'disparos'>('todos');
+  const [mediaTab, setMediaTab] = useState<'midias' | 'documentos' | 'figurinhas'>('midias');
+  const [mediaThisMonthOpen, setMediaThisMonthOpen] = useState(true);
+  const [mediaPrevMonthOpen, setMediaPrevMonthOpen] = useState(true);
+  const [crmSubView, setCrmSubView] = useState<'home' | 'consultas' | 'orcamentos'>('home');
+  const [crmConsultasTab, setCrmConsultasTab] = useState<'agendamentos' | 'pagamentos'>(
+    'agendamentos'
+  );
+  const [newConsultaOpen, setNewConsultaOpen] = useState(false);
+  const [newOrcOpen, setNewOrcOpen] = useState(false);
+  const [newOrcValor, setNewOrcValor] = useState('590,00');
+  const [newOrcDesc, setNewOrcDesc] = useState('Óleo CBD Full Spectrum 30ml');
+  const [expandedOrcId, setExpandedOrcId] = useState<string | null>(null);
+  const [extraOrcamentos, setExtraOrcamentos] = useState<
+    Record<
+      string,
+      Array<{ id: string; valor: string; status: string; dataHora: string; criador: string; desc: string }>
+    >
+  >({});
+  const [patientTags, setPatientTags] = useState<Record<string, string[]>>({});
+  const [tagDropdownOpen, setTagDropdownOpen] = useState(false);
+  const [tagInputOpen, setTagInputOpen] = useState(false);
+  const [newTagText, setNewTagText] = useState('');
   const [dadosOpen, setDadosOpen] = useState(true);
   const [favoritosOpen, setFavoritosOpen] = useState(true);
   const [composerChannel, setComposerChannel] = useState<'Whatsapp' | 'Nota Interna'>('Whatsapp');
@@ -1087,6 +1123,45 @@ export function SimulatorView({
       handleForwardResource(
         `Olá, ${selected.first}! Para agilizar seu atendimento com ${selected.medico}, preencha sua anamnese antes da consulta:\n${l.consulta}`,
         'Link Anamnese'
+      );
+      return;
+    }
+    if (title === 'Cobrança Agendamento - Sugerir horário') {
+      handleForwardResource(
+        `Olá, ${selected.first}! Vi que sua consulta ainda está aguardando horário. Tenho horários disponíveis hoje e amanhã com ${selected.medico}. Qual período prefere (manhã ou tarde)?`,
+        'Sugestão de horário'
+      );
+      return;
+    }
+    if (title === 'Solicitação de contato pipeline') {
+      updatePatient(selected.id, (p) => ({
+        ...p,
+        msgs: [
+          ...p.msgs,
+          {
+            id: nextMsgId(),
+            from: 'api',
+            text: `Diálogo "Solicitação de contato pipeline" acionado por: ${assignedAgent}`,
+            t: nowTime(),
+          },
+        ],
+      }));
+      onToast('Solicitação registrada no pipeline.');
+      return;
+    }
+    if (title === 'API | Anamnese não respondida') {
+      const l = buildConsultationLinks(selected.proc);
+      handleForwardResource(
+        `Olá, ${selected.first}! Ainda não identificamos o preenchimento da sua anamnese para a consulta de ${selected.data.replaceAll('-', '/')} às ${selected.hora}. Preencha por aqui:\n${l.consulta}`,
+        'API | Anamnese não respondida'
+      );
+      return;
+    }
+    if (title === 'API | Prescrição Medica - Envio de Receita') {
+      const l = buildConsultationLinks(selected.proc);
+      handleForwardResource(
+        `Olá, ${selected.first}! Sua prescrição médica já foi liberada por ${selected.medico}. Acesse sua receita e orçamento pelo link seguro:\n${l.consulta}`,
+        'Envio de Receita'
       );
     }
   };
@@ -2994,480 +3069,1834 @@ export function SimulatorView({
             )}
           </section>
 
-          {/* Coluna 3 + Coluna 4: Detalhes do Paciente + Barra Lateral de Ícones */}
+          {/* Coluna 3 + Coluna 4: Painel Direito ClickChat (7 Visões) + Mini Barra de Ícones */}
           <div
             className={`flex min-h-0 bg-[var(--surface)] transition-all ${
-              rightCollapsed ? 'lg:w-[50px]' : 'lg:w-[350px]'
+              rightCollapsed ? 'lg:w-[50px]' : 'lg:w-[356px]'
             }`}
           >
             <aside
               className={
                 rightCollapsed
                   ? 'hidden'
-                  : 'flex-1 min-w-0 overflow-y-auto divide-y divide-[var(--line)]'
+                  : 'flex-1 min-w-0 overflow-y-auto flex flex-col bg-[var(--surface)]'
               }
             >
-                {selected ? (
-                  <>
-                    <div className="px-3.5 py-3 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+              {selected ? (
+                (() => {
+                  const panelTitle =
+                    rightRailTab === 'profile'
+                      ? `Detalhes do ${selected.isMed ? 'Médico' : 'Paciente'}`
+                      : rightRailTab === 'notes'
+                        ? 'Notas'
+                        : rightRailTab === 'dialogs'
+                          ? 'Diálogos'
+                          : rightRailTab === 'history'
+                            ? 'Histórico'
+                            : rightRailTab === 'attributes'
+                              ? 'Atributos'
+                              : rightRailTab === 'media'
+                                ? 'Mídias'
+                                : 'Extensão CRM';
+
+                  const numSeed =
+                    selected.id
+                      .split('')
+                      .reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 7) >>> 0;
+                  const userAttrId = String(780000 + (numSeed % 19999));
+                  const negAttrId = String(810000 + (numSeed % 19999));
+                  const trackingCode = `TR${String(17000 + (numSeed % 8999)).padStart(7, '0')}`;
+                  const payUuid = `691b52c5-${String(1000 + (numSeed % 8999))}-4bc4-bc1f-${String(
+                    100000000000 + (numSeed % 899999999999)
+                  ).slice(0, 12)}`;
+                  const currentLinks = buildConsultationLinks(selected.proc);
+                  const dateBr = selected.data.replaceAll('-', '/');
+
+                  const defaultTags = [
+                    selected.isMed ? 'Corpo Clínico' : `${selected.tipo} | ${selected.proc}`,
+                    shortDept(selected.dept),
+                  ];
+                  const activeTags = patientTags[selected.id] ?? defaultTags;
+                  const primaryTag = activeTags[0];
+                  const extraTags = activeTags.slice(1);
+
+                  const systemNotes = [
+                    ...selected.msgs
+                      .filter((m) => m.from === 'api' || (m.from === 'evt' && /diálogo|lembrete|anamnese/i.test(m.text)))
+                      .map((m) => ({
+                        id: m.id,
+                        text: m.text,
+                        timestamp: `${dateBr}, ${m.t || '08:10'}`,
+                      })),
+                    {
+                      id: `${selected.id}-sys-10m`,
+                      text: 'Diálogo API | Lembrete 10m - Paciente iniciado por: Sistema',
+                      timestamp: `${dateBr}, 08:10`,
+                    },
+                    {
+                      id: `${selected.id}-sys-anam`,
+                      text: 'Diálogo API | Anamnese já respondida iniciado por: Sistema',
+                      timestamp: `${dateBr}, 07:02`,
+                    },
+                    {
+                      id: `${selected.id}-sys-2h`,
+                      text: 'Diálogo API | Lembrete 2h iniciado por: Sistema',
+                      timestamp: `${dateBr}, 05:50`,
+                    },
+                  ];
+
+                  const allDialogs = [
+                    'PAUSAR REMARKETING',
+                    'Pausar Remarketing',
+                    'Pix pagamento consulta - SEM CPF',
+                    'Mensagem Direta | Link Anamnese',
+                    'Cobrança Agendamento - Sugerir horário',
+                    'Solicitação de contato pipeline',
+                    'API | Anamnese não respondida',
+                    'API | Prescrição Medica - Envio de Receita',
+                  ];
+                  const filteredDialogs = dialogSearch.trim()
+                    ? allDialogs.filter((d) =>
+                        d.toLowerCase().includes(dialogSearch.trim().toLowerCase())
+                      )
+                    : allDialogs;
+
+                  const patientOrcamentos = [
+                    ...(extraOrcamentos[selected.id] || []),
+                    {
+                      id: `160${String(900 + (numSeed % 99))}`,
+                      valor: '590,00',
+                      status: 'Confirmado',
+                      dataHora: '29/09/2026 às 11:43',
+                      criador: 'Thayna Pires',
+                      desc: 'Tratamento Canabidiol · 1 Frasco + Acompanhamento',
+                    },
+                  ];
+
+                  return (
+                    <>
+                      {/* Shared Panel Header */}
+                      <div className="px-3.5 py-3 border-b border-[var(--line)] flex items-center gap-2.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => setRightCollapsed(true)}
-                          title="Recolher detalhes"
+                          title="Recolher coluna"
+                          aria-label="Recolher coluna"
                           className="h-7 w-7 rounded-lg border border-[var(--line)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)] shrink-0"
                         >
                           <PanelRightClose className="h-3.5 w-3.5" />
                         </button>
                         <strong className="text-sm font-bold truncate text-[var(--ink)]">
-                          Detalhes do {selected.isMed ? 'Médico' : 'Paciente'}
+                          {panelTitle}
                         </strong>
                       </div>
-                    </div>
 
-                    <div className="p-3.5 space-y-2.5">
-                      <div className="flex items-center gap-3">
-                        <div className="h-11 w-11 rounded-full bg-[#e2e8f0] text-[#1e293b] font-bold text-sm grid place-items-center shrink-0">
-                          {initials(selected.nome)}
-                        </div>
-                        <div className="min-w-0">
-                          <strong className="text-sm font-bold block truncate text-[var(--ink)]">
-                            {selected.nome}
-                          </strong>
-                          <span className="text-xs text-[var(--muted)] font-mono-num block">
-                            {selected.tel}
-                          </span>
-                        </div>
-                      </div>
+                      {/* 1. DETALHES DO PACIENTE */}
+                      {rightRailTab === 'profile' && (
+                        <div className="divide-y divide-[var(--line)]">
+                          <div className="p-3.5 space-y-2.5">
+                            <div className="flex items-center gap-3">
+                              <div className="relative h-11 w-11 rounded-full bg-[#bae6fd] text-[#0369a1] font-bold text-sm grid place-items-center shrink-0">
+                                {initials(selected.nome)}
+                                <span
+                                  title="WhatsApp conectado"
+                                  className="absolute -bottom-0.5 -right-0.5 h-4 w-4 rounded-full bg-[#22c55e] border-2 border-[var(--surface)] grid place-items-center text-white"
+                                >
+                                  <MessageSquare className="h-2 w-2" />
+                                </span>
+                              </div>
+                              <div className="min-w-0">
+                                <strong className="text-sm font-bold block truncate text-[var(--ink)]">
+                                  {selected.nome}
+                                </strong>
+                                <span className="text-xs text-[var(--muted)] font-mono-num block">
+                                  {selected.tel}
+                                </span>
+                              </div>
+                            </div>
 
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setNegOpen(true)}
-                          title="Adicionar tag ou abrir Negociação"
-                          className="h-7 w-7 rounded-full border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)] hover:border-[var(--accent)]"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="text-[11px] font-medium text-[var(--muted)]">
-                          {selected.tipo} · {selected.proc}
-                        </span>
-                      </div>
-                    </div>
+                            {/* Tags Row (Removable Pill + Dropdown + Green Dashed + Button) */}
+                            <div className="flex items-center flex-wrap gap-1.5 relative">
+                              {primaryTag && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-[#fca5a5] bg-[#fef2f2] px-2.5 py-0.5 text-[11px] font-medium text-[#dc2626] max-w-[155px]">
+                                  <span className="truncate">{primaryTag}</span>
+                                  <button
+                                    type="button"
+                                    aria-label={`Remover tag ${primaryTag}`}
+                                    onClick={() =>
+                                      setPatientTags((prev) => ({
+                                        ...prev,
+                                        [selected.id]: activeTags.filter((_, idx) => idx !== 0),
+                                      }))
+                                    }
+                                    className="hover:text-[#991b1b] shrink-0"
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                </span>
+                              )}
 
-                    {/* Dados do Atendimento */}
-                    <div className="p-3.5 space-y-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setDadosOpen((o) => !o)}
-                        className="w-full flex items-center justify-between text-xs font-bold text-[var(--ink)]"
-                      >
-                        <span className="inline-flex items-center gap-2">
-                          <Headphones className="h-3.5 w-3.5 text-[var(--muted)]" />
-                          <span>Dados do Atendimento</span>
-                        </span>
-                        {dadosOpen ? (
-                          <ChevronUp className="h-3.5 w-3.5 text-[var(--muted)]" />
-                        ) : (
-                          <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" />
-                        )}
-                      </button>
+                              {extraTags.length > 0 && (
+                                <div className="relative">
+                                  <button
+                                    type="button"
+                                    onClick={() => setTagDropdownOpen((o) => !o)}
+                                    className="inline-flex items-center gap-0.5 rounded-full border border-[var(--line)] bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)]"
+                                  >
+                                    <span>+{extraTags.length}</span>
+                                    <ChevronDown className="h-3 w-3" />
+                                  </button>
+                                  {tagDropdownOpen && (
+                                    <div className="absolute left-0 top-full mt-1 w-48 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1.5 z-30 space-y-1">
+                                      {extraTags.map((tg, idx) => (
+                                        <div
+                                          key={tg}
+                                          className="flex items-center justify-between gap-1 rounded-lg px-2 py-1 text-[11px] bg-[var(--surface-2)]"
+                                        >
+                                          <span className="truncate">{tg}</span>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setPatientTags((prev) => ({
+                                                ...prev,
+                                                [selected.id]: activeTags.filter(
+                                                  (_, i) => i !== idx + 1
+                                                ),
+                                              }))
+                                            }
+                                            className="text-[var(--muted)] hover:text-[var(--danger)]"
+                                          >
+                                            <X className="h-3 w-3" />
+                                          </button>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
 
-                      {dadosOpen && (
-                        <div className="space-y-2 text-xs pt-0.5">
-                          {/* Departamento (#dept-btn) */}
-                          <div className="flex items-center justify-between gap-2 relative">
-                            <span className="text-[var(--muted)]">Departamento</span>
-                            <button
-                              type="button"
-                              id="dept-btn"
-                              onClick={() => {
-                                setDeptOpen((o) => !o);
-                                setAtendOpen(false);
-                              }}
-                              className="inline-flex items-center gap-1 font-semibold text-[var(--ink)] hover:text-[var(--accent)] max-w-[170px]"
-                            >
-                              <span className="truncate">{shortDept(selected.dept)}</span>
-                              <ChevronDown className="h-3 w-3 shrink-0" />
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() => setTagInputOpen((o) => !o)}
+                                title="Adicionar tag"
+                                aria-label="Adicionar tag"
+                                className="h-6 w-6 rounded-full border border-dashed border-[#15803d] text-[#15803d] grid place-items-center hover:bg-[#dcfce7] transition-colors"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
 
-                            {deptOpen && (
-                              <div className="absolute right-0 top-full mt-1 w-60 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 max-h-64 overflow-y-auto z-30">
-                                {(() => {
-                                  const seen = new Set<string>();
-                                  return cfg.encaminharDepartamentos.map((d) => {
-                                    const k = deptKey(d);
-                                    const coachAttr = !seen.has(k) ? `dept-${k}` : undefined;
-                                    seen.add(k);
-                                    return (
-                                      <button
-                                        key={d}
-                                        type="button"
-                                        data-coach={coachAttr}
-                                        onClick={() => handleForwardDept(d)}
-                                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs ${
-                                          deptKey(d) === deptKey(selected.dept)
-                                            ? 'text-[var(--accent)] font-bold'
-                                            : 'hover:bg-[var(--accent-soft)]'
-                                        }`}
-                                      >
-                                        {d}
-                                      </button>
-                                    );
-                                  });
-                                })()}
+                            {tagInputOpen && (
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  value={newTagText}
+                                  onChange={(e) => setNewTagText(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && newTagText.trim()) {
+                                      e.preventDefault();
+                                      setPatientTags((prev) => ({
+                                        ...prev,
+                                        [selected.id]: [...activeTags, newTagText.trim()],
+                                      }));
+                                      setNewTagText('');
+                                      setTagInputOpen(false);
+                                    }
+                                  }}
+                                  placeholder="Nova tag..."
+                                  className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-xs focus:outline-none focus:border-[#15803d]"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (!newTagText.trim()) return;
+                                    setPatientTags((prev) => ({
+                                      ...prev,
+                                      [selected.id]: [...activeTags, newTagText.trim()],
+                                    }));
+                                    setNewTagText('');
+                                    setTagInputOpen(false);
+                                  }}
+                                  className="rounded-lg bg-[#15803d] text-white px-2.5 py-1 text-[11px] font-semibold"
+                                >
+                                  Add
+                                </button>
                               </div>
                             )}
                           </div>
 
-                          {/* Responsável */}
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[var(--muted)]">Responsável</span>
-                            <div className="inline-flex items-center gap-1.5">
-                              <span className="h-5 w-5 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[10px] font-bold grid place-items-center">
-                                {initials(assignedAgent)}
-                              </span>
-                              <select
-                                aria-label="Responsável"
-                                value={assignedAgent}
-                                onChange={(e) => setAssignedAgent(e.target.value)}
-                                className="bg-transparent font-medium text-xs text-[var(--ink)] focus:outline-none cursor-pointer"
-                              >
-                                <option value="Stephanye">Stephanye</option>
-                                <option value="Andreia">Andreia</option>
-                                <option value="Iris">Iris</option>
-                                <option value="Katlen">Katlen</option>
-                              </select>
-                            </div>
-                          </div>
-
-                          {/* Status (#atend-btn) */}
-                          <div className="flex items-center justify-between gap-2 relative">
-                            <span className="text-[var(--muted)]">Status</span>
+                          {/* Dados do Atendimento */}
+                          <div className="p-3.5 space-y-2.5">
                             <button
                               type="button"
-                              id="atend-btn"
-                              onClick={() => {
-                                setAtendOpen((o) => !o);
-                                setDeptOpen(false);
-                              }}
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getChatStatusBadgeStyle(
-                                selected.atend,
-                                0
-                              )}`}
+                              onClick={() => setDadosOpen((o) => !o)}
+                              className="w-full flex items-center justify-between text-xs font-bold text-[var(--ink)]"
                             >
-                              <span>{selected.atend}</span>
-                              <ChevronDown className="h-3 w-3" />
+                              <span className="inline-flex items-center gap-2">
+                                <Headphones className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                <span>Dados do Atendimento</span>
+                              </span>
+                              {dadosOpen ? (
+                                <ChevronUp className="h-3.5 w-3.5 text-[var(--muted)]" />
+                              ) : (
+                                <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" />
+                              )}
                             </button>
 
-                            {atendOpen && (
-                              <div className="absolute right-0 top-full mt-1 w-44 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 z-30">
-                                {ATEND_LIST.map((item) => (
+                            {dadosOpen && (
+                              <div className="space-y-2 text-xs pt-0.5">
+                                {/* Departamento (#dept-btn) */}
+                                <div className="flex items-center justify-between gap-2 relative">
+                                  <span className="text-[var(--muted)]">Departamento</span>
                                   <button
-                                    key={item.v}
                                     type="button"
-                                    data-coach={`atend-${item.v.replace(/\s+/g, '-')}`}
-                                    onClick={() => handleChangeAtend(item.v)}
-                                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--accent-soft)]"
+                                    id="dept-btn"
+                                    onClick={() => {
+                                      setDeptOpen((o) => !o);
+                                      setAtendOpen(false);
+                                    }}
+                                    className="inline-flex items-center gap-1 font-semibold text-[var(--ink)] hover:text-[var(--accent)] max-w-[170px]"
                                   >
-                                    <StatusBadge tone={item.tone}>{item.v}</StatusBadge>
+                                    <span className="truncate">{shortDept(selected.dept)}</span>
+                                    <ChevronDown className="h-3 w-3 shrink-0" />
+                                  </button>
+
+                                  {deptOpen && (
+                                    <div className="absolute right-0 top-full mt-1 w-60 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 max-h-64 overflow-y-auto z-30">
+                                      {(() => {
+                                        const seen = new Set<string>();
+                                        return cfg.encaminharDepartamentos.map((d) => {
+                                          const k = deptKey(d);
+                                          const coachAttr = !seen.has(k) ? `dept-${k}` : undefined;
+                                          seen.add(k);
+                                          return (
+                                            <button
+                                              key={d}
+                                              type="button"
+                                              data-coach={coachAttr}
+                                              onClick={() => handleForwardDept(d)}
+                                              className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs ${
+                                                deptKey(d) === deptKey(selected.dept)
+                                                  ? 'text-[var(--accent)] font-bold'
+                                                  : 'hover:bg-[var(--accent-soft)]'
+                                              }`}
+                                            >
+                                              {d}
+                                            </button>
+                                          );
+                                        });
+                                      })()}
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Responsável */}
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[var(--muted)]">Responsável</span>
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <span className="relative h-5 w-5 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[10px] font-bold grid place-items-center">
+                                      {initials(assignedAgent)}
+                                      <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#22c55e] border border-white" />
+                                    </span>
+                                    <select
+                                      aria-label="Responsável"
+                                      value={assignedAgent}
+                                      onChange={(e) => setAssignedAgent(e.target.value)}
+                                      className="bg-transparent font-medium text-xs text-[var(--ink)] focus:outline-none cursor-pointer"
+                                    >
+                                      <option value="Stephanye">Stephanye</option>
+                                      <option value="Carla Costa">Carla Costa</option>
+                                      <option value="Isabel Bach">Isabel Bach</option>
+                                      <option value="Andreia">Andreia</option>
+                                      <option value="Iris">Iris</option>
+                                      <option value="Katlen">Katlen</option>
+                                    </select>
+                                  </div>
+                                </div>
+
+                                {/* Status (#atend-btn) */}
+                                <div className="flex items-center justify-between gap-2 relative">
+                                  <span className="text-[var(--muted)]">Status</span>
+                                  <button
+                                    type="button"
+                                    id="atend-btn"
+                                    onClick={() => {
+                                      setAtendOpen((o) => !o);
+                                      setDeptOpen(false);
+                                    }}
+                                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getChatStatusBadgeStyle(
+                                      selected.atend,
+                                      0
+                                    )}`}
+                                  >
+                                    <span>{selected.atend}</span>
+                                    <ChevronDown className="h-3 w-3" />
+                                  </button>
+
+                                  {atendOpen && (
+                                    <div className="absolute right-0 top-full mt-1 w-44 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 z-30">
+                                      {ATEND_LIST.map((item) => (
+                                        <button
+                                          key={item.v}
+                                          type="button"
+                                          data-coach={`atend-${item.v.replace(/\s+/g, '-')}`}
+                                          onClick={() => handleChangeAtend(item.v)}
+                                          className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--accent-soft)]"
+                                        >
+                                          <StatusBadge tone={item.tone}>{item.v}</StatusBadge>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Funil */}
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[var(--muted)]">Funil</span>
+                                  <span className="font-medium text-[var(--ink)] truncate max-w-[165px]">
+                                    {selected.crm || 'Aguardando Consulta'}
+                                  </span>
+                                </div>
+
+                                {/* Médico */}
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[var(--muted)]">Médico</span>
+                                  <span className="font-medium text-[var(--ink)] truncate max-w-[165px]">
+                                    {selected.isMed ? '—' : selected.medico}
+                                  </span>
+                                </div>
+
+                                {/* Atalhos ERP */}
+                                <div className="grid grid-cols-3 gap-1.5 pt-1.5">
+                                  <button
+                                    type="button"
+                                    data-coach="crm-btn"
+                                    onClick={() => onGoView('crm')}
+                                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] py-1.5 px-2 text-[11px] font-semibold hover:border-[var(--accent)]"
+                                  >
+                                    <Columns3 className="h-3 w-3" />
+                                    CRM
+                                  </button>
+                                  <button
+                                    type="button"
+                                    data-coach="sol-btn"
+                                    onClick={() => onGoView('solicitacoes')}
+                                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] py-1.5 px-2 text-[11px] font-semibold hover:border-[var(--accent)]"
+                                  >
+                                    <ListChecks className="h-3 w-3" />
+                                    Solicit.
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setNegOpen(true)}
+                                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] py-1.5 px-2 text-[11px] font-semibold hover:border-[var(--accent)]"
+                                  >
+                                    <FolderOpen className="h-3 w-3" />
+                                    Negoc.
+                                  </button>
+                                </div>
+
+                                {!selected.isMed && (
+                                  <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                                    <button
+                                      type="button"
+                                      onClick={() => setNegOpen(true)}
+                                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                                    >
+                                      <Calendar className="h-3 w-3 text-[var(--accent)]" />
+                                      Reagendar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        handleForwardResource(
+                                          `Olá, ${selected.first}! Segue o link da sua consulta com ${selected.medico} (${dateBr} às ${selected.hora}):\n${currentLinks.consulta}`,
+                                          'Link de consulta'
+                                        );
+                                      }}
+                                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                                    >
+                                      <Link2 className="h-3 w-3 text-[var(--accent)]" />
+                                      Link consulta
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        handleForwardResource(
+                                          `Olá, ${selected.first}! Segue o link de convidado para a consulta de ${dateBr} às ${selected.hora}:\n${currentLinks.convidado}`,
+                                          'Link de convidado'
+                                        );
+                                      }}
+                                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                                    >
+                                      <Users className="h-3 w-3 text-[var(--accent)]" />
+                                      Convidado
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        handleForwardResource(
+                                          `Olá, ${selected.first}! Seguem as Notas Fiscais da sua consulta com ${selected.medico} (Total R$ 50,00):\n• NF Médico (${currentLinks.nfMedicoNumero} · R$ 45,00): ${currentLinks.nfMedicoLink}\n• NF ClickCannabis (${currentLinks.nfClickNumero} · R$ 5,00): ${currentLinks.nfClickLink}`,
+                                          'Nota fiscal'
+                                        );
+                                      }}
+                                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                                    >
+                                      <Receipt className="h-3 w-3 text-[var(--accent)]" />
+                                      NF R$ 45+5
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {selected.key === 'solicitacoes' && (
+                            <div className="p-3.5 space-y-2">
+                              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                                Solicitação vinculada
+                              </p>
+                              {!selected.sol ? (
+                                <button
+                                  type="button"
+                                  data-coach="sol-new"
+                                  onClick={() => onOpenSolModal(selected.id, 'new')}
+                                  className="w-full rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] py-1.5 px-3 text-xs font-semibold"
+                                >
+                                  Nova solicitação
+                                </button>
+                              ) : (
+                                <div className="space-y-2">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <StatusBadge tone="info">{selected.sol.st}</StatusBadge>
+                                    <span className="text-xs text-[var(--muted)]">
+                                      {selected.sol.tipo}
+                                    </span>
+                                    {selected.sol.urg && (
+                                      <StatusBadge tone="bad">Urgente</StatusBadge>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenSolModal(selected.id, 'edit')}
+                                    className="w-full rounded-lg border border-[var(--line)] py-1.5 px-3 text-xs font-semibold hover:border-[var(--accent)]"
+                                  >
+                                    Editar solicitação
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Diálogos Favoritos */}
+                          <div className="p-3.5 space-y-2.5">
+                            <button
+                              type="button"
+                              onClick={() => setFavoritosOpen((o) => !o)}
+                              className="w-full flex items-center justify-between text-xs font-bold text-[var(--ink)]"
+                            >
+                              <span className="inline-flex items-center gap-2">
+                                <MessageSquare className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                <span>Diálogos Favoritos</span>
+                              </span>
+                              {favoritosOpen ? (
+                                <ChevronUp className="h-3.5 w-3.5 text-[var(--muted)]" />
+                              ) : (
+                                <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" />
+                              )}
+                            </button>
+
+                            {favoritosOpen && (
+                              <div className="rounded-xl bg-[var(--surface-2)]/70 p-2 space-y-1.5">
+                                {allDialogs.slice(0, 4).map((fav) => (
+                                  <button
+                                    key={fav}
+                                    type="button"
+                                    onClick={() => applyFavoriteDialog(fav)}
+                                    className="w-full rounded-lg bg-[var(--surface)] border border-[var(--line)]/70 px-2.5 py-2 text-left text-[11px] font-medium text-[var(--ink)] hover:border-[var(--accent)] flex items-center gap-2 transition-colors"
+                                  >
+                                    <MoreVertical className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
+                                    <span className="truncate">{fav}</span>
                                   </button>
                                 ))}
                               </div>
                             )}
                           </div>
 
-                          {/* Funil */}
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[var(--muted)]">Funil</span>
-                            <span className="font-medium text-[var(--ink)] truncate max-w-[165px]">
-                              {selected.crm || 'Enviou a 1a mensagem'}
-                            </span>
-                          </div>
-
-                          {/* Médico */}
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[var(--muted)]">Médico</span>
-                            <span className="font-medium text-[var(--ink)] truncate max-w-[165px]">
-                              {selected.isMed ? '—' : selected.medico}
-                            </span>
-                          </div>
-
-                          {/* Atalhos ERP */}
-                          <div className="grid grid-cols-3 gap-1.5 pt-1.5">
-                            <button
-                              type="button"
-                              data-coach="crm-btn"
-                              onClick={() => onGoView('crm')}
-                              className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] py-1.5 px-2 text-[11px] font-semibold hover:border-[var(--accent)]"
-                            >
-                              <Columns3 className="h-3 w-3" />
-                              CRM
-                            </button>
-                            <button
-                              type="button"
-                              data-coach="sol-btn"
-                              onClick={() => onGoView('solicitacoes')}
-                              className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] py-1.5 px-2 text-[11px] font-semibold hover:border-[var(--accent)]"
-                            >
-                              <ListChecks className="h-3 w-3" />
-                              Solicit.
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setNegOpen(true)}
-                              className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] py-1.5 px-2 text-[11px] font-semibold hover:border-[var(--accent)]"
-                            >
-                              <FolderOpen className="h-3 w-3" />
-                              Negoc.
-                            </button>
-                          </div>
-
-                          {!selected.isMed && (
-                            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                          {/* Quick Internal Note Box (keeps tour selectors #note-type, #note-text, [data-coach="note-add"]) */}
+                          <div ref={notesSectionRef} className="p-3.5 space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)] tabular-nums">
+                                Notas ({selected.notas.length})
+                              </p>
                               <button
                                 type="button"
-                                onClick={() => setNegOpen(true)}
-                                className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                                onClick={() => setRightRailTab('notes')}
+                                className="text-[11px] font-semibold text-[#15803d] hover:underline"
                               >
-                                <Calendar className="h-3 w-3 text-[var(--accent)]" />
-                                Reagendar
+                                Ver painel completo →
                               </button>
+                            </div>
+
+                            {selected.notas.length > 0 && (
+                              <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                                {selected.notas.map((n) => (
+                                  <div
+                                    key={n.id}
+                                    className="rounded-lg border border-[#fed7aa] bg-[#fff7ed] p-2.5 text-xs space-y-1"
+                                  >
+                                    <p className="break-words text-[var(--ink)]">
+                                      {n.tipo !== 'Nota' && <strong>{n.tipo} · </strong>}
+                                      {n.text}
+                                    </p>
+                                    {n.audio && <audio controls src={n.audio} className="w-full h-8" />}
+                                    <span className="text-[10px] text-[#c2410c] font-mono-num block">
+                                      {n.t} · {assignedAgent}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="rounded-xl border border-[var(--line)] bg-[var(--note)] overflow-hidden">
+                              <div className="flex items-center gap-1.5 p-1.5 border-b border-[var(--line)]">
+                                <select
+                                  id="note-type"
+                                  value={noteType}
+                                  onChange={(e) => setNoteType(e.target.value)}
+                                  aria-label="Tipo de nota"
+                                  className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px]"
+                                >
+                                  <option>Nota</option>
+                                  <option>Falta com custo</option>
+                                  <option>Falta sem custo</option>
+                                </select>
+                                <select
+                                  aria-label="Visibilidade"
+                                  className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px]"
+                                >
+                                  <option>Público</option>
+                                  <option>Privado</option>
+                                </select>
+                              </div>
+
+                              <textarea
+                                id="note-text"
+                                rows={2}
+                                value={noteText}
+                                onChange={(e) => setNoteText(e.target.value)}
+                                placeholder="Escreva a nota interna. Ex.: Liguei às 14:10, não atendeu."
+                                className="w-full bg-transparent p-2 text-xs resize-y focus:outline-none"
+                              />
+
+                              <div className="flex flex-wrap items-center gap-1.5 p-1.5 border-t border-[var(--line)]">
+                                <label className="relative overflow-hidden inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold cursor-pointer">
+                                  <Mic className="h-3 w-3" />
+                                  Áudio
+                                  <input
+                                    type="file"
+                                    accept="audio/*"
+                                    capture="user"
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0];
+                                      if (f) {
+                                        setPendingAudio({
+                                          url: URL.createObjectURL(f),
+                                          name: f.name,
+                                        });
+                                      }
+                                    }}
+                                    className="absolute inset-0 opacity-0 cursor-pointer"
+                                  />
+                                </label>
+                                <span className="text-[10px] text-[var(--muted)] flex-1 truncate">
+                                  {pendingAudio ? `${pendingAudio.name} anexado` : ''}
+                                </span>
+                                <button
+                                  type="button"
+                                  data-coach="note-add"
+                                  onClick={handleAddNote}
+                                  className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-2.5 py-1 text-[11px] font-semibold"
+                                >
+                                  Adicionar Nota
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 2. NOTAS (Todas | Equipe | Sistema | Resumo) */}
+                      {rightRailTab === 'notes' && (
+                        <div className="flex-1 flex flex-col">
+                          <div className="grid grid-cols-4 border-b border-[var(--line)] text-xs font-medium text-[var(--muted)]">
+                            {(
+                              [
+                                ['todas', 'Todas'],
+                                ['equipe', 'Equipe'],
+                                ['sistema', 'Sistema'],
+                                ['resumo', 'Resumo'],
+                              ] as const
+                            ).map(([k, label]) => (
+                              <button
+                                key={k}
+                                type="button"
+                                onClick={() => setNotesTab(k)}
+                                className={`py-2.5 text-center border-b-2 transition-colors ${
+                                  notesTab === k
+                                    ? 'border-[#0e5a36] text-[#0e5a36] font-semibold'
+                                    : 'border-transparent hover:text-[var(--ink)]'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="p-3.5 space-y-3 flex-1">
+                            {notesTab !== 'resumo' && (
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs text-[var(--ink)]">
+                                  Abrir as notas minimizadas
+                                </span>
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={notesMinimized}
+                                  onClick={() => setNotesMinimized((v) => !v)}
+                                  className={`h-5 w-9 rounded-full p-0.5 transition-colors flex items-center ${
+                                    notesMinimized ? 'bg-[#0e5a36] justify-end' : 'bg-[#cbd5e1] justify-start'
+                                  }`}
+                                >
+                                  <span className="h-4 w-4 rounded-full bg-white shadow-xs" />
+                                </button>
+                              </div>
+                            )}
+
+                            {notesTab === 'resumo' ? (
+                              <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 space-y-2 text-xs">
+                                <strong className="text-[var(--ink)] block">
+                                  Resumo do Atendimento · {selected.first}
+                                </strong>
+                                <p className="text-[var(--muted)] leading-relaxed">
+                                  {selected.isMed
+                                    ? `Médico parceiro em ${shortDept(selected.dept)}.`
+                                    : `Paciente ${selected.tipo} (${selected.proc}) agendado com ${selected.medico} para ${dateBr} às ${selected.hora}.`}
+                                </p>
+                                <div className="flex items-center justify-between pt-1 border-t border-[var(--line)] text-[11px]">
+                                  <span className="text-[var(--muted)]">Notas da equipe:</span>
+                                  <strong className="font-mono-num">{selected.notas.length}</strong>
+                                </div>
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="text-[var(--muted)]">Eventos do sistema:</span>
+                                  <strong className="font-mono-num">{systemNotes.length}</strong>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="space-y-2.5">
+                                {/* Team Notes (Orange cards matching screenshot) */}
+                                {(notesTab === 'todas' || notesTab === 'equipe') &&
+                                  selected.notas.map((n) => (
+                                    <div
+                                      key={n.id}
+                                      className="rounded-xl border border-[#fed7aa] bg-[#fff7ed] p-3 space-y-2 text-xs"
+                                    >
+                                      <div className="flex items-start justify-between gap-2">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                          <div className="h-7 w-7 rounded-full bg-[#fed7aa] text-[#9a3412] font-bold text-[10px] grid place-items-center shrink-0">
+                                            {initials(assignedAgent)}
+                                          </div>
+                                          <div className="min-w-0">
+                                            <strong className="text-[#c2410c] font-semibold block truncate">
+                                              {assignedAgent}
+                                            </strong>
+                                            <span className="text-[11px] text-[var(--muted)] block truncate">
+                                              {shortDept(selected.dept)}
+                                            </span>
+                                          </div>
+                                        </div>
+                                        <MoreVertical className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
+                                      </div>
+
+                                      {!notesMinimized && (
+                                        <p className="text-[12px] text-[var(--ink)] leading-relaxed break-words">
+                                          {n.tipo !== 'Nota' && <strong>{n.tipo}: </strong>}
+                                          {n.text}
+                                        </p>
+                                      )}
+                                      {n.audio && !notesMinimized && (
+                                        <audio controls src={n.audio} className="w-full h-8" />
+                                      )}
+
+                                      <div className="flex items-center justify-between text-[11px]">
+                                        <span className="inline-flex items-center gap-1 text-[#c2410c] font-medium">
+                                          <Globe className="h-3 w-3" />
+                                          <span>Público</span>
+                                        </span>
+                                        <span className="text-[var(--muted)] font-mono-num">
+                                          {dateBr}, {n.t}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  ))}
+
+                                {/* System API Notes (Blue/slate cards matching screenshot) */}
+                                {(notesTab === 'todas' || notesTab === 'sistema') &&
+                                  systemNotes.map((sn) => (
+                                    <div
+                                      key={sn.id}
+                                      className="rounded-xl border border-[#c7d2fe]/70 bg-[#f8fafc] p-3 space-y-2 text-xs"
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                          <div className="h-7 w-7 rounded-full bg-[#e2e8f0] text-[#64748b] grid place-items-center shrink-0">
+                                            <Monitor className="h-3.5 w-3.5" />
+                                          </div>
+                                          <strong className="text-[var(--ink)] font-semibold truncate">
+                                            Gerada pelo sistema
+                                          </strong>
+                                        </div>
+                                        <MoreVertical className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
+                                      </div>
+
+                                      {!notesMinimized && (
+                                        <p className="text-[12px] text-[var(--ink)] leading-relaxed">
+                                          {sn.text}
+                                        </p>
+                                      )}
+
+                                      <div className="flex items-center justify-between text-[11px]">
+                                        <span className="inline-flex items-center gap-1 text-[#3b82f6] font-medium">
+                                          <Monitor className="h-3 w-3" />
+                                          <span>Sistema</span>
+                                        </span>
+                                        <span className="text-[var(--muted)] font-mono-num">
+                                          {sn.timestamp}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  ))}
+                              </div>
+                            )}
+
+                            {/* Quick Add Note inside Notas Panel */}
+                            <div className="rounded-xl border border-[var(--line)] bg-[var(--note)] p-2.5 space-y-2">
+                              <textarea
+                                rows={2}
+                                value={noteText}
+                                onChange={(e) => setNoteText(e.target.value)}
+                                placeholder="Registrar nova nota da equipe..."
+                                className="w-full bg-transparent text-xs resize-none focus:outline-none"
+                              />
+                              <div className="flex items-center justify-end">
+                                <button
+                                  type="button"
+                                  onClick={handleAddNote}
+                                  className="rounded-lg bg-[#0e5a36] text-white px-3 py-1 text-[11px] font-semibold hover:brightness-110"
+                                >
+                                  Salvar nota
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 3. DIÁLOGOS */}
+                      {rightRailTab === 'dialogs' && (
+                        <div className="flex-1 flex flex-col divide-y divide-[var(--line)]">
+                          <div className="p-3.5">
+                            <div className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2">
+                              <Search className="h-4 w-4 text-[var(--muted)] shrink-0" />
+                              <input
+                                type="text"
+                                value={dialogSearch}
+                                onChange={(e) => setDialogSearch(e.target.value)}
+                                placeholder="Pesquisar dialogo"
+                                className="w-full bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none"
+                              />
+                              {dialogSearch && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDialogSearch('')}
+                                  className="text-[var(--muted)] hover:text-[var(--ink)]"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="p-3.5 space-y-2.5">
+                            <button
+                              type="button"
+                              onClick={() => setFavoritosOpen((o) => !o)}
+                              className="w-full flex items-center justify-between text-xs font-bold text-[var(--ink)]"
+                            >
+                              <span className="inline-flex items-center gap-2">
+                                <Star className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                <span>Favoritos</span>
+                              </span>
+                              {favoritosOpen ? (
+                                <ChevronUp className="h-3.5 w-3.5 text-[var(--muted)]" />
+                              ) : (
+                                <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" />
+                              )}
+                            </button>
+
+                            {favoritosOpen && (
+                              <div className="rounded-2xl bg-[var(--surface-2)] p-2 divide-y divide-[var(--line)]/60">
+                                {filteredDialogs.length > 0 ? (
+                                  filteredDialogs.map((dlg) => (
+                                    <button
+                                      key={dlg}
+                                      type="button"
+                                      onClick={() => applyFavoriteDialog(dlg)}
+                                      className="w-full px-2 py-2.5 text-left text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface)] rounded-lg flex items-center gap-2.5 transition-colors"
+                                    >
+                                      <MoreVertical className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
+                                      <span className="leading-snug">{dlg}</span>
+                                    </button>
+                                  ))
+                                ) : (
+                                  <p className="p-3 text-xs text-[var(--muted)] text-center">
+                                    Nenhum diálogo encontrado.
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 4. HISTÓRICO (Todos | Delegação | Disparos) */}
+                      {rightRailTab === 'history' && (
+                        <div className="flex-1 flex flex-col">
+                          <div className="grid grid-cols-3 border-b border-[var(--line)] text-xs font-medium text-[var(--muted)]">
+                            {(
+                              [
+                                ['todos', 'Todos'],
+                                ['delegacao', 'Delegação'],
+                                ['disparos', 'Disparos'],
+                              ] as const
+                            ).map(([k, label]) => (
+                              <button
+                                key={k}
+                                type="button"
+                                onClick={() => setHistoryTab(k)}
+                                className={`py-2.5 text-center border-b-2 transition-colors ${
+                                  historyTab === k
+                                    ? 'border-[#0e5a36] text-[#0e5a36] font-semibold'
+                                    : 'border-transparent hover:text-[var(--ink)]'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="p-3.5 space-y-4">
+                            {[
+                              {
+                                id: 'h-read',
+                                kind: 'delegacao' as const,
+                                icon: 'eye' as const,
+                                ts: `${dateBr}, 08:17`,
+                                title: 'Marcado como lido',
+                                actor: assignedAgent,
+                                desc: 'Chat marcado como lido',
+                              },
+                              {
+                                id: 'h-dept',
+                                kind: 'delegacao' as const,
+                                icon: 'user' as const,
+                                ts: `${dateBr}, 08:10`,
+                                title: 'Departamento atribuído',
+                                actor: 'Diálogo "API | Lembrete 10m - Paciente"',
+                                desc: `Departamento "${selected.dept}" atribuído (alteração feita via diálogo "API | Lembrete 10m - Paciente")`,
+                              },
+                              {
+                                id: 'h-resp',
+                                kind: 'delegacao' as const,
+                                icon: 'user' as const,
+                                ts: `${dateBr}, 08:10`,
+                                title: 'Responsável atribuído',
+                                actor: assignedAgent,
+                                desc: `Usuário responsável "${assignedAgent}" atribuído (alteração feita via diálogo "API | Lembrete 10m - Paciente")`,
+                              },
+                              {
+                                id: 'h-zap1',
+                                kind: 'disparos' as const,
+                                icon: 'zap' as const,
+                                ts: `${dateBr}, 08:10`,
+                                title: 'Diálogo acionado',
+                                actor: 'Diálogo "API | Lembrete 10m - Paciente"',
+                                desc: '',
+                                hasLink: true,
+                              },
+                              ...selected.notas.map((n, ni) => ({
+                                id: `h-note-${n.id}`,
+                                kind: 'delegacao' as const,
+                                icon: 'note' as const,
+                                ts: `${dateBr}, ${n.t}`,
+                                title: 'Nota adicionada',
+                                actor: ni === 0 ? assignedAgent : 'Isabel Bach',
+                                desc: 'Nota criada no chat',
+                                hasLink: false,
+                              })),
+                              {
+                                id: 'h-zap2',
+                                kind: 'disparos' as const,
+                                icon: 'zap' as const,
+                                ts: `${dateBr}, 07:02`,
+                                title: 'Diálogo acionado',
+                                actor: 'Diálogo "API | Anamnese já respondida"',
+                                desc: '',
+                                hasLink: true,
+                              },
+                            ]
+                              .filter((ev) => historyTab === 'todos' || ev.kind === historyTab)
+                              .map((ev, idx, arr) => (
+                                <div key={ev.id} className="relative flex gap-2.5 text-xs">
+                                  {idx < arr.length - 1 && (
+                                    <span
+                                      aria-hidden="true"
+                                      className="absolute left-3 top-6 bottom-[-18px] w-px bg-[var(--line)]"
+                                    />
+                                  )}
+                                  <div className="h-6 w-6 rounded-full bg-[var(--surface)] border border-[var(--line)] text-[var(--muted)] grid place-items-center shrink-0 z-10">
+                                    {ev.icon === 'eye' ? (
+                                      <Eye className="h-3.5 w-3.5" />
+                                    ) : ev.icon === 'user' ? (
+                                      <UserCheck className="h-3.5 w-3.5" />
+                                    ) : ev.icon === 'zap' ? (
+                                      <Zap className="h-3.5 w-3.5" />
+                                    ) : (
+                                      <Pencil className="h-3 w-3" />
+                                    )}
+                                  </div>
+                                  <div className="min-w-0 flex-1 space-y-0.5 pb-1">
+                                    <span className="text-[11px] text-[var(--muted)] font-mono-num block">
+                                      {ev.ts}
+                                    </span>
+                                    <p className="text-[var(--ink)] leading-snug">
+                                      <strong>{ev.title}</strong> -{' '}
+                                      <span className="text-[var(--muted)]">{ev.actor}</span>
+                                    </p>
+                                    {ev.desc && (
+                                      <p className="text-[11px] text-[var(--muted)] leading-relaxed">
+                                        {ev.desc}
+                                      </p>
+                                    )}
+                                    {ev.hasLink && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setRightRailTab('dialogs')}
+                                        className="text-[11px] font-bold text-[#0e5a36] hover:underline pt-0.5"
+                                      >
+                                        Ver diálogo
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 5. ATRIBUTOS */}
+                      {rightRailTab === 'attributes' && (
+                        <div className="p-3.5 space-y-3 text-xs">
+                          {[
+                            { label: 'Usuário', val: userAttrId },
+                            { label: 'Negociação', val: negAttrId },
+                            { label: 'Pagamento Consulta', val: payUuid, mono: true },
+                            { label: 'Nome Completo', val: selected.nome },
+                            { label: 'Nome Paciente', val: selected.first },
+                            { label: 'Médico', val: selected.isMed ? '—' : selected.medico },
+                            { label: 'Data Consulta', val: dateBr },
+                            { label: 'Horário Consulta', val: selected.hora },
+                          ].map((row) => (
+                            <div
+                              key={row.label}
+                              className="grid grid-cols-[120px_1fr] gap-2 items-start"
+                            >
+                              <span className="text-[var(--muted)] leading-snug">{row.label}</span>
+                              <span
+                                className={`text-[var(--ink)] break-all leading-snug ${
+                                  row.mono ? 'font-mono-num text-[11px]' : ''
+                                }`}
+                              >
+                                {row.val}
+                              </span>
+                            </div>
+                          ))}
+
+                          {[
+                            {
+                              label: 'Link Negociação',
+                              preview: `https://click...`,
+                              full: `https://crm.clickcannabis.com/negociacao/${negAttrId}`,
+                            },
+                            {
+                              label: 'Link Consulta',
+                              preview: `https://click...`,
+                              full: currentLinks.consulta,
+                            },
+                            {
+                              label: 'Link Agendamento',
+                              preview: `https://click...`,
+                              full: `https://clickcannabis.com/agendar/${userAttrId}`,
+                            },
+                            {
+                              label: 'Link Anamnese',
+                              preview: `v2/15fbf08...`,
+                              full: `https://anamnese.clickcannabis.com/v2/15fbf08-${userAttrId}`,
+                            },
+                            {
+                              label: 'Link Prescrição',
+                              preview: `https://crm...`,
+                              full: `https://crm.clickcannabis.com/prescricao/${negAttrId}`,
+                            },
+                          ].map((lnk) => (
+                            <div
+                              key={lnk.label}
+                              className="grid grid-cols-[120px_1fr] gap-2 items-center"
+                            >
+                              <span className="text-[var(--muted)]">{lnk.label}</span>
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const l = buildConsultationLinks(selected.proc);
-                                  handleForwardResource(
-                                    `Olá, ${selected.first}! Segue o link da sua consulta com ${selected.medico} (${selected.data.replaceAll('-', '/')} às ${selected.hora}):\n${l.consulta}`,
-                                    'Link de consulta'
-                                  );
+                                  if (lnk.label === 'Link Negociação') {
+                                    setNegOpen(true);
+                                  } else {
+                                    void navigator.clipboard?.writeText(lnk.full);
+                                    onToast(`${lnk.label} copiado: ${lnk.full}`);
+                                  }
                                 }}
-                                className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                                className="w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 flex items-center justify-between gap-1.5 text-[var(--ink)] hover:border-[#0e5a36] transition-colors"
                               >
-                                <Link2 className="h-3 w-3 text-[var(--accent)]" />
-                                Link consulta
+                                <span className="truncate font-mono-num text-[11px]">
+                                  {lnk.preview}
+                                </span>
+                                <ExternalLink className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
                               </button>
+                            </div>
+                          ))}
+
+                          <div className="grid grid-cols-[120px_1fr] gap-2 items-center pt-1">
+                            <span className="text-[var(--muted)]">Código Rastreio</span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 font-mono-num text-[11px] text-[var(--ink)] truncate">
+                                {trackingCode}
+                              </span>
                               <button
                                 type="button"
+                                title="Copiar código de rastreio"
+                                aria-label="Copiar código de rastreio"
                                 onClick={() => {
-                                  const l = buildConsultationLinks(selected.proc);
-                                  handleForwardResource(
-                                    `Olá, ${selected.first}! Segue o link de convidado para a consulta de ${selected.data.replaceAll('-', '/')} às ${selected.hora}:\n${l.convidado}`,
-                                    'Link de convidado'
-                                  );
+                                  void navigator.clipboard?.writeText(trackingCode);
+                                  onToast(`Código ${trackingCode} copiado!`);
                                 }}
-                                className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                                className="h-8 w-8 rounded-lg border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[var(--muted)] hover:text-[#0e5a36] hover:border-[#0e5a36] shrink-0"
                               >
-                                <Users className="h-3 w-3 text-[var(--accent)]" />
-                                Convidado
+                                <Copy className="h-3.5 w-3.5" />
                               </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 6. MÍDIAS (Mídias | Documentos | Figurinhas) */}
+                      {rightRailTab === 'media' && (
+                        <div className="flex-1 flex flex-col">
+                          <div className="grid grid-cols-3 border-b border-[var(--line)] text-xs font-medium text-[var(--muted)]">
+                            {(
+                              [
+                                ['midias', 'Mídias'],
+                                ['documentos', 'Documentos'],
+                                ['figurinhas', 'Figurinhas'],
+                              ] as const
+                            ).map(([k, label]) => (
                               <button
+                                key={k}
                                 type="button"
-                                onClick={() => {
-                                  const l = buildConsultationLinks(selected.proc);
-                                  handleForwardResource(
-                                    `Olá, ${selected.first}! Seguem as Notas Fiscais da sua consulta com ${selected.medico} (Total R$ 50,00):\n• NF Médico (${l.nfMedicoNumero} · R$ 45,00): ${l.nfMedicoLink}\n• NF ClickCannabis (${l.nfClickNumero} · R$ 5,00): ${l.nfClickLink}`,
-                                    'Nota fiscal'
-                                  );
-                                }}
-                                className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] py-1.5 px-2 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                                onClick={() => setMediaTab(k)}
+                                className={`py-2.5 text-center border-b-2 transition-colors ${
+                                  mediaTab === k
+                                    ? 'border-[#0e5a36] text-[#0e5a36] font-semibold'
+                                    : 'border-transparent hover:text-[var(--ink)]'
+                                }`}
                               >
-                                <Receipt className="h-3 w-3 text-[var(--accent)]" />
-                                NF R$ 45+5
+                                {label}
                               </button>
+                            ))}
+                          </div>
+
+                          {mediaTab === 'midias' && (
+                            <div className="divide-y divide-[var(--line)]">
+                              <div className="p-3.5 space-y-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setMediaThisMonthOpen((o) => !o)}
+                                  className="w-full flex items-center justify-between text-xs font-bold text-[var(--ink)]"
+                                >
+                                  <span>Neste mês</span>
+                                  {mediaThisMonthOpen ? (
+                                    <ChevronUp className="h-4 w-4 text-[var(--muted)]" />
+                                  ) : (
+                                    <ChevronDown className="h-4 w-4 text-[var(--muted)]" />
+                                  )}
+                                </button>
+
+                                {mediaThisMonthOpen && (
+                                  <div className="grid grid-cols-3 gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => onToast('Áudio do paciente (0:18) reproduzido.')}
+                                      className="aspect-square rounded-xl bg-[var(--surface-2)] border border-[var(--line)]/60 grid place-items-center text-[var(--muted)] hover:border-[#0e5a36] hover:text-[#0e5a36] transition-colors"
+                                      title="Áudio 0:18"
+                                    >
+                                      <Mic className="h-5 w-5" />
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="p-3.5 space-y-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setMediaPrevMonthOpen((o) => !o)}
+                                  className="w-full flex items-center justify-between text-xs font-bold text-[var(--ink)]"
+                                >
+                                  <span>Setembro</span>
+                                  {mediaPrevMonthOpen ? (
+                                    <ChevronUp className="h-4 w-4 text-[var(--muted)]" />
+                                  ) : (
+                                    <ChevronDown className="h-4 w-4 text-[var(--muted)]" />
+                                  )}
+                                </button>
+
+                                {mediaPrevMonthOpen && (
+                                  <div className="grid grid-cols-3 gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => onToast('Comprovante de pagamento aberto.')}
+                                      className="aspect-square rounded-xl border border-[var(--line)] overflow-hidden bg-white p-1.5 flex flex-col justify-between text-left hover:border-[#0e5a36]"
+                                    >
+                                      <div className="h-4 w-full rounded-xs bg-[#0369a1] text-[7px] text-white font-bold px-1 flex items-center">
+                                        PIX
+                                      </div>
+                                      <span className="text-[8px] text-[var(--muted)] font-mono-num">
+                                        R$ 50,00
+                                      </span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => onToast('Comprovante bancário aberto.')}
+                                      className="aspect-square rounded-xl border border-[var(--line)] overflow-hidden bg-white p-1.5 flex flex-col justify-center gap-1 hover:border-[#0e5a36]"
+                                    >
+                                      <div className="h-2.5 w-full rounded-xs bg-[#e0e7ff]" />
+                                      <div className="h-1.5 w-3/4 rounded-xs bg-[#f1f5f9]" />
+                                      <div className="h-1.5 w-1/2 rounded-xs bg-[#f1f5f9]" />
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => onToast('Áudio enviado pelo paciente (0:42).')}
+                                      className="aspect-square rounded-xl bg-[var(--surface-2)] border border-[var(--line)]/60 grid place-items-center text-[var(--muted)] hover:border-[#0e5a36]"
+                                    >
+                                      <Mic className="h-5 w-5" />
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => onToast('Foto da caixa TriStar entregue.')}
+                                      className="aspect-square rounded-xl border border-[#b48a5a]/40 bg-[#d6b388]/30 p-1.5 flex flex-col items-center justify-center text-[9px] font-bold text-[#6b4423] hover:border-[#0e5a36]"
+                                    >
+                                      <span>TriStar ★</span>
+                                      <span className="text-[8px] font-normal">Entrega</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => onToast('Extrato de horários da agenda.')}
+                                      className="aspect-square rounded-xl border border-[var(--line)] bg-white p-1.5 flex flex-col justify-between hover:border-[#0e5a36]"
+                                    >
+                                      {[1, 2, 3, 4].map((n) => (
+                                        <div key={n} className="flex items-center gap-1">
+                                          <span className="h-1.5 w-1.5 rounded-xs bg-[#1e293b]" />
+                                          <span className="h-1 flex-1 bg-[#e2e8f0]" />
+                                        </div>
+                                      ))}
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => onToast('Receita / Orçamento ClickCannabis.')}
+                                      className="aspect-square rounded-xl border border-[var(--line)] bg-white p-1.5 flex flex-col justify-between hover:border-[#0e5a36]"
+                                    >
+                                      <div className="h-3 w-full rounded-xs bg-[#14532d]" />
+                                      <div className="space-y-0.5">
+                                        <div className="h-1 w-full bg-[#cbd5e1]" />
+                                        <div className="h-1 w-2/3 bg-[#cbd5e1]" />
+                                      </div>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => onToast('Áudio da consulta (0:25).')}
+                                      className="aspect-square rounded-xl bg-[var(--surface-2)] border border-[var(--line)]/60 grid place-items-center text-[var(--muted)] hover:border-[#0e5a36]"
+                                    >
+                                      <Mic className="h-5 w-5" />
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => onToast('Folder informativo do óleo prescrito.')}
+                                      className="aspect-square rounded-xl border border-[#14532d]/40 bg-[#0d3b22] p-1.5 flex flex-col justify-between text-white hover:border-[#4cc77a]"
+                                    >
+                                      <span className="text-[8px] font-bold text-[#8fe89c]">CBD</span>
+                                      <span className="text-[8px] opacity-80">Guia de uso</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {mediaTab === 'documentos' && (
+                            <div className="p-3.5 space-y-2 text-xs">
+                              {[
+                                {
+                                  title: `Receita Médica · ${selected.first}.pdf`,
+                                  meta: `Assinada por ${selected.medico}`,
+                                  msg: `Olá, ${selected.first}! Segue sua receita médica emitida por ${selected.medico}:\n${currentLinks.consulta}`,
+                                },
+                                {
+                                  title: `NFS-e Médico (${currentLinks.nfMedicoNumero}).pdf`,
+                                  meta: 'Valor: R$ 45,00',
+                                  msg: `NFS-e Médico (${currentLinks.nfMedicoNumero} · R$ 45,00): ${currentLinks.nfMedicoLink}`,
+                                },
+                                {
+                                  title: `NFS-e ClickCannabis (${currentLinks.nfClickNumero}).pdf`,
+                                  meta: 'Valor: R$ 5,00',
+                                  msg: `NFS-e ClickCannabis (${currentLinks.nfClickNumero} · R$ 5,00): ${currentLinks.nfClickLink}`,
+                                },
+                              ].map((doc) => (
+                                <div
+                                  key={doc.title}
+                                  className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)]/50 p-2.5 flex items-center justify-between gap-2"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <FileText className="h-4 w-4 text-[#0e5a36] shrink-0" />
+                                    <div className="min-w-0">
+                                      <strong className="block truncate">{doc.title}</strong>
+                                      <span className="text-[11px] text-[var(--muted)] block truncate">
+                                        {doc.meta}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleForwardResource(doc.msg, doc.title)}
+                                    title="Enviar documento no chat"
+                                    className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold hover:border-[#0e5a36] shrink-0"
+                                  >
+                                    Enviar
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {mediaTab === 'figurinhas' && (
+                            <div className="p-3.5 grid grid-cols-3 gap-2">
+                              {[
+                                { label: '🌿 Click', send: '🌿' },
+                                { label: '✅ Tudo certo', send: '✅ Tudo certo por aqui!' },
+                                { label: '💚 Obrigado', send: '💚 Agradecemos o contato!' },
+                                { label: '📅 Agendado', send: '📅 Horário reservado!' },
+                                { label: '🩺 Consulta', send: '🩺 Link da consulta enviado!' },
+                                { label: '📦 Rastreio', send: '📦 Pedido em transporte!' },
+                              ].map((st) => (
+                                <button
+                                  key={st.label}
+                                  type="button"
+                                  onClick={() => handleForwardResource(st.send, 'Figurinha')}
+                                  className="aspect-square rounded-xl border border-[var(--line)] bg-[var(--surface-2)]/60 p-2 text-center text-[11px] font-semibold hover:border-[#0e5a36] grid place-items-center"
+                                >
+                                  {st.label}
+                                </button>
+                              ))}
                             </div>
                           )}
                         </div>
                       )}
-                    </div>
 
-                    {selected.key === 'solicitacoes' && (
-                      <div className="p-3.5 space-y-2">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                          Solicitação vinculada
-                        </p>
-                        {!selected.sol ? (
-                          <button
-                            type="button"
-                            data-coach="sol-new"
-                            onClick={() => onOpenSolModal(selected.id, 'new')}
-                            className="w-full rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] py-1.5 px-3 text-xs font-semibold"
-                          >
-                            Nova solicitação
-                          </button>
-                        ) : (
-                          <div className="space-y-2">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <StatusBadge tone="info">{selected.sol.st}</StatusBadge>
-                              <span className="text-xs text-[var(--muted)]">{selected.sol.tipo}</span>
-                              {selected.sol.urg && <StatusBadge tone="bad">Urgente</StatusBadge>}
+                      {/* 7. EXTENSÃO CRM (Home -> Orçamentos / Consultas) */}
+                      {rightRailTab === 'crm' && (
+                        <div className="flex-1 flex flex-col">
+                          {crmSubView === 'home' && (
+                            <div className="p-3.5 space-y-3.5">
+                              {/* Illustration Banner */}
+                              <div className="rounded-2xl border border-[var(--line)]/60 bg-[#f8fafc] px-4 py-6 text-center space-y-2.5">
+                                <span className="inline-block rounded-lg bg-[#111827] text-white text-[10px] font-semibold px-2.5 py-1 shadow-xs">
+                                  Tudo do CRM aqui
+                                </span>
+                                <div className="flex items-center justify-center gap-2">
+                                  <span className="h-9 w-9 rounded-xl bg-white border border-[var(--line)]/60 grid place-items-center text-[var(--muted)]">
+                                    <Calendar className="h-4 w-4" />
+                                  </span>
+                                  <span className="h-9 w-9 rounded-xl bg-white border border-[var(--line)]/60 grid place-items-center text-[var(--muted)]">
+                                    <ClipboardList className="h-4 w-4" />
+                                  </span>
+                                  <span className="h-12 w-12 rounded-2xl bg-[#15803d] text-white grid place-items-center shadow-md">
+                                    <Sparkles className="h-5 w-5" />
+                                  </span>
+                                  <span className="h-9 w-9 rounded-xl bg-white border border-[var(--line)]/60 grid place-items-center text-[var(--muted)]">
+                                    <Coins className="h-4 w-4" />
+                                  </span>
+                                  <span className="h-9 w-9 rounded-xl bg-white border border-[var(--line)]/60 grid place-items-center text-[var(--muted)]">
+                                    <Star className="h-4 w-4" />
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="text-center space-y-0.5 pt-1">
+                                <h4 className="text-base font-bold text-[var(--ink)]">
+                                  Tudo do paciente aqui
+                                </h4>
+                                <p className="text-xs text-[var(--muted)]">
+                                  Resolva sem trocar de tela
+                                </p>
+                              </div>
+
+                              {/* Card Orçamento */}
+                              <button
+                                type="button"
+                                onClick={() => setCrmSubView('orcamentos')}
+                                className="w-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3.5 text-left hover:border-[#0e5a36] transition-colors space-y-2 shadow-2xs"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2.5">
+                                    <span className="h-8 w-8 rounded-lg bg-[#ecfdf5] text-[#0e5a36] grid place-items-center">
+                                      <Coins className="h-4 w-4" />
+                                    </span>
+                                    <strong className="text-sm font-bold text-[var(--ink)]">
+                                      Orçamento
+                                    </strong>
+                                  </div>
+                                  <ChevronRight className="h-4 w-4 text-[var(--muted)]" />
+                                </div>
+                                <p className="text-xs text-[var(--muted)] leading-relaxed">
+                                  Gere orçamento para o lead de forma facilitada e integrada.
+                                </p>
+                              </button>
+
+                              {/* Card Consulta */}
+                              <button
+                                type="button"
+                                onClick={() => setCrmSubView('consultas')}
+                                className="w-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3.5 text-left hover:border-[#0e5a36] transition-colors space-y-2 shadow-2xs"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2.5">
+                                    <span className="h-8 w-8 rounded-lg bg-[#ecfdf5] text-[#0e5a36] grid place-items-center">
+                                      <ClipboardList className="h-4 w-4" />
+                                    </span>
+                                    <strong className="text-sm font-bold text-[var(--ink)]">
+                                      Consulta
+                                    </strong>
+                                  </div>
+                                  <ChevronRight className="h-4 w-4 text-[var(--muted)]" />
+                                </div>
+                                <p className="text-xs text-[var(--muted)] leading-relaxed">
+                                  Gerencie e agende novas consultas para seu lead em poucos minutos.
+                                </p>
+                              </button>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => onOpenSolModal(selected.id, 'edit')}
-                              className="w-full rounded-lg border border-[var(--line)] py-1.5 px-3 text-xs font-semibold hover:border-[var(--accent)]"
-                            >
-                              Editar solicitação
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                          )}
 
-                    {/* Diálogos Favoritos */}
-                    <div className="p-3.5 space-y-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setFavoritosOpen((o) => !o)}
-                        className="w-full flex items-center justify-between text-xs font-bold text-[var(--ink)]"
-                      >
-                        <span className="inline-flex items-center gap-2">
-                          <MessageSquare className="h-3.5 w-3.5 text-[var(--muted)]" />
-                          <span>Diálogos Favoritos</span>
-                        </span>
-                        {favoritosOpen ? (
-                          <ChevronUp className="h-3.5 w-3.5 text-[var(--muted)]" />
-                        ) : (
-                          <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" />
-                        )}
-                      </button>
+                          {/* CRM -> CONSULTAS */}
+                          {crmSubView === 'consultas' && (
+                            <div className="flex-1 flex flex-col">
+                              <div className="p-3.5 space-y-3">
+                                <button
+                                  type="button"
+                                  onClick={() => setCrmSubView('home')}
+                                  className="flex items-start gap-2 text-left group"
+                                >
+                                  <ChevronLeft className="h-4 w-4 text-[var(--muted)] group-hover:text-[var(--ink)] mt-0.5 shrink-0" />
+                                  <div>
+                                    <strong className="text-sm font-bold text-[var(--ink)] block">
+                                      Consultas
+                                    </strong>
+                                    <span className="text-xs text-[var(--muted)] block">
+                                      Todas as consultas do contato.
+                                    </span>
+                                  </div>
+                                </button>
 
-                      {favoritosOpen && (
-                        <div className="rounded-xl bg-[var(--surface-2)]/70 p-2 space-y-1.5">
-                          {[
-                            'PAUSAR REMARKETING',
-                            'Pausar Remarketing',
-                            'Pix pagamento consulta - SEM CPF',
-                            'Mensagem Direta | Link Anamnese',
-                          ].map((fav) => (
-                            <button
-                              key={fav}
-                              type="button"
-                              onClick={() => applyFavoriteDialog(fav)}
-                              className="w-full rounded-lg bg-[var(--surface)] border border-[var(--line)]/70 px-2.5 py-2 text-left text-[11px] font-medium text-[var(--ink)] hover:border-[var(--accent)] flex items-center gap-2 transition-colors"
-                            >
-                              <MoreVertical className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
-                              <span className="truncate">{fav}</span>
-                            </button>
-                          ))}
+                                <div className="flex items-center gap-2 relative">
+                                  <button
+                                    type="button"
+                                    onClick={() => setNegOpen(true)}
+                                    title="Abrir agenda completa"
+                                    className="h-9 w-9 rounded-xl border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[var(--muted)] hover:border-[#0e5a36] hover:text-[#0e5a36] shrink-0"
+                                  >
+                                    <Calendar className="h-4 w-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setNewConsultaOpen((o) => !o)}
+                                    className="flex-1 h-9 rounded-xl bg-[#0e5a36] text-white text-xs font-semibold flex items-center justify-center gap-1.5 hover:brightness-110"
+                                  >
+                                    <span>Nova consulta</span>
+                                    <ChevronDown className="h-3.5 w-3.5" />
+                                  </button>
+
+                                  {newConsultaOpen && (
+                                    <div className="absolute right-0 top-full mt-1 w-56 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 z-30">
+                                      {(['Primeira', 'Recorrência'] as const).map((t) => (
+                                        <button
+                                          key={t}
+                                          type="button"
+                                          onClick={() => {
+                                            setNewConsultaOpen(false);
+                                            setNegOpen(true);
+                                            onToast(`Iniciando agendamento (${t}) — R$ 50,00.`);
+                                          }}
+                                          className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-[var(--accent-soft)]"
+                                        >
+                                          {t === 'Primeira' ? 'Primeira consulta' : 'Recorrência'} (R$
+                                          50,00)
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-2 border-b border-[var(--line)] text-xs font-medium text-[var(--muted)]">
+                                <button
+                                  type="button"
+                                  onClick={() => setCrmConsultasTab('agendamentos')}
+                                  className={`py-2.5 text-center border-b-2 ${
+                                    crmConsultasTab === 'agendamentos'
+                                      ? 'border-[#0e5a36] text-[#0e5a36] font-semibold'
+                                      : 'border-transparent hover:text-[var(--ink)]'
+                                  }`}
+                                >
+                                  Agendamentos
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setCrmConsultasTab('pagamentos')}
+                                  className={`py-2.5 text-center border-b-2 ${
+                                    crmConsultasTab === 'pagamentos'
+                                      ? 'border-[#0e5a36] text-[#0e5a36] font-semibold'
+                                      : 'border-transparent hover:text-[var(--ink)]'
+                                  }`}
+                                >
+                                  Pagamentos
+                                </button>
+                              </div>
+
+                              <div className="p-3.5 space-y-3 text-xs">
+                                {crmConsultasTab === 'agendamentos' ? (
+                                  <>
+                                    {[
+                                      {
+                                        id: `327${String(600 + (numSeed % 99))}`,
+                                        status:
+                                          selected.status === 'Confirmada'
+                                            ? 'Em andamento'
+                                            : selected.status || 'Em andamento',
+                                        toneClass:
+                                          'bg-[#e0f2fe] text-[#0369a1] border border-[#bae6fd]',
+                                        medico: selected.isMed ? 'Marden Philipe Medeiros Silva' : selected.medico,
+                                        dataHora: `${dateBr} às ${selected.hora}`,
+                                        paid: selected.status === 'Confirmada',
+                                      },
+                                      {
+                                        id: `283${String(10 + (numSeed % 89))}`,
+                                        status: 'Realizada',
+                                        toneClass:
+                                          'bg-[#dcfce7] text-[#15803d] border border-[#bbf7d0]',
+                                        medico: 'Douglas Antônio Bissani',
+                                        dataHora: '29/09/2026 às 09:40',
+                                        paid: true,
+                                      },
+                                    ].map((c) => (
+                                      <div
+                                        key={c.id}
+                                        className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5 space-y-2"
+                                      >
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="text-[11px] font-mono-num text-[var(--muted)]">
+                                            ID #{c.id}
+                                          </span>
+                                          <div className="flex items-center gap-1.5">
+                                            <span
+                                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${c.toneClass}`}
+                                            >
+                                              {c.status}
+                                            </span>
+                                            <button
+                                              type="button"
+                                              onClick={() => setNegOpen(true)}
+                                              aria-label="Opções da consulta"
+                                              className="text-[var(--muted)] hover:text-[var(--ink)]"
+                                            >
+                                              <MoreVertical className="h-3.5 w-3.5" />
+                                            </button>
+                                          </div>
+                                        </div>
+
+                                        <div>
+                                          <span className="text-[11px] text-[var(--muted)] block">
+                                            Médico responsável
+                                          </span>
+                                          <strong className="text-sm font-bold text-[var(--ink)] block mt-0.5">
+                                            {c.medico}
+                                          </strong>
+                                        </div>
+
+                                        <div className="flex items-center gap-1.5 text-[11px] text-[var(--muted)] font-mono-num">
+                                          <span>{c.dataHora}</span>
+                                          <span>•</span>
+                                          <CreditCard
+                                            className={`h-3.5 w-3.5 ${
+                                              c.paid ? 'text-[#15803d]' : 'text-[var(--muted)]'
+                                            }`}
+                                          />
+                                        </div>
+
+                                        <button
+                                          type="button"
+                                          onClick={() => setNegOpen(true)}
+                                          className="w-full pt-1 text-center text-xs font-bold text-[#0e5a36] hover:underline inline-flex items-center justify-center gap-1"
+                                        >
+                                          <span>Mais detalhes</span>
+                                          <ExternalLink className="h-3 w-3" />
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </>
+                                ) : (
+                                  <div className="rounded-xl border border-[var(--line)] p-3.5 space-y-2.5">
+                                    <div className="flex items-center justify-between">
+                                      <strong className="text-xs text-[var(--ink)]">
+                                        Split Consulta (R$ 50,00)
+                                      </strong>
+                                      <StatusBadge
+                                        tone={selected.status === 'Confirmada' ? 'ok' : 'warn'}
+                                      >
+                                        {selected.status === 'Confirmada' ? 'Pago' : 'Pendente'}
+                                      </StatusBadge>
+                                    </div>
+                                    <div className="space-y-1 text-[11px] text-[var(--muted)]">
+                                      <div className="flex justify-between">
+                                        <span>Repasse Médico ({currentLinks.nfMedicoNumero}):</span>
+                                        <strong className="text-[var(--ink)] font-mono-num">
+                                          R$ 45,00
+                                        </strong>
+                                      </div>
+                                      <div className="flex justify-between">
+                                        <span>Taxa ClickCannabis ({currentLinks.nfClickNumero}):</span>
+                                        <strong className="text-[var(--ink)] font-mono-num">
+                                          R$ 5,00
+                                        </strong>
+                                      </div>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-1.5 pt-1">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          applyFavoriteDialog('Pix pagamento consulta - SEM CPF')
+                                        }
+                                        className="rounded-lg border border-[var(--line)] py-1.5 text-[11px] font-semibold hover:border-[#0e5a36]"
+                                      >
+                                        Enviar Pix
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleForwardResource(
+                                            `Notas Fiscais (Total R$ 50,00):\n• Médico (${currentLinks.nfMedicoNumero} · R$ 45,00): ${currentLinks.nfMedicoLink}\n• ClickCannabis (${currentLinks.nfClickNumero} · R$ 5,00): ${currentLinks.nfClickLink}`,
+                                            'Notas Fiscais'
+                                          )
+                                        }
+                                        className="rounded-lg bg-[#0e5a36] text-white py-1.5 text-[11px] font-semibold"
+                                      >
+                                        Enviar NFs
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* CRM -> ORÇAMENTOS */}
+                          {crmSubView === 'orcamentos' && (
+                            <div className="flex-1 flex flex-col p-3.5 space-y-3">
+                              <button
+                                type="button"
+                                onClick={() => setCrmSubView('home')}
+                                className="flex items-start gap-2 text-left group"
+                              >
+                                <ChevronLeft className="h-4 w-4 text-[var(--muted)] group-hover:text-[var(--ink)] mt-0.5 shrink-0" />
+                                <div>
+                                  <strong className="text-sm font-bold text-[var(--ink)] block">
+                                    Orçamentos
+                                  </strong>
+                                  <span className="text-xs text-[var(--muted)] block">
+                                    Todos orçamentos do contato.
+                                  </span>
+                                </div>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => setNewOrcOpen((o) => !o)}
+                                className="w-full h-9 rounded-xl bg-[#0e5a36] text-white text-xs font-semibold flex items-center justify-center gap-1.5 hover:brightness-110"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                                <span>Novo orçamento</span>
+                              </button>
+
+                              {newOrcOpen && (
+                                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 space-y-2 text-xs">
+                                  <input
+                                    type="text"
+                                    value={newOrcDesc}
+                                    onChange={(e) => setNewOrcDesc(e.target.value)}
+                                    placeholder="Descrição do produto/tratamento"
+                                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-xs"
+                                  />
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="text"
+                                      value={newOrcValor}
+                                      onChange={(e) => setNewOrcValor(e.target.value)}
+                                      placeholder="Valor (ex: 590,00)"
+                                      className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-mono-num"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const cleanVal = newOrcValor.trim() || '590,00';
+                                        const newId = String(160000 + Math.floor(Math.random() * 900));
+                                        setExtraOrcamentos((prev) => ({
+                                          ...prev,
+                                          [selected.id]: [
+                                            {
+                                              id: newId,
+                                              valor: cleanVal,
+                                              status: 'Em aberto',
+                                              dataHora: `${dateBr} às ${nowTime()}`,
+                                              criador: assignedAgent,
+                                              desc: newOrcDesc.trim() || 'Tratamento Canabidiol',
+                                            },
+                                            ...(prev[selected.id] || []),
+                                          ],
+                                        }));
+                                        setNewOrcOpen(false);
+                                        onToast(`Orçamento #${newId} (R$ ${cleanVal}) gerado!`);
+                                      }}
+                                      className="rounded-lg bg-[#0e5a36] text-white px-3 py-1.5 text-[11px] font-semibold"
+                                    >
+                                      Gerar
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+
+                              <div className="space-y-3 text-xs">
+                                {patientOrcamentos.map((orc) => {
+                                  const isExp = expandedOrcId === orc.id;
+                                  return (
+                                    <div
+                                      key={orc.id}
+                                      className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5 space-y-2"
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[11px] font-mono-num text-[var(--muted)]">
+                                          ID #{orc.id}
+                                        </span>
+                                        <span
+                                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                            orc.status === 'Confirmado'
+                                              ? 'bg-[#dcfce7] text-[#15803d] border border-[#bbf7d0]'
+                                              : 'bg-[#fef3c7] text-[#b45309] border border-[#fde68a]'
+                                          }`}
+                                        >
+                                          {orc.status}
+                                        </span>
+                                      </div>
+
+                                      <strong className="text-lg font-bold text-[var(--ink)] font-mono-num block">
+                                        R$ {orc.valor}
+                                      </strong>
+
+                                      <div className="text-[11px] text-[var(--muted)] space-y-0.5">
+                                        <span className="block font-mono-num">{orc.dataHora}</span>
+                                        <span className="block">Criado por: {orc.criador}</span>
+                                      </div>
+
+                                      {isExp && (
+                                        <div className="pt-1.5 border-t border-[var(--line)] space-y-2">
+                                          <p className="text-[11px] text-[var(--ink)]">{orc.desc}</p>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              handleForwardResource(
+                                                `Olá, ${selected.first}! Segue o orçamento #${orc.id} (${orc.desc}) no valor total de R$ ${orc.valor}.`,
+                                                `Orçamento #${orc.id}`
+                                              )
+                                            }
+                                            className="w-full rounded-lg bg-[#0e5a36] text-white py-1.5 text-[11px] font-semibold"
+                                          >
+                                            Enviar orçamento no chat
+                                          </button>
+                                        </div>
+                                      )}
+
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setExpandedOrcId(isExp ? null : orc.id)
+                                        }
+                                        className="w-full pt-1 text-center text-xs font-bold text-[#0e5a36] hover:underline inline-flex items-center justify-center gap-1"
+                                      >
+                                        <span>{isExp ? 'Recolher detalhes' : 'Mais detalhes'}</span>
+                                        <ExternalLink className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )}
-                    </div>
-
-                    {/* Notas Internas */}
-                    <div ref={notesSectionRef} className="p-3.5 space-y-2.5">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)] tabular-nums">
-                        Notas ({selected.notas.length})
-                      </p>
-
-                      <div className="space-y-1.5 max-h-44 overflow-y-auto">
-                        {selected.notas.length ? (
-                          selected.notas.map((n) => (
-                            <div
-                              key={n.id}
-                              className="rounded-lg bg-[var(--note)] p-2.5 text-xs space-y-1"
-                            >
-                              <p className="break-words">
-                                {n.tipo !== 'Nota' && <strong>{n.tipo} · </strong>}
-                                {n.text}
-                              </p>
-                              {n.audio && <audio controls src={n.audio} className="w-full h-8" />}
-                              <span className="text-[10px] text-[var(--muted)] font-mono-num block">
-                                {n.t} · você
-                              </span>
-                            </div>
-                          ))
-                        ) : (
-                          <p className="text-xs text-[var(--muted)]">
-                            Nenhuma nota ainda. Registre aqui todas as tentativas de contato.
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="rounded-xl border border-[var(--line)] bg-[var(--note)] overflow-hidden">
-                        <div className="flex items-center gap-1.5 p-1.5 border-b border-[var(--line)]">
-                          <select
-                            id="note-type"
-                            value={noteType}
-                            onChange={(e) => setNoteType(e.target.value)}
-                            aria-label="Tipo de nota"
-                            className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px]"
-                          >
-                            <option>Nota</option>
-                            <option>Falta com custo</option>
-                            <option>Falta sem custo</option>
-                          </select>
-                          <select
-                            aria-label="Visibilidade"
-                            className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px]"
-                          >
-                            <option>Público</option>
-                            <option>Privado</option>
-                          </select>
-                        </div>
-
-                        <textarea
-                          id="note-text"
-                          rows={2}
-                          value={noteText}
-                          onChange={(e) => setNoteText(e.target.value)}
-                          placeholder="Escreva a nota interna. Ex.: Liguei às 14:10, não atendeu."
-                          className="w-full bg-transparent p-2 text-xs resize-y focus:outline-none"
-                        />
-
-                        <div className="flex flex-wrap items-center gap-1.5 p-1.5 border-t border-[var(--line)]">
-                          <label className="relative overflow-hidden inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold cursor-pointer">
-                            <Mic className="h-3 w-3" />
-                            Áudio
-                            <input
-                              type="file"
-                              accept="audio/*"
-                              capture="user"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                if (f) {
-                                  setPendingAudio({ url: URL.createObjectURL(f), name: f.name });
-                                }
-                              }}
-                              className="absolute inset-0 opacity-0 cursor-pointer"
-                            />
-                          </label>
-                          <span className="text-[10px] text-[var(--muted)] flex-1 truncate">
-                            {pendingAudio ? `${pendingAudio.name} anexado` : ''}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setNoteText('');
-                              setPendingAudio(null);
-                            }}
-                            className="px-2 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--ink)]"
-                          >
-                            Cancelar
-                          </button>
-                          <button
-                            type="button"
-                            data-coach="note-add"
-                            onClick={handleAddNote}
-                            className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-2.5 py-1 text-[11px] font-semibold"
-                          >
-                            Adicionar Nota
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="p-6 text-center text-xs text-[var(--muted)] flex flex-col items-center justify-center h-full space-y-2">
-                    <Users className="h-6 w-6 text-[var(--muted)]" />
-                    <p>
-                      Selecione um contato na lista de Mensagens para ver os detalhes, notas e CRM.
-                    </p>
-                  </div>
-                )}
+                    </>
+                  );
+                })()
+              ) : (
+                <div className="p-6 text-center text-xs text-[var(--muted)] flex flex-col items-center justify-center h-full space-y-2">
+                  <Users className="h-6 w-6 text-[var(--muted)]" />
+                  <p>
+                    Selecione um contato na lista de Mensagens para ver os detalhes, notas e CRM.
+                  </p>
+                </div>
+              )}
             </aside>
 
-            {/* Coluna 4: Far-Right Vertical Mini Icon Rail */}
+            {/* Coluna 4: Far-Right Vertical Mini Icon Rail (7 Ícones + FAB Extensão CRM) */}
             <nav
               aria-label="Atalhos laterais ClickChat"
               className={`shrink-0 border-l border-[var(--line)] bg-[var(--surface)] flex flex-col items-center justify-between py-2.5 ${
@@ -3483,102 +4912,61 @@ export function SimulatorView({
                   <button
                     type="button"
                     onClick={() => setRightCollapsed(false)}
-                    title="Expandir Detalhes do Paciente"
-                    aria-label="Expandir Detalhes do Paciente"
+                    title="Expandir painel lateral"
+                    aria-label="Expandir painel lateral"
                     className="h-8 w-8 rounded-lg border border-[#16a34a]/40 bg-[#f0fdf4] text-[#15803d] hover:bg-[#dcfce7] grid place-items-center transition-colors"
                   >
                     <PanelRightOpen className="h-4 w-4" />
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  title="Detalhes do Paciente"
-                  onClick={() => {
-                    setRightCollapsed(false);
-                    setRightRailTab('profile');
-                  }}
-                  className={`h-8 w-8 rounded-lg grid place-items-center transition-colors ${
-                    !rightCollapsed && rightRailTab === 'profile'
-                      ? 'bg-[#0e5a36] text-white shadow-xs'
-                      : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  <User className="h-4 w-4" />
-                </button>
-
-                <button
-                  type="button"
-                  title="Notas Internas"
-                  onClick={() => {
-                    setRightCollapsed(false);
-                    setRightRailTab('notes');
-                    window.requestAnimationFrame(() => {
-                      notesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    });
-                  }}
-                  className={`h-8 w-8 rounded-lg grid place-items-center border transition-colors ${
-                    !rightCollapsed && rightRailTab === 'notes'
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                      : 'border-[var(--line)] text-[var(--muted)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  <FileText className="h-4 w-4" />
-                </button>
-
-                <button
-                  type="button"
-                  title="Diálogos Favoritos"
-                  onClick={() => {
-                    setRightCollapsed(false);
-                    setFavoritosOpen(true);
-                    setRightRailTab('crm');
-                  }}
-                  className="h-8 w-8 rounded-lg border border-[var(--line)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
-                >
-                  <MessageSquare className="h-4 w-4" />
-                </button>
-
-                <button
-                  type="button"
-                  title="Histórico de Consultas e Entregas"
-                  onClick={() => {
-                    if (selected) setNegOpen(true);
-                  }}
-                  className="h-8 w-8 rounded-lg border border-[var(--line)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
-                >
-                  <History className="h-4 w-4" />
-                </button>
-
-                <button
-                  type="button"
-                  title="Atalhos (/comandos)"
-                  onClick={() => setChatTopTab('respostas')}
-                  className="h-8 w-8 rounded-lg border border-[var(--line)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
-                >
-                  <Code2 className="h-4 w-4" />
-                </button>
-
-                <button
-                  type="button"
-                  title="Arquivos & Documentos"
-                  onClick={() => setChatTopTab('arquivos')}
-                  className="h-8 w-8 rounded-lg border border-[var(--line)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
-                >
-                  <ImageIcon className="h-4 w-4" />
-                </button>
+                {(
+                  [
+                    { id: 'profile' as const, title: 'Detalhes do Paciente', Icon: User },
+                    { id: 'notes' as const, title: 'Notas', Icon: FileText },
+                    { id: 'dialogs' as const, title: 'Diálogos', Icon: MessageSquare },
+                    { id: 'history' as const, title: 'Histórico', Icon: History },
+                    { id: 'attributes' as const, title: 'Atributos', Icon: Code2 },
+                    { id: 'media' as const, title: 'Mídias', Icon: ImageIcon },
+                    { id: 'crm' as const, title: 'Extensão CRM', Icon: Sparkles },
+                  ] as const
+                ).map(({ id, title, Icon }) => {
+                  const isActive = !rightCollapsed && rightRailTab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      title={title}
+                      aria-label={title}
+                      onClick={() => {
+                        setRightCollapsed(false);
+                        setRightRailTab(id);
+                        if (id === 'crm') setCrmSubView('home');
+                      }}
+                      className={`h-8 w-8 rounded-lg grid place-items-center transition-colors ${
+                        isActive
+                          ? 'bg-[#0e5a36] text-white shadow-xs'
+                          : 'border border-[var(--line)] text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      {id === 'crm' ? (
+                        <span className="text-sm font-bold leading-none">✳</span>
+                      ) : (
+                        <Icon className="h-4 w-4" />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
 
               <button
                 type="button"
-                title="Abrir próximo contato da fila"
+                title="Abrir Extensão CRM"
+                aria-label="Abrir Extensão CRM"
                 onClick={() => {
-                  setAllowEmptyState(false);
-                  if (visibleList.length > 0) {
-                    const curIdx = visibleList.findIndex((p) => p.id === selected?.id);
-                    const nextP = visibleList[(curIdx + 1) % visibleList.length];
-                    if (nextP) setSelectedId(nextP.id);
-                  }
+                  setRightCollapsed(false);
+                  setRightRailTab('crm');
+                  setCrmSubView('home');
                 }}
                 className="h-9 w-9 rounded-full bg-[#14532d] text-white shadow-md grid place-items-center hover:brightness-110 font-bold text-sm"
               >

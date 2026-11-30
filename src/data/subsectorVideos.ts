@@ -7,6 +7,11 @@ export type VideoVisualType =
   | 'medicos'
   | 'kanban';
 
+export interface SubsectorVideoTopic {
+  title: string;
+  detail: string;
+}
+
 export interface SubsectorVideoScene {
   id: string;
   title: string;
@@ -14,6 +19,7 @@ export interface SubsectorVideoScene {
   narration: string;
   visualType: VideoVisualType;
   highlights: string[];
+  topics?: SubsectorVideoTopic[];
   callout: string;
   durationSec: number;
   audioUrl?: string;
@@ -32,52 +38,92 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
   geral: {
     key: 'geral',
     title: 'Videoaula · Chat geral',
-    subtitle: 'Triagem inicial, consulta à Negociação, encaminhamento entre setores e nota completa.',
-    totalLabel: '4 cenas · ~48s',
+    subtitle: '4 slides detalhados · Triagem, Negociação, encaminhamento entre filas e nota final.',
+    totalLabel: '4 slides · ~32s',
     scenes: [
       {
         id: 'g1',
-        title: '01. Filtrar o departamento e ler a dúvida',
-        screenLabel: 'ClickChat · Selecionar departamento',
+        title: '01. Filtrar fila e ler o histórico',
+        screenLabel: 'ClickChat · Departamento: Chat geral',
         narration:
-          'No Chat geral, comece selecionando o departamento na barra superior. Abra a conversa do paciente e leia toda a mensagem com atenção antes de digitar qualquer resposta.',
+          'Selecione Chat geral na barra esquerda e leia todo o histórico do paciente antes de responder.',
         visualType: 'chat',
-        highlights: ['Departamento: Chat geral', 'Ler histórico completo', 'Identificar pedido real'],
-        callout: 'Nunca responda no automático sem checar se o assunto pertence a outro subsetor.',
-        durationSec: 11,
+        highlights: ['Filtrar Chat geral', 'Ler histórico todo', 'Identificar pedido'],
+        topics: [
+          {
+            title: 'Selecionar departamento Chat geral',
+            detail: 'Nos filtros à esquerda, clique em Departamentos → Chat geral e abra o chat mais antigo sem resposta.',
+          },
+          {
+            title: 'Ler histórico completo antes de digitar',
+            detail: 'Role as mensagens anteriores e notas do sistema para não repetir perguntas já respondidas pelo paciente.',
+          },
+        ],
+        callout: 'Nunca responda no automático antes de conferir se o tema pertence a outro subsetor.',
+        durationSec: 8,
       },
       {
         id: 'g2',
-        title: '02. Abrir Negociação antes de responder',
-        screenLabel: 'Negociação · Consultas e Entregas',
+        title: '02. Checar Negociação e Entregas',
+        screenLabel: 'Negociação · Entregas, Links e NFS-e',
         narration:
-          'Clique em Abrir Negociação ao lado do nome do paciente. Ali você confere consultas anteriores, status de pagamento e rastreio de entregas antes de passar qualquer prazo.',
+          'Abra a Negociação para conferir rastreio de entregas, Nota Fiscal e datas de consulta antes de dar prazo.',
         visualType: 'chat',
-        highlights: ['Botão Abrir Negociação', 'Aba Entregas / Pedidos', 'Aba Consultas / Links'],
-        callout: 'Consultas, entregas e Nota Fiscal estão centralizadas dentro da Negociação.',
-        durationSec: 12,
+        highlights: ['Abrir Negociação', 'Aba Entregas / Rastreio', 'Links e NFS-e'],
+        topics: [
+          {
+            title: 'Acessar Negociação / Extensão CRM',
+            detail: 'No topo direito ou na Extensão CRM, consulte pagamentos, consultas e pedidos em um só lugar.',
+          },
+          {
+            title: 'Conferir Rastreio e Nota Fiscal',
+            detail: 'Na aba Entregas veja código de rastreio e status; em Links e Nota Fiscal baixe ou reenvie a NFS-e.',
+          },
+        ],
+        callout: 'Consultas, entregas e Notas Fiscais ficam centralizadas dentro da Negociação.',
+        durationSec: 8,
       },
       {
         id: 'g3',
         title: '03. Responder ou encaminhar ao setor certo',
-        screenLabel: 'ClickChat · Encaminhar Departamento',
+        screenLabel: 'Detalhes do Paciente · Botão Departamento',
         narration:
-          'Se for dúvida geral ou entrega, responda com clareza e cordialidade. Se o paciente pedir reagendamento, laudo ou posologia, encaminhe o chat pelo botão Departamento para a fila correta.',
+          'Dúvidas gerais e pedidos você responde aqui; remarcações, laudos ou doses vão pelo botão Departamento.',
         visualType: 'chat',
-        highlights: ['Resposta clara', 'Botão Departamento', 'Encaminhar se necessário'],
-        callout: 'Dúvidas clínicas ou de dose nunca são respondidas no chat: encaminhe para Solicitações.',
-        durationSec: 12,
+        highlights: ['Dúvida geral → responder', 'Assunto clínico → Solicitações', 'Remarcar → Reagendamento'],
+        topics: [
+          {
+            title: 'Responder dúvidas administrativas no chat',
+            detail: 'Passe informações claras usando somente dados confirmados em Negociação ou Atributos.',
+          },
+          {
+            title: 'Encaminhar pelo botão Departamento',
+            detail: 'Reagendamento, receita, laudo ou posologia devem ser transferidos na hora para a fila responsável.',
+          },
+        ],
+        callout: 'Dúvidas de gotas, dose ou ajuste clínico nunca são respondidas no chat: encaminhe para Solicitações.',
+        durationSec: 8,
       },
       {
         id: 'g4',
-        title: '04. Registrar nota interna e concluir',
-        screenLabel: 'Notas Internas · Status Resolvido',
+        title: '04. Salvar nota interna e marcar Resolvido',
+        screenLabel: 'Compositor / Painel Notas · Status Resolvido',
         narration:
-          'Por fim, registre na nota interna o que foi verificado e resolvido, informando canal e desfecho. Só depois altere o status do atendimento para Resolvido.',
+          'Registre na nota interna o que foi verificado e só depois altere o status para Resolvido.',
         visualType: 'chat',
-        highlights: ['Nota interna completa', 'Desfecho registrado', 'Status: Resolvido'],
+        highlights: ['Ícone caderno (Nota Interna)', 'Registrar desfecho', 'Status: Resolvido'],
+        topics: [
+          {
+            title: 'Usar o botão de Nota Interna (caderno)',
+            detail: 'Anote canal utilizado, o que foi conferido na Negociação e o encaminhamento ou solução aplicada.',
+          },
+          {
+            title: 'Alterar Status para Resolvido',
+            detail: 'Com a nota salva e zero pendência aberta, mude o status no atendimento para Resolvido.',
+          },
+        ],
         callout: 'Atendimento encerrado sem nota interna reprova na auditoria de qualidade.',
-        durationSec: 11,
+        durationSec: 8,
       },
     ],
   },
@@ -85,52 +131,92 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
   agendamento: {
     key: 'agendamento',
     title: 'Videoaula · Agendamento',
-    subtitle: 'Verificação de primeira consulta ou retorno, regra de agenda do dia e envio do /importante.',
-    totalLabel: '4 cenas · ~50s',
+    subtitle: '4 slides detalhados · Histórico, regra Hoje vs Liderança, /importante e Confirmação.',
+    totalLabel: '4 slides · ~32s',
     scenes: [
       {
         id: 'a1',
-        title: '01. Conferir histórico na Negociação',
-        screenLabel: 'Negociação · Primeira consulta vs Retorno',
+        title: '01. Validar 1ª consulta vs Recorrência',
+        screenLabel: 'Negociação / Extensão CRM · Consultas',
         narration:
-          'Ao atender em Agendamento, abra primeiro a Negociação do paciente para verificar se é primeira consulta ou retorno. Em retornos, priorize o mesmo médico do acompanhamento anterior.',
+          'Abra a Negociação para confirmar se é primeira consulta ou recorrência e priorize o mesmo médico no retorno.',
         visualType: 'agendamento',
-        highlights: ['Abrir Negociação', 'Primeira consulta ou Retorno', 'Manter mesmo médico'],
+        highlights: ['Primeira consulta', 'Recorrência', 'Manter mesmo médico'],
+        topics: [
+          {
+            title: 'Checar histórico de consultas pagas',
+            detail: 'Na ClickCannabis existem apenas Primeira consulta e Recorrência (nunca gratuita ou cortesia).',
+          },
+          {
+            title: 'Priorizar médico do acompanhamento',
+            detail: 'Em retorno, ofereça primeiro horários com o mesmo médico da consulta realizada anteriormente.',
+          },
+        ],
         callout: 'Conferir o histórico evita agendar primeira consulta para quem já é paciente recorrente.',
-        durationSec: 12,
+        durationSec: 8,
       },
       {
         id: 'a2',
-        title: '02. Checar agenda médica do dia',
-        screenLabel: 'Agenda Médica · Regra Hoje vs Liderança',
+        title: '02. Regra da agenda: Hoje vs Liderança',
+        screenLabel: 'Agenda Médica · Regra de Abertura',
         narration:
-          'Lembre-se da regra da ClickCannabis: a agenda do médico abre somente no dia, Hoje. Para agendar em outra data, é obrigatório solicitar abertura à Liderança ou usar data específica liberada.',
+          'A agenda do médico abre somente para Hoje; outra data exige solicitação à Liderança ou data liberada.',
         visualType: 'agendamento',
         highlights: ['Agenda aberta: Hoje', 'Outro dia: Liderança', 'Data específica liberada'],
-        callout: 'Katlen Pfeifer, Stephanye ou Iris validam aberturas de agenda fora do dia atual.',
-        durationSec: 13,
+        topics: [
+          {
+            title: 'Horários abertos apenas para Hoje',
+            detail: 'Os horários livres padrão aparecem exclusivamente para o dia atual dentro do modal de agendamento.',
+          },
+          {
+            title: 'Outra data: acionar Liderança',
+            detail: 'Se o paciente pedir outro dia, solicite liberação para Katlen Pfeifer, Stephanye ou Iris (ou use data liberada).',
+          },
+        ],
+        callout: 'Não prometa horário futuro sem antes validar a abertura de agenda com a Liderança.',
+        durationSec: 8,
       },
       {
         id: 'a3',
         title: '03. Confirmar horário e enviar /importante',
         screenLabel: 'ClickChat · Atalho /importante',
         narration:
-          'Assim que o paciente escolher o horário disponível, confirme o agendamento no sistema e envie imediatamente o comando /importante com a tolerância de 5 minutos e a regra das 2 horas.',
+          'Assim que confirmar o horário no sistema, dispare imediatamente /importante com a regra de 5 minutos e 2 horas.',
         visualType: 'agendamento',
-        highlights: ['Confirmar data e hora', 'Enviar /importante', 'Tolerância 5 min · Regra 2h'],
+        highlights: ['Reservar horário', 'Disparar /importante', '5 min e regra 2h'],
+        topics: [
+          {
+            title: 'Confirmar reserva e disparar /importante',
+            detail: 'Digite /importante logo após agendar para formalizar as regras oficiais direto no WhatsApp do paciente.',
+          },
+          {
+            title: 'Reforçar tolerância de 5 min e aviso de 2h',
+            detail: 'Deixe claro que a tolerância de entrada é 5 minutos e reagendamento sem custo exige 2 horas de aviso.',
+          },
+        ],
         callout: 'O /importante protege a clínica e deixa o paciente ciente das regras desde o início.',
-        durationSec: 13,
+        durationSec: 8,
       },
       {
         id: 'a4',
-        title: '04. Registrar nota e encaminhar para Confirmação',
-        screenLabel: 'Departamento · Confirmação em andamento',
+        title: '04. Anotar dados e encaminhar à Confirmação',
+        screenLabel: 'Notas Internas · Departamento',
         narration:
-          'Registre o médico, a data e o horário nas notas internas. Em seguida, encaminhe o atendimento no botão Departamento para Confirmação em andamento.',
+          'Salve médico, data e horário na nota interna e transfira o chat para Confirmação em andamento.',
         visualType: 'agendamento',
-        highlights: ['Nota: médico + horário', 'Encaminhar Departamento', 'Confirmação em andamento'],
+        highlights: ['Nota: médico + hora', 'Botão Departamento', 'Confirmação em andamento'],
+        topics: [
+          {
+            title: 'Registrar médico, data e hora na nota',
+            detail: 'Salve na nota interna o profissional escolhido, dia e horário exato confirmado com o paciente.',
+          },
+          {
+            title: 'Mudar Departamento para Confirmação',
+            detail: 'No seletor Departamento, transfira imediatamente para "Confirmação em andamento".',
+          },
+        ],
         callout: 'Nunca deixe um agendamento concluído parado na fila de Agendamento.',
-        durationSec: 11,
+        durationSec: 8,
       },
     ],
   },
@@ -138,63 +224,113 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
   reagendamento: {
     key: 'reagendamento',
     title: 'Videoaula · Reagendamento',
-    subtitle: 'Regra das 2 horas (/devido), agenda do dia vs Liderança, troca de médico e envio de links.',
-    totalLabel: '5 cenas · ~62s',
+    subtitle: '5 slides detalhados · Regra das 2h (/devido), Hoje vs Outro dia, troca de médico, links e nota.',
+    totalLabel: '5 slides · ~40s',
     scenes: [
       {
         id: 'r1',
         title: '01. Avaliar prazo pela regra das 2 horas',
-        screenLabel: 'Reagendamento · Aviso prévio ≥ 2h vs < 2h',
+        screenLabel: 'Negociação · Antecedência ≥ 2h vs < 2h',
         narration:
-          'Em Reagendamento, cheque primeiro o horário original na Negociação. Se o pedido tiver 2 horas ou mais de antecedência, o reagendamento é sem custo. Com menos de 2 horas ou falta, envie /devido.',
+          'Cheque o horário original: com 2 horas ou mais de aviso é gratuito; abaixo de 2 horas ou falta, envie /devido.',
         visualType: 'reagendamento',
-        highlights: ['Aviso ≥ 2h: sem custo', 'Menos de 2h ou falta: /devido', 'Novo pagamento necessário'],
-        callout: 'Nunca libere isenção informal fora da regra das 2 horas sem autorização da Liderança.',
-        durationSec: 13,
+        highlights: ['≥ 2h: sem custo', '< 2h ou falta: /devido', 'Isenção só Liderança'],
+        topics: [
+          {
+            title: 'Aviso prévio ≥ 2h: reagendamento gratuito',
+            detail: 'Compare a hora atual com o horário da consulta na Negociação; faltando 2h ou mais, prossiga sem taxa.',
+          },
+          {
+            title: 'Menos de 2h ou falta: enviar /devido',
+            detail: 'Abaixo de 2h ou após falta, dispare /devido e aguarde novo pagamento antes de confirmar nova vaga.',
+          },
+        ],
+        callout: 'Nunca libere isenção informal abaixo de 2 horas sem autorização da Liderança.',
+        durationSec: 8,
       },
       {
         id: 'r2',
-        title: '02. Regra da agenda: Hoje vs Outro dia',
-        screenLabel: 'Agenda do Médico · Hoje vs Solicitação à Liderança',
+        title: '02. Escolher agenda: Hoje vs Outro dia',
+        screenLabel: 'Reagendar Consulta · Hoje vs Solicitação',
         narration:
-          'Na tela de reagendamento, a agenda do médico mostra os horários livres de Hoje. Se o paciente precisar de outro dia, clique em Outro dia, selecione a data e envie a solicitação à Liderança ou use data específica liberada.',
+          'Use horários abertos de Hoje ou clique em Outro dia para enviar solicitação à Liderança ou escolher data liberada.',
         visualType: 'reagendamento',
-        highlights: ['Agenda de Hoje: aberta', 'Outro dia: Solicitar Liderança', 'Data específica liberada'],
-        callout: 'O sistema bloqueia a confirmação em outro dia até a solicitação ou liberação da data.',
-        durationSec: 14,
+        highlights: ['Agenda de Hoje', 'Outro dia: Liderança', 'Data específica liberada'],
+        topics: [
+          {
+            title: 'Horários abertos de Hoje',
+            detail: 'Se o paciente puder hoje, selecione o novo horário diretamente na grade visível do modal Reagendar.',
+          },
+          {
+            title: 'Outro dia: solicitação à Liderança',
+            detail: 'Precisando de outro dia, selecione a data desejada e envie solicitação à Liderança (ou use data liberada).',
+          },
+        ],
+        callout: 'O sistema bloqueia a confirmação em outro dia até liberação ou solicitação à Liderança.',
+        durationSec: 8,
       },
       {
         id: 'r3',
-        title: '03. Alterar o médico durante o reagendamento',
-        screenLabel: 'Reagendar Consulta · Troca de Médico',
+        title: '03. Trocar o médico durante o reagendamento',
+        screenLabel: 'Reagendar Consulta · Alterar Médico',
         narration:
-          'Se o médico atual não tiver horário disponível, você pode alterar o médico responsável diretamente dentro do reagendamento para visualizar e escolher os horários abertos de outro médico.',
+          'Se o médico atual estiver sem vaga, altere o profissional dentro do reagendamento com aceite do paciente.',
         visualType: 'reagendamento',
-        highlights: ['Selecionar novo médico', 'Horários atualizam na hora', 'Confirmar novo horário'],
-        callout: 'Sempre confirme com o paciente se ele aceita a troca do profissional antes de salvar.',
-        durationSec: 12,
+        highlights: ['Selecionar novo médico', 'Ver novos horários', 'Confirmar aceite'],
+        topics: [
+          {
+            title: 'Alterar médico no próprio modal',
+            detail: 'Troque o campo Médico na janela de reagendamento para carregar os horários livres de outro profissional.',
+          },
+          {
+            title: 'Validar aceite antes de salvar',
+            detail: 'Confirme sempre com o paciente no chat se ele concorda com a troca de médico antes de concluir.',
+          },
+        ],
+        callout: 'Nunca troque o médico da consulta sem confirmação explícita do paciente no chat.',
+        durationSec: 8,
       },
       {
         id: 'r4',
-        title: '04. Encaminhar link de consulta, convidado ou Nota Fiscal',
-        screenLabel: 'Menu da Consulta · Encaminhamento no Chat',
+        title: '04. Enviar link da sala, convidado ou NFS-e',
+        screenLabel: 'Menu da Consulta · Links e Nota Fiscal',
         narration:
-          'Se o paciente precisar do link de acesso, link de convidado para acompanhante ou Nota Fiscal, encaminhe diretamente pelo menu da consulta ou na aba Links e Nota Fiscal da Negociação.',
+          'Encaminhe o novo link da consulta, link de convidado para acompanhante ou Notas Fiscais R$ 45 + R$ 5.',
         visualType: 'reagendamento',
-        highlights: ['Link de consulta', 'Link de convidado', 'Nota Fiscal (NFS-e)'],
-        callout: 'Use o link de convidado para acompanhantes; nunca envie o link exclusivo do médico.',
-        durationSec: 12,
+        highlights: ['Link de consulta', 'Link de convidado', 'NFS-e R$ 45 + R$ 5'],
+        topics: [
+          {
+            title: 'Link de acesso e Link de convidado',
+            detail: 'Envie o link atualizado da consulta pelo menu; se houver acompanhante, mande o Link de convidado.',
+          },
+          {
+            title: 'Reenviar NFS-e (Médico R$ 45 + Click R$ 5)',
+            detail: 'Se solicitado, encaminhe as duas Notas Fiscais da consulta pela aba Links e Nota Fiscal.',
+          },
+        ],
+        callout: 'Para acompanhantes use apenas o Link de convidado; jamais envie o link exclusivo do médico.',
+        durationSec: 8,
       },
       {
         id: 'r5',
-        title: '05. Nota interna e encerramento do atendimento',
+        title: '05. Registrar nota completa e marcar Resolvido',
         screenLabel: 'Notas Internas · Status Resolvido',
         narration:
-          'Anote nova data, horário, médico, enquadramento da regra de 2 horas e o que foi encaminhado. Depois, finalize o atendimento alterando o status para Resolvido.',
+          'Anote novo dia, horário, médico e aplicação da regra de 2 horas na nota interna e conclua como Resolvido.',
         visualType: 'reagendamento',
-        highlights: ['Registrar novo horário', 'Registrar regra aplicada', 'Status: Resolvido'],
+        highlights: ['Novo horário + médico', 'Regra de 2h anotada', 'Status: Resolvido'],
+        topics: [
+          {
+            title: 'Documentar desfecho na nota interna',
+            detail: 'Registre data, hora, médico anterior/atual, regra das 2h (com ou sem custo) e links reenviados.',
+          },
+          {
+            title: 'Encerrar atendimento no status',
+            detail: 'Mude o status para Resolvido e confira se a Confirmação recebeu a consulta atualizada.',
+          },
+        ],
         callout: 'Histórico completo garante rastreabilidade para Confirmação e Suporte.',
-        durationSec: 11,
+        durationSec: 8,
       },
     ],
   },
@@ -202,116 +338,185 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
   confirmacao: {
     key: 'confirmacao',
     title: 'Videoaula · Confirmação (4.1 a 4.4)',
-    subtitle: 'Localização sem filtro padrão em Consultas, lembretes do dia e confirmação ativa 4.4.',
-    totalLabel: '5 cenas · ~64s',
+    subtitle: '4 slides detalhados · Filtro sem tag Confirmadas, /importante, régua 4.1–4.3 e etapa ativa 4.4.',
+    totalLabel: '4 slides · ~32s',
     scenes: [
       {
         id: 'c1',
-        title: '01. Localizar consultas pendentes no sistema',
-        screenLabel: 'Consultas · Todas as consultas',
+        title: '01. Localizar pendentes em Todas as consultas',
+        screenLabel: 'Consultas · Remover tag Confirmadas',
         narration:
-          'No sistema de Consultas, acesse Todas as consultas e remova a tag Status: Confirmadas clicando no X. Filtre o dia e o horário desejados e ajuste para 50 linhas por página.',
+          'Acesse Todas as consultas, remova a tag Confirmadas no X, filtre dia e hora e exiba 50 linhas por página.',
         visualType: 'confirmacao',
-        highlights: ['Remover tag Confirmadas', 'Filtrar data e horário', 'Exibir 50 linhas'],
-        callout: 'Manter a tag Confirmadas oculta justamente os pacientes que ainda não confirmaram!',
-        durationSec: 13,
+        highlights: ['X na tag Confirmadas', 'Filtrar data e hora', '50 linhas por página'],
+        topics: [
+          {
+            title: 'Remover a tag Status: Confirmadas',
+            detail: 'Clique no X da tag verde Confirmadas para revelar todas as consultas que ainda não confirmaram.',
+          },
+          {
+            title: 'Filtrar turno + ajustar para 50 linhas',
+            detail: 'Aplique filtro de data e janela de horário e aumente a paginação para 50 linhas por página.',
+          },
+        ],
+        callout: 'Manter a tag Confirmadas ativa oculta justamente os pacientes com maior risco de falta!',
+        durationSec: 8,
       },
       {
         id: 'c2',
-        title: '02. Acessar o chat pela consulta e enviar /importante',
+        title: '02. Acessar chat, checar Anamnese e /importante',
         screenLabel: 'Menu ⋮ · Acessar chat · /importante',
         narration:
-          'Nos três pontinhos da linha da consulta, clique em Acessar chat. O paciente já recebeu o template automático de agendamento; reforce com o atalho /importante.',
+          'Nos 3 pontinhos da consulta, clique em Acessar chat, cheque a anamnese e reforce com /importante.',
         visualType: 'confirmacao',
-        highlights: ['Menu ⋮ → Acessar chat', 'Conferir template enviado', 'Enviar /importante'],
-        callout: 'Confirme também se a anamnese está preenchida antes do horário da consulta.',
-        durationSec: 12,
+        highlights: ['Menu ⋮ → Acessar chat', 'Conferir Anamnese', 'Enviar /importante'],
+        topics: [
+          {
+            title: 'Abrir conversa pelo menu ⋮',
+            detail: 'Na linha da consulta pendente, clique nos três pontinhos e selecione Acessar chat.',
+          },
+          {
+            title: 'Verificar Anamnese + disparar /importante',
+            detail: 'Confirme nos atributos/diálogos se a anamnese foi respondida e reforce as regras com /importante.',
+          },
+        ],
+        callout: 'Paciente sem anamnese preenchida atrasa o atendimento médico na hora da consulta.',
+        durationSec: 8,
       },
       {
         id: 'c3',
-        title: '03. Acompanhar lembretes 4.1, 4.2 e 4.3',
-        screenLabel: 'Linha do tempo · Véspera → 07:00 → 2h → 10 min',
+        title: '03. Acompanhar régua 4.1 a 4.3 e enviar /confirmacao',
+        screenLabel: 'Lembretes · Véspera → 07:00 → 2h → 10 min',
         narration:
-          'A jornada segue 4 marcos: na véspera vai o lembrete de confirmação; às 07:00 sai a mensagem do dia; 2 horas antes vão as instruções de câmera e microfone; e 10 minutos antes sai o link da sala.',
+          'Siga os marcos 4.1 véspera, 4.2 às 07:00 e 2h antes, e 4.3 link 10 min antes; confirmou, envie /confirmacao.',
         visualType: 'confirmacao',
-        highlights: ['4.1 Véspera', '4.2 07:00 e 2h antes', '4.3 Link 10 min antes'],
-        callout: 'Assim que o paciente confirmar presença, envie imediatamente /confirmacao.',
-        durationSec: 14,
+        highlights: ['4.1 Véspera · 4.2 07:00/2h', '4.3 Link 10 min antes', 'Enviar /confirmacao'],
+        topics: [
+          {
+            title: 'Marcos automáticos 4.1, 4.2 e 4.3',
+            detail: '4.1 Véspera; 4.2 Lembrete 07:00 e preparo câmera 2h antes; 4.3 Link da sala 10 min antes.',
+          },
+          {
+            title: 'Responder com /confirmacao',
+            detail: 'Assim que o paciente confirmar presença no chat, dispare imediatamente o atalho /confirmacao.',
+          },
+        ],
+        callout: 'Sem /confirmacao registrado, o próximo turno trata o paciente como pendente.',
+        durationSec: 8,
       },
       {
         id: 'c4',
-        title: '04. Confirmação ativa (etapa 4.4) quando não há resposta',
+        title: '04. Confirmação ativa (4.4) e ida para Em andamento',
         screenLabel: 'Etapa 4.4 · Ligação e Pedido de Contato',
         narration:
-          'Se o paciente não respondeu aos lembretes no dia, faça a confirmação ativa ligando para ele. Se não atender, envie pedido de contato no WhatsApp e registre cada tentativa com horário e canal na nota interna.',
+          'Sem resposta no dia, ligue na etapa 4.4, envie pedido de contato no WhatsApp e anote cada tentativa na nota.',
         visualType: 'confirmacao',
-        highlights: ['Ligar ativamente', 'Enviar pedido de contato', 'Registrar tentativas na nota'],
-        callout: 'Registro das tentativas protege a próxima atendente e reduz faltas na agenda médica.',
-        durationSec: 14,
-      },
-      {
-        id: 'c5',
-        title: '05. Transição automática para Em andamento',
-        screenLabel: '10 min antes · Em andamento',
-        narration:
-          'Dez minutos antes da consulta, o link é disparado e o chat passa para Em andamento, seguindo com o suporte de entrada em sala.',
-        visualType: 'confirmacao',
-        highlights: ['Link enviado 10 min antes', 'Fluxo Em andamento', 'Paciente pronto para entrar'],
-        callout: 'Pacientes bem orientados na confirmação entram no horário sem travar a fila médica.',
-        durationSec: 11,
+        highlights: ['Ligar ativamente (4.4)', 'Pedido de contato', 'Nota + Em andamento'],
+        topics: [
+          {
+            title: 'Ligação ativa + Pedido de contato',
+            detail: 'Ligue para o telefone do paciente; se não atender, mande pedido de contato pelo WhatsApp.',
+          },
+          {
+            title: 'Registrar tentativas e passar aos 10 min',
+            detail: 'Anote hora e canal na nota interna; 10 min antes o chat segue para Em andamento.',
+          },
+        ],
+        callout: 'Registrar as tentativas protege a próxima atendente e reduz faltas na agenda.',
+        durationSec: 8,
       },
     ],
   },
 
   andamento: {
     key: 'andamento',
-    title: 'Videoaula · Suporte aos pacientes (Em andamento e Aguardando)',
-    subtitle: 'Suporte de entrada na sala (/acesso), gestão do CRM e condução de atraso ou falta.',
-    totalLabel: '4 cenas · ~52s',
+    title: 'Videoaula · Suporte aos pacientes',
+    subtitle: '4 slides detalhados · Acesso com /acesso, CRM Aguardando (/aguarde), atraso (/aguarde2) e /faltou.',
+    totalLabel: '4 slides · ~32s',
     scenes: [
       {
         id: 's1',
-        title: '01. Validar acesso na sala com /acesso',
-        screenLabel: 'Em andamento · /acesso',
+        title: '01. Validar entrada na sala com /acesso',
+        screenLabel: 'Em andamento · Atalho /acesso',
         narration:
-          'Dez minutos antes do horário, o paciente recebe o link. Envie /acesso para saber se ele conseguiu entrar e reforce que precisa liberar câmera e microfone antes de clicar em Entrar na consulta.',
+          'Dez minutos antes, envie /acesso e oriente o paciente a liberar câmera e microfone antes de entrar.',
         visualType: 'crm',
-        highlights: ['Enviar /acesso', 'Permitir câmera e microfone', 'Acompanhar entrada'],
+        highlights: ['Enviar /acesso', 'Liberar câmera e áudio', 'Abrir no Chrome/Safari'],
+        topics: [
+          {
+            title: 'Enviar /acesso após disparo do link',
+            detail: 'Confirme se o paciente recebeu o link 10 min antes e se já clicou para abrir a videoconsulta.',
+          },
+          {
+            title: 'Permitir câmera, microfone e navegador',
+            detail: 'Peça para tocar em "Permitir" câmera/áudio; se travar no celular, abra direto no Chrome ou Safari.',
+          },
+        ],
         callout: 'Grande parte das faltas aparentes é apenas bloqueio de permissão de câmera no celular.',
-        durationSec: 13,
+        durationSec: 8,
       },
       {
         id: 's2',
-        title: '02. Atualizar o card no CRM para Aguardando',
+        title: '02. Mover card no CRM para Aguardando',
         screenLabel: 'CRM · Em andamento → Aguardando',
         narration:
-          'Se o paciente já entrou, envie /aguarde e abra o CRM pelo ícone à direita do chat. No card em Em andamento, abra o Chat do paciente, registre a nota "Consulta em andamento" e mude o status para Aguardando.',
+          'Paciente entrou na sala? Envie /aguarde, salve a nota "Consulta em andamento" e mude para Aguardando no CRM.',
         visualType: 'crm',
-        highlights: ['Enviar /aguarde', 'Abrir CRM', 'Nota: Consulta em andamento'],
-        callout: 'Manter o CRM atualizado informa aos médicos e colegas exatamente quem já está em sala.',
-        durationSec: 13,
+        highlights: ['Enviar /aguarde', 'Nota Consulta em andamento', 'Status: Aguardando'],
+        topics: [
+          {
+            title: 'Enviar /aguarde e abrir Extensão CRM',
+            detail: 'Assim que o paciente confirmar que está na sala, envie /aguarde e abra o card pelo CRM à direita.',
+          },
+          {
+            title: 'Salvar nota e mover para Aguardando',
+            detail: 'Registre "Consulta em andamento" na nota interna e altere o status/coluna para Aguardando.',
+          },
+        ],
+        callout: 'CRM atualizado informa médicos e colegas em tempo real quem já está conectado.',
+        durationSec: 8,
       },
       {
         id: 's3',
-        title: '03. Médico atrasou? Use /aguarde2 na coluna Aguardando',
+        title: '03. Médico atrasou? Use /aguarde2 em Aguardando',
         screenLabel: 'CRM · Coluna Aguardando · /aguarde2',
         narration:
-          'Quando o paciente está na sala esperando e o médico ainda está finalizando a consulta anterior, envie /aguarde2 pelo Chat do paciente no CRM e alinhe a previsão no Suporte aos médicos.',
+          'Se o paciente já espera em sala e o médico atrasou na consulta anterior, envie /aguarde2 e alinhe no Suporte aos médicos.',
         visualType: 'crm',
-        highlights: ['Coluna Aguardando', 'Enviar /aguarde2', 'Alinhar com médico'],
-        callout: 'Comunicação rápida tranquiliza o paciente e evita desistência na sala.',
-        durationSec: 12,
+        highlights: ['Coluna Aguardando', 'Enviar /aguarde2', 'Alinhar previsão médica'],
+        topics: [
+          {
+            title: 'Disparar /aguarde2 no chat do paciente',
+            detail: 'Pelo card em Aguardando no CRM, envie /aguarde2 tranquilizando o paciente sobre o breve atraso.',
+          },
+          {
+            title: 'Checar previsão no Suporte aos médicos',
+            detail: 'Confirme com o médico quantos minutos faltam para encerrar o atendimento anterior.',
+          },
+        ],
+        callout: 'Comunicação rápida tranquiliza o paciente e evita desistência na sala de espera.',
+        durationSec: 8,
       },
       {
         id: 's4',
-        title: '04. Paciente não entrou: /faltou e nota de falta',
+        title: '04. Tolerância de 5 minutos e comando /faltou',
         screenLabel: 'CRM · Coluna Faltou · /faltou',
         narration:
-          'Se o paciente não entrou após a tolerância de 5 minutos e não respondeu ao suporte, adicione a nota de falta indicando se é com ou sem custo e envie o comando /faltou.',
+          'Após 5 minutos sem entrada nem resposta, salve a nota de falta com ou sem custo e envie /faltou.',
         visualType: 'crm',
-        highlights: ['Tolerância de 5 minutos', 'Nota de falta (custo/sem custo)', 'Enviar /faltou'],
-        callout: 'Caso o paciente volte pedindo novo horário depois da falta, aplique o /devido.',
-        durationSec: 13,
+        highlights: ['Tolerância 5 min', 'Nota com/sem custo', 'Enviar /faltou'],
+        topics: [
+          {
+            title: 'Checar chat antes de marcar falta',
+            detail: 'Aguarde 5 min completos e confirme se não há pedido de ajuda técnica no chat ou com o médico.',
+          },
+          {
+            title: 'Nota de falta + /faltou (e /devido se voltar)',
+            detail: 'Anote falta com ou sem custo e envie /faltou; se voltar depois pedindo horário, envie /devido.',
+          },
+        ],
+        callout: 'Caso o paciente volte pedindo novo horário depois da falta, aplique /devido.',
+        durationSec: 8,
       },
     ],
   },
@@ -319,105 +524,185 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
   medicos: {
     key: 'medicos',
     title: 'Videoaula · Suporte aos médicos',
-    subtitle: 'Atendimento ágil ao corpo clínico cruzando CRM, chat do paciente e alinhamento de agenda.',
-    totalLabel: '4 cenas · ~48s',
+    subtitle: '4 slides detalhados · Prioridade de plantão, cruzar CRM + chat, atrasos (/aguarde2) e nota dupla.',
+    totalLabel: '4 slides · ~32s',
     scenes: [
       {
         id: 'm1',
-        title: '01. Abrir a solicitação do médico com prioridade',
+        title: '01. Priorizar solicitação do médico ao vivo',
         screenLabel: 'ClickChat · Suporte aos médicos',
         narration:
-          'No departamento Suporte aos médicos, o atendimento precisa de resposta ágil porque há uma agenda clínica rodando em tempo real. Leia a mensagem do profissional e identifique qual paciente ele citou.',
+          'Atenda o departamento Suporte aos médicos com prioridade imediata identificando médico, horário e paciente citado.',
         visualType: 'medicos',
-        highlights: ['Departamento: Suporte aos médicos', 'Identificar médico e paciente', 'Prioridade de agenda'],
+        highlights: ['Fila Suporte médicos', 'Identificar paciente/hora', 'Resposta ágil'],
+        topics: [
+          {
+            title: 'Resposta prioritária em tempo real',
+            detail: 'O médico está em plantão ativo aguardando suporte; responda rapidamente sem deixar a agenda travar.',
+          },
+          {
+            title: 'Identificar paciente e horário na agenda',
+            detail: 'Confira na mensagem ou na agenda médica qual é exatamente a consulta referida pelo profissional.',
+          },
+        ],
         callout: 'Nunca responda ao médico no achismo antes de checar o CRM e o chat do paciente.',
-        durationSec: 12,
+        durationSec: 8,
       },
       {
         id: 'm2',
-        title: '02. Cruzar status no CRM e no Chat do paciente',
+        title: '02. Cruzar CRM e Chat do paciente',
         screenLabel: 'CRM + Chat do paciente',
         narration:
-          'Antes de confirmar uma ausência ao médico, verifique o card no CRM e abra o chat do paciente. Se o paciente estiver com erro de áudio ou vídeo, acione /acesso imediatamente e avise o médico para aguardar.',
+          'Antes de confirmar ausência ao médico, verifique o CRM e o chat do paciente; se houver erro técnico, use /acesso.',
         visualType: 'medicos',
-        highlights: ['Checar coluna no CRM', 'Olhar chat do paciente', 'Evitar falsa falta'],
+        highlights: ['Checar coluna CRM', 'Ler chat do paciente', 'Acionar /acesso'],
+        topics: [
+          {
+            title: 'Validar os dois lados antes de dar baixa',
+            detail: 'Confira se o paciente já está em Aguardando no CRM ou relatando bloqueio de câmera/áudio no chat.',
+          },
+          {
+            title: 'Destravar entrada e segurar o médico',
+            detail: 'Havendo falha técnica, envie /acesso ao paciente e avise o médico para aguardar 2 minutos.',
+          },
+        ],
         callout: 'Cruzar os dois lados salva consultas que seriam encerradas por falha técnica simples.',
-        durationSec: 13,
+        durationSec: 8,
       },
       {
         id: 'm3',
-        title: '03. Alinhar atrasos, encaixes e próximos passos',
-        screenLabel: 'Suporte aos médicos · Retorno objetivo',
+        title: '03. Alinhar atrasos, encaixes e falta',
+        screenLabel: 'Suporte aos médicos · /aguarde2',
         narration:
-          'Se o médico informar atraso na consulta anterior, atualize o paciente na sala com /aguarde2. Combine claramente com o médico se ele segue aguardando ou se a consulta será marcada como falta.',
+          'Com atraso médico, avise o paciente com /aguarde2 e combine claramente se segue esperando ou marca falta.',
         visualType: 'medicos',
-        highlights: ['Atraso médico → /aguarde2', 'Confirmar próximo passo', 'Comunicação objetiva'],
-        callout: 'Comunicação clara entre suporte e médico mantém a agenda fluida durante todo o turno.',
-        durationSec: 12,
+        highlights: ['Atraso → /aguarde2', 'Confirmar espera/falta', 'Encaixes com aceite'],
+        topics: [
+          {
+            title: 'Comunicar atrasos na sala com /aguarde2',
+            detail: 'Se o médico atrasar, atualize imediatamente o paciente conectado na sala usando /aguarde2.',
+          },
+          {
+            title: 'Fechar decisão objetiva de agenda',
+            detail: 'Combine claramente com o médico: segue aguardando, marca falta ou autoriza encaixe de horário.',
+          },
+        ],
+        callout: 'Comunicação direta entre suporte e médico mantém a agenda fluida durante todo o turno.',
+        durationSec: 8,
       },
       {
         id: 'm4',
-        title: '04. Registrar nota interna e encerrar',
-        screenLabel: 'Notas Internas · Resolvido',
+        title: '04. Nota dupla (médico + paciente) e Kanban',
+        screenLabel: 'Notas Internas · Kanban · Resolvido',
         narration:
-          'Registre na nota interna do médico e do paciente tudo o que foi alinhado e altere o atendimento para Resolvido quando a pendência estiver concluída.',
+          'Registre o alinhamento nas notas do médico e do paciente, abra Solicitação se houver receita e marque Resolvido.',
         visualType: 'medicos',
-        highlights: ['Nota no chat médico e paciente', 'Desfecho documentado', 'Status: Resolvido'],
-        callout: 'Se houver pedido de receita ou laudo pendente, registre também no Kanban de Solicitações.',
-        durationSec: 11,
+        highlights: ['Nota nos 2 chats', 'Receita/laudo → Kanban', 'Status: Resolvido'],
+        topics: [
+          {
+            title: 'Registrar nota interna nos dois chats',
+            detail: 'Documente o combinado tanto no atendimento do médico quanto na ficha do paciente.',
+          },
+          {
+            title: 'Abrir Kanban se houver receita ou laudo',
+            detail: 'Surgindo ajuste de receita, posologia ou laudo pendente, abra card em Solicitações e encerre como Resolvido.',
+          },
+        ],
+        callout: 'Nota nos dois chats evita retrabalho se outra atendente assumir o plantão.',
+        durationSec: 8,
       },
     ],
   },
 
   solicitacoes: {
     key: 'solicitacoes',
-    title: 'Videoaula · Solicitações (Kanban 5 colunas)',
-    subtitle: 'Priorização por risco de SLA, proibição de posologia sem médico e entrega validada.',
-    totalLabel: '4 cenas · ~52s',
+    title: 'Videoaula · Solicitações (Kanban)',
+    subtitle: '4 slides detalhados · Ordem de SLA, abertura com médico/anexo, revisão de receita e entrega.',
+    totalLabel: '4 slides · ~32s',
     scenes: [
       {
         id: 'k1',
-        title: '01. Priorizar a fila por risco de SLA',
+        title: '01. Priorizar as colunas por risco de SLA',
         screenLabel: 'Kanban · Em atraso → Intervenção → Pendente',
         narration:
-          'Na abertura do turno em Solicitações, ataque primeiro a coluna Em atraso, principalmente cards urgentes, e a coluna Intervenção, onde o paciente já espera nossa entrega. Só depois escoe os Pendentes novos.',
+          'Comece o turno atacando Em atraso (urgentes primeiro), depois Intervenção e só então os Pendentes novos.',
         visualType: 'kanban',
         highlights: ['1º Em atraso (urgentes)', '2º Intervenção', '3º Pendente'],
+        topics: [
+          {
+            title: '1º Em atraso → 2º Intervenção',
+            detail: 'Zere primeiro os cards urgentes em Em atraso e depois entregue os cards respondidos em Intervenção.',
+          },
+          {
+            title: '3º Triagem dos novos em Pendente',
+            detail: 'Somente após escoar atrasos e intervenções, trate os novos pedidos que entraram em Pendente.',
+          },
+        ],
         callout: 'Limpar cards novos ignorando atrasos antigos gera perda grave de SLA.',
-        durationSec: 13,
+        durationSec: 8,
       },
       {
         id: 'k2',
-        title: '02. Abrir solicitação correta ao médico',
+        title: '02. Abrir solicitação vinculada ao médico',
         screenLabel: 'Solicitações · Motivo e Anexos',
         narration:
-          'Sempre que o paciente pedir tradução de receita, dúvida de posologia, renovação, alteração de receita ou laudo médico, abra uma solicitação vinculada ao médico responsável com anexo e observação clara.',
+          'Em pedidos de tradução, renovação, ajuste de receita ou laudo, vincule o médico responsável com anexos claros.',
         visualType: 'kanban',
-        highlights: ['Traduzir receita', 'Posologia e orientações', 'Laudo ou documento'],
-        callout: 'Jamais oriente gotas, dose ou ajuste terapêutico por conta própria, mesmo sendo veterana.',
-        durationSec: 13,
+        highlights: ['Traduzir / renovar receita', 'Dúvida de posologia', 'Vincular médico + anexo'],
+        topics: [
+          {
+            title: 'Motivo exato + anexos obrigatórios',
+            detail: 'Anexe receita/pedido anterior e descreva claramente a solicitação para evitar idas e voltas.',
+          },
+          {
+            title: 'Proibido orientar posologia por conta',
+            detail: 'Jamais oriente gotas, miligramas ou troca de concentração no chat sem resposta médica formal.',
+          },
+        ],
+        callout: 'Mesmo veteranas nunca podem estimar gotas ou ajuste terapêutico por conta própria.',
+        durationSec: 8,
       },
       {
         id: 'k3',
-        title: '03. Validar clareza antes de enviar ao paciente',
-        screenLabel: 'Intervenção · Conferência de Receita',
+        title: '03. Validar legibilidade em Intervenção',
+        screenLabel: 'Intervenção · Conferência de Documento',
         narration:
-          'Quando o médico responder na coluna Intervenção, revise se o documento e a posologia estão 100% legíveis. Se continuar confuso, devolva ao médico pedindo esclarecimento antes de encaminhar ao paciente.',
+          'Quando o médico responder em Intervenção, confira se receita e posologia estão 100% legíveis antes de enviar.',
         visualType: 'kanban',
-        highlights: ['Conferir legibilidade', 'Não estimar posologia', 'Validar anexo correto'],
+        highlights: ['Checar arquivo/legibilidade', 'Validar dados do paciente', 'Devolver se confuso'],
+        topics: [
+          {
+            title: 'Conferir nome, produto, dose e assinatura',
+            detail: 'Abra o documento devolvido e garanta que está completo, legível e para o paciente correto.',
+          },
+          {
+            title: 'Devolver ao médico se houver dúvida',
+            detail: 'Se continuar ambíguo ou ilegível, devolva ao médico pedindo esclarecimento antes de encaminhar.',
+          },
+        ],
         callout: 'Enviar receita errada ou posologia ambígua coloca o paciente em risco clínico.',
-        durationSec: 13,
+        durationSec: 8,
       },
       {
         id: 'k4',
-        title: '04. Entregar no chat e concluir o card',
-        screenLabel: 'Kanban · Concluído',
+        title: '04. Entregar no chat e mover para Concluído',
+        screenLabel: 'Chat do paciente · Coluna Concluído',
         narration:
-          'Envie o retorno completo e os anexos conferidos no chat do paciente, registre a entrega nas notas internas e só então mova o card para Concluído.',
+          'Envie os documentos conferidos no chat do paciente, salve na nota interna e mova o card para Concluído.',
         visualType: 'kanban',
-        highlights: ['Entrega confirmada no chat', 'Nota interna registrada', 'Coluna: Concluído'],
+        highlights: ['Entregar no chat', 'Salvar nota interna', 'Coluna: Concluído'],
+        topics: [
+          {
+            title: 'Enviar retorno completo no WhatsApp',
+            detail: 'Encaminhe os anexos validados no chat do paciente garantindo que todos abriram corretamente.',
+          },
+          {
+            title: 'Nota interna + mover para Concluído',
+            detail: 'Registre o envio na nota interna e só então mova o card no Kanban para a coluna Concluído.',
+          },
+        ],
         callout: 'Card só vai para Concluído depois que o paciente recebeu tudo corretamente.',
-        durationSec: 12,
+        durationSec: 8,
       },
     ],
   },

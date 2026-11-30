@@ -187,6 +187,7 @@ export function SubsectorsView({
 
       {showVideo && videoScript && (
         <SubsectorVideoPlayer
+          key={videoScript.key}
           script={videoScript}
           aiConfigured={aiConfigured}
           speakerName={speakerName}
