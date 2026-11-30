@@ -921,6 +921,8 @@ export function SubsectorVideoPlayer({
     [scenes, voiceUrls]
   );
 
+  const activeTopics = useMemo(() => (scene ? getSlideTopics(scene) : []), [scene]);
+
   if (!scene) return null;
 
   const sceneHasCustomVoice = Boolean(voiceUrls[scene.id]);
@@ -940,8 +942,6 @@ export function SubsectorVideoPlayer({
           : scene.visualType === 'medicos'
             ? Stethoscope
             : MessageSquare;
-
-  const activeTopics = useMemo(() => (scene ? getSlideTopics(scene) : []), [scene]);
 
   return (
     <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden">

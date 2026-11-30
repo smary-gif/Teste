@@ -81,6 +81,7 @@ export interface PortalConfig {
   niveis: CareerLevel[];
   aprimorarPadrao: string[];
   subsetores: SubsectorGuide[];
+  subsetoresVersion?: string;
   pacientesSimulados: number;
   treinoInicio: string;
   treinoOrdem: string[];
@@ -379,6 +380,7 @@ export interface EditableVideoScene {
 
 export interface EditableVideoScript {
   key: string;
+  version?: string;
   title: string;
   subtitle: string;
   totalLabel: string;

@@ -17,8 +17,13 @@ import {
   Video,
   Volume2,
 } from 'lucide-react';
-import { DEFAULT_CONFIG, DEFAULT_LEADERSHIP, EQUIPE } from '../data/defaults';
-import { SUBSECTOR_VIDEOS } from '../data/subsectorVideos';
+import {
+  DEFAULT_CONFIG,
+  DEFAULT_LEADERSHIP,
+  EQUIPE,
+  OFFICIAL_SUBSETORES_VERSION,
+} from '../data/defaults';
+import { OFFICIAL_VIDEO_VERSION, SUBSECTOR_VIDEOS } from '../data/subsectorVideos';
 import type {
   AiVoiceProfile,
   EditableVideoScene,
@@ -78,10 +83,16 @@ function buildInitialVideosMap(
 ): Record<string, EditableVideoScript> {
   const map: Record<string, EditableVideoScript> = {};
   Object.keys(SUBSECTOR_VIDEOS).forEach((k) => {
-    map[k] = cloneData(overrides[k] || SUBSECTOR_VIDEOS[k]);
+    const ov = overrides[k];
+    map[k] = cloneData(
+      ov && ov.version === OFFICIAL_VIDEO_VERSION ? ov : SUBSECTOR_VIDEOS[k]
+    );
   });
   Object.keys(overrides).forEach((k) => {
-    if (!map[k]) map[k] = cloneData(overrides[k]);
+    const ov = overrides[k];
+    if (!map[k] && ov && ov.version === OFFICIAL_VIDEO_VERSION) {
+      map[k] = cloneData(ov);
+    }
   });
   return map;
 }
@@ -173,10 +184,13 @@ export function AdminView({
     videoKey: string,
     updater: (v: EditableVideoScript) => EditableVideoScript
   ) => {
-    setVideosDraft((prev) => ({
-      ...prev,
-      [videoKey]: updater(cloneData(prev[videoKey] || SUBSECTOR_VIDEOS[videoKey])),
-    }));
+    setVideosDraft((prev) => {
+      const updated = updater(cloneData(prev[videoKey] || SUBSECTOR_VIDEOS[videoKey]));
+      return {
+        ...prev,
+        [videoKey]: { ...updated, version: OFFICIAL_VIDEO_VERSION },
+      };
+    });
     setDirty(true);
   };
 
@@ -350,8 +364,17 @@ export function AdminView({
       cleaned.filtroDepartamentos.unshift('Todos');
     }
 
+    cleaned.subsetoresVersion = OFFICIAL_SUBSETORES_VERSION;
     onSaveConfig(cleaned);
     onUpdateTeamSubsectors?.(subsectorsDraft);
+
+    const customOverrides: Record<string, EditableVideoScript> = {};
+    Object.entries(videosDraft).forEach(([k, val]) => {
+      const def = SUBSECTOR_VIDEOS[k];
+      if (!def || JSON.stringify(val) !== JSON.stringify(def)) {
+        customOverrides[k] = { ...val, version: OFFICIAL_VIDEO_VERSION };
+      }
+    });
 
     if (onSaveSharedBundle) {
       setSavingAll(true);
@@ -359,7 +382,7 @@ export function AdminView({
         await onSaveSharedBundle({
           cfg: cleaned,
           teamSubsectors: subsectorsDraft,
-          videoOverrides: videosDraft,
+          videoOverrides: customOverrides,
           sceneAudioUrls: audiosDraft,
           sharedVoiceProfile: sharedVoiceDraft,
         });

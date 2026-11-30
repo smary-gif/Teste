@@ -73,6 +73,8 @@ export const DEFAULT_LEADERSHIP = {
   treinadora: 'Andréia',
 };
 
+export const OFFICIAL_SUBSETORES_VERSION = '2026-11-30-manuais-v2';
+
 export const DEFAULT_CONFIG: PortalConfig = {
   portalNome: 'Central de Treinamentos',
   portalSub: 'Programa Trainee · Básico ao Avançado',
@@ -246,6 +248,7 @@ export const DEFAULT_CONFIG: PortalConfig = {
         'Regras: Liberado (associação, troca de medicamento/fabricante, dúvidas). Atenção: aumento só ANTES da venda; negativa médica NÃO pode ser refeita.\nProibido: renovação sem consulta (fazer retorno), validade > 1 mês, troca de titularidade e unificação (salvo coordenação).\nEscolha o motivo exato: Troca para associação exige COA + Catálogo técnico; Nota Fiscal exige Nome, CPF, E-mail, Endereço e CEP.\nPrazos úteis: Dúvida pós-consulta 3d; Ajuste de receita 3d; Prontuário/relatório 5d. Prioridade 24h só com justificativa real.\nSiga Em atraso → Intervenção → Pendente; revise legibilidade em Intervenção, entregue ao paciente com nota e mova para Concluído.',
     },
   ],
+  subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
   pacientesSimulados: 15,
   treinoInicio: '2026-11-16',
   treinoOrdem: [

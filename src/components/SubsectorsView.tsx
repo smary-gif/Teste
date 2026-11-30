@@ -4,7 +4,7 @@ import type { AiVoiceProfile, EditableVideoScript, PortalConfig } from '../types
 import { deptKey } from '../utils/helpers';
 import { buildTourSteps } from '../data/tours';
 import { DEFAULT_CONFIG } from '../data/defaults';
-import { SUBSECTOR_VIDEOS } from '../data/subsectorVideos';
+import { OFFICIAL_VIDEO_VERSION, SUBSECTOR_VIDEOS } from '../data/subsectorVideos';
 import { SubsectorVideoPlayer } from './SubsectorVideoPlayer';
 
 interface SubsectorsViewProps {
@@ -62,7 +62,11 @@ export function SubsectorsView({
   const hasTour = SUPPORTED_TOURS.has(tourKey) && Boolean(buildTourSteps);
   const videoScript = useMemo(() => {
     if (!tourKey) return undefined;
-    const base = videoOverrides[tourKey] || SUBSECTOR_VIDEOS[tourKey];
+    const rawOverride = videoOverrides[tourKey];
+    const base =
+      rawOverride && rawOverride.version === OFFICIAL_VIDEO_VERSION
+        ? rawOverride
+        : SUBSECTOR_VIDEOS[tourKey];
     if (!base) return undefined;
     return {
       ...base,
@@ -187,7 +191,7 @@ export function SubsectorsView({
 
       {showVideo && videoScript && (
         <SubsectorVideoPlayer
-          key={videoScript.key}
+          key={`${videoScript.key}:${videoScript.version || 'def'}:${videoScript.scenes.length}`}
           script={videoScript}
           aiConfigured={aiConfigured}
           speakerName={speakerName}

@@ -42,11 +42,13 @@ import {
   EMPTY_TRAINEE_PROGRESS,
   getCollaboratorList,
   isAdminCollaboratorName,
+  OFFICIAL_SUBSETORES_VERSION,
   resolveAdminFromGoogle,
   TRAIN_DEPTS,
   generateConsultations,
   generatePatients,
 } from './data/defaults';
+import { OFFICIAL_VIDEO_VERSION } from './data/subsectorVideos';
 import { buildTourSteps } from './data/tours';
 import type {
   AiVoiceProfile,
@@ -100,9 +102,15 @@ export default function App() {
     const savedOrdem = Array.isArray(saved.treinoOrdem)
       ? saved.treinoOrdem.filter((n) => !isAdminCollaboratorName(n))
       : null;
+    const keepSavedSubsetores =
+      saved.subsetoresVersion === OFFICIAL_SUBSETORES_VERSION &&
+      Array.isArray(saved.subsetores) &&
+      saved.subsetores.length > 0;
     return {
       ...DEFAULT_CONFIG,
       ...saved,
+      subsetores: keepSavedSubsetores ? saved.subsetores! : DEFAULT_CONFIG.subsetores,
+      subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
       treinoOrdem: savedOrdem && savedOrdem.length ? savedOrdem : DEFAULT_CONFIG.treinoOrdem,
       lideranca: {
         ...DEFAULT_LEADERSHIP,
@@ -295,15 +303,22 @@ export default function App() {
       if (!r.ok) return;
       const data = (await r.json()) as SharedPortalContent;
       if (data.cfg) {
-        const remoteOrdem = Array.isArray(data.cfg.treinoOrdem)
-          ? data.cfg.treinoOrdem.filter((n) => !isAdminCollaboratorName(n))
+        const remoteCfg = data.cfg;
+        const remoteOrdem = Array.isArray(remoteCfg.treinoOrdem)
+          ? remoteCfg.treinoOrdem.filter((n) => !isAdminCollaboratorName(n))
           : null;
+        const keepRemoteSubsetores =
+          remoteCfg.subsetoresVersion === OFFICIAL_SUBSETORES_VERSION &&
+          Array.isArray(remoteCfg.subsetores) &&
+          remoteCfg.subsetores.length > 0;
         setCfg((prev) => ({
           ...prev,
-          ...data.cfg,
+          ...remoteCfg,
+          subsetores: keepRemoteSubsetores ? remoteCfg.subsetores : DEFAULT_CONFIG.subsetores,
+          subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
           treinoOrdem:
             remoteOrdem && remoteOrdem.length ? remoteOrdem : prev.treinoOrdem,
-          templates: { ...prev.templates, ...(data.cfg?.templates || {}) },
+          templates: { ...prev.templates, ...(remoteCfg.templates || {}) },
         }));
       }
       if (data.teamSubsectors) {
@@ -311,7 +326,13 @@ export default function App() {
         saveStorage('ct_team_subs_v1', data.teamSubsectors);
       }
       if (data.videoOverrides) {
-        setVideoOverrides(data.videoOverrides);
+        const freshOverrides: Record<string, EditableVideoScript> = {};
+        Object.entries(data.videoOverrides).forEach(([k, v]) => {
+          if (v && v.version === OFFICIAL_VIDEO_VERSION) {
+            freshOverrides[k] = v;
+          }
+        });
+        setVideoOverrides(freshOverrides);
       }
       if (data.sceneAudioUrls) {
         setSharedSceneAudios(data.sceneAudioUrls);

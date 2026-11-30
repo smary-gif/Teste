@@ -25,8 +25,11 @@ export interface SubsectorVideoScene {
   audioUrl?: string;
 }
 
+export const OFFICIAL_VIDEO_VERSION = '2026-11-30-manuais-v2';
+
 export interface SubsectorVideoScript {
   key: string;
+  version?: string;
   title: string;
   subtitle: string;
   totalLabel: string;
@@ -37,6 +40,7 @@ export interface SubsectorVideoScript {
 export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
   geral: {
     key: 'geral',
+    version: OFFICIAL_VIDEO_VERSION,
     title: 'Videoaula · Chat geral (Guia do Operador)',
     subtitle:
       '5 slides detalhados · Fila Não lidos, Diálogos Favoritos, regras da clínica, encaminhamentos e botão Suporte.',
@@ -167,6 +171,7 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
 
   agendamento: {
     key: 'agendamento',
+    version: OFFICIAL_VIDEO_VERSION,
     title: 'Videoaula · Pipe e Chat de Agendamento',
     subtitle:
       '5 slides detalhados · Pipeline Aguardando Agendamento (+4 semanas), caixa do chat, link Hoje vs Manual e Nome/E-mail/CPF.',
@@ -297,6 +302,7 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
 
   reagendamento: {
     key: 'reagendamento',
+    version: OFFICIAL_VIDEO_VERSION,
     title: 'Videoaula · Reagendamento de Consultas',
     subtitle:
       '5 slides detalhados · Fluxo 5 etapas, regra das 2h (/devido), exceções <1h, fora de horário e regra pediátrica.',
@@ -427,6 +433,7 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
 
   confirmacao: {
     key: 'confirmacao',
+    version: OFFICIAL_VIDEO_VERSION,
     title: 'Videoaula · Confirmação (Manual Oficial)',
     subtitle:
       '5 slides detalhados · Todas as consultas, ligar/áudio (Cap. 01), antecipação 2h, Anamnese, padrão de nome e Consulta médica.',
@@ -557,6 +564,7 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
 
   andamento: {
     key: 'andamento',
+    version: OFFICIAL_VIDEO_VERSION,
     title: 'Videoaula · Suporte aos Pacientes (Acompanhamento V11)',
     subtitle:
       '5 slides detalhados · Regras e Meet, fluxo 6 passos, faltas 1ª consulta vs retorno, sem receita (Bianca) e queda do CFM.',
@@ -687,6 +695,7 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
 
   medicos: {
     key: 'medicos',
+    version: OFFICIAL_VIDEO_VERSION,
     title: 'Videoaula · Suporte aos Médicos (Manual V4)',
     subtitle:
       '5 slides detalhados · Saudação, regra dos 5 min e proibições, ausência (Lya/Fanie), Trello + #receitas-pendentes e Gestão.',
@@ -817,6 +826,7 @@ export const SUBSECTOR_VIDEOS: Record<string, SubsectorVideoScript> = {
 
   solicitacoes: {
     key: 'solicitacoes',
+    version: OFFICIAL_VIDEO_VERSION,
     title: 'Videoaula · Solicitações Médicas (Guia Oficial)',
     subtitle:
       '5 slides detalhados · Regras Liberado/Proibido, mapa de motivos (COA + Nota Fiscal), prazos úteis, modelos e revisão.',
