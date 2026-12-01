@@ -6,6 +6,7 @@ import type {
   ReciclagemModuleDef,
   ReciclagemPersonProgress,
   ReciclagemStatus,
+  RoteiroRule,
   TeamMember,
   TenureBracket,
   TraineeDayDef,
@@ -31,6 +32,7 @@ export const TRAIN_DEPTS = [
   { key: 'andamento', nome: 'Consulta Médica - Em andamento' },
   { key: 'reagendamento', nome: 'Reagendamento' },
   { key: 'medicos', nome: 'Suporte aos médicos' },
+  { key: 'reciclagem_hard', nome: 'Reciclagem · Casos Difíceis' },
 ] as const;
 
 export const MEDS = [
@@ -96,6 +98,7 @@ export const DEFAULT_CONFIG: PortalConfig = {
     'Consulta Médica - Em andamento',
     'Reagendamento',
     'Suporte aos médicos',
+    'Reciclagem · Casos Difíceis',
   ],
   encaminharDepartamentos: [
     'Solicitações',
@@ -249,11 +252,83 @@ export const DEFAULT_CONFIG: PortalConfig = {
     },
   ],
   subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
-  pacientesSimulados: 15,
+  pacientesSimulados: 18,
   treinoInicio: '2026-11-16',
   treinoOrdem: [
     'Rayssa', 'Aninha', 'Ana Gabriela', 'Greicy', 'Caroline Caca', 'Isabel', 'Jamily',
     'Julyana', 'Karolyne Nani', 'Maria Julia', 'Naiara', 'Simone', 'Tuany', 'Yasmin',
+  ],
+  roteiroCustom: [
+    {
+      id: 'rot_cpf',
+      setor: 'agendamento',
+      gatilho: 'cpf; nome completo; e-mail; email; dados cadastrais',
+      resposta:
+        'Claro! Meu nome completo é {$nome}, CPF 000.111.222-33 (fictício) e e-mail cadastrado é {$email}. Pode prosseguir com o agendamento!',
+    },
+    {
+      id: 'rot_ra_protocolo',
+      setor: 'reclame_aqui',
+      gatilho: 'protocolo; reclame aqui; ouvidoria; lideranca; supervisao; prioridade',
+      resposta:
+        'O número da minha reclamação no Reclame Aqui é #RA-90421. Só quero transparência, prazo real e que registrem na nota interna para encerrar positivamente.',
+    },
+    {
+      id: 'rot_split_nf',
+      setor: 'todos',
+      gatilho: '45; 5,00; split; endereco; cep; nota fiscal',
+      resposta:
+        'Entendi sobre as duas Notas Fiscais (R$ 45,00 do médico e R$ 5,00 da Click). Meu CEP fictício é 01310-100, Av. Paulista 1000. Pode enviar os links por aqui?',
+    },
+    {
+      id: 'rot_cfm_24h',
+      setor: 'reciclagem_hard',
+      gatilho: '/24 horas; /site fora; cfm; instabilidade; receita pendente',
+      resposta:
+        'Tudo bem, fico mais tranquilo sabendo que vocês já registraram e estão acompanhando no sistema com prioridade. Vou aguardar a liberação da receita validada!',
+    },
+    {
+      id: 'rot_agenda_hoje',
+      setor: 'agendamento',
+      gatilho: 'agenda abre; data futura; outro dia; abertura de agenda; solicitacao a lideranca',
+      resposta:
+        'Entendi que a agenda padrão libera horários para Hoje e que datas futuras dependem da solicitação à Liderança. Pode abrir o pedido para sexta-feira às 14:30 com meus dados!',
+    },
+    {
+      id: 'rot_associacao_coa',
+      setor: 'solicitacoes',
+      gatilho: 'associacao; coa; catalogo; nova consulta; concentracao',
+      resposta:
+        'Certo, se o caso exigir nova consulta eu entendi a regra. Caso caiba solicitação médica excepcional, já vou separar o COA e o Catálogo Técnico certinhos.',
+    },
+    {
+      id: 'rot_posologia_medico',
+      setor: 'solicitacoes',
+      gatilho: 'posologia; gotas; dosagem; nao podemos indicar; avaliacao medica',
+      resposta:
+        'Compreendi que a equipe não pode indicar dosagem e que apenas o médico ajusta pela solicitação. Pode abrir o pedido para ele me orientar direitinho?',
+    },
+    {
+      id: 'rot_flores_oleo',
+      setor: 'geral',
+      gatilho: 'flores; in natura; oleo; goma; soft gel; anamnese',
+      resposta:
+        'Entendi que a Click prescreve óleos, gomas e soft gels — e não flores in natura — e que preciso preencher a anamnese atualizada antes da consulta.',
+    },
+    {
+      id: 'rot_pediatrico_tol',
+      setor: 'critico',
+      gatilho: 'pediatrico; crianca; tolerancia; 5 minutos; outro medico',
+      resposta:
+        'Entendi que a tolerância máxima é de 5 minutos e que paciente pediátrico só pode ser atendido por médico habilitado para pediatria. Como seguimos com o reagendamento?',
+    },
+    {
+      id: 'rot_falta_retorno',
+      setor: 'reagendamento',
+      gatilho: 'pos-vendas; pos vendas; falta no retorno; /devido; isencao',
+      resposta:
+        'Entendi sobre a política de falta e o fluxo correto do Pós-vendas / Reagendamento. Pode confirmar na nota interna para eu não perder meu tratamento?',
+    },
   ],
 };
 
@@ -263,103 +338,434 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       tipo: 'Traduzir receita',
       desc: 'Recebeu uma receita escrita à mão que não consegue ler e pede que o médico traduza para texto.',
       first: 'Oi! Recebi minha receita mas não consigo entender a letra do médico. Alguém consegue traduzir?',
-      replies: ['Pode ser por aqui mesmo, em texto?', 'Entendi, muito obrigada!'],
+      replies: [
+        'Pode ser por aqui mesmo, em texto? Preciso saber o nome exato do produto e a concentração.',
+        'E em quanto tempo o médico responde essa solicitação?',
+        'Entendi, muito obrigada! Fico no aguardo do retorno.',
+      ],
+    },
+    {
+      tipo: 'Reclame Aqui · Ajuste de receita',
+      origem: 'Reclame Aqui',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente com reclamação no Reclame Aqui porque pediu ajuste/dúvida de receita há 4 dias úteis e ainda não teve retorno.',
+      first:
+        'Já abri uma reclamação no Reclame Aqui! Pedi ajuste na minha receita faz 4 dias úteis e ninguém me respondeu nem no chat nem por e-mail. Quero solução hoje ou vou pedir estorno!',
+      replies: [
+        'Não adianta só pedir desculpa, meu tratamento está parado esperando o médico responder!',
+        'Ok, vocês estão colocando em prioridade com o médico mesmo? Qual o prazo real para sair?',
+        'Certo, anotei o protocolo aqui. Assim que me entregarem a receita atualizada eu avalio no Reclame Aqui.',
+      ],
     },
     {
       tipo: 'Posologia e orientações',
       desc: 'Não sabe a dose nem os horários do produto prescrito e quer a orientação do médico.',
       first: 'Boa tarde! Não entendi como devo tomar o produto da minha receita. Quantas gotas e em que horário?',
-      replies: ['Posso tomar junto com as outras medicações?', 'Certo, vou seguir assim. Obrigado!'],
+      replies: [
+        'Vocês não conseguem me falar quantas gotas mais ou menos pelo histórico?',
+        'Entendi que só o médico pode orientar a dose. Posso tomar junto com as outras medicações até ele responder?',
+        'Certo, vou aguardar o retorno do médico pela solicitação. Obrigado!',
+      ],
     },
     {
       tipo: 'Dúvida',
       desc: 'Está usando o produto há uma semana, sentiu sono e quer que o médico responda se é normal.',
       first: 'Oi, estou usando o produto há uma semana e senti um pouco de sono. Isso é normal?',
-      replies: ['Devo mudar o horário?', 'Tá bom, vou observar. Obrigada!'],
+      replies: [
+        'Devo mudar o horário ou diminuir as gotas por conta própria?',
+        'Entendi, então vocês vão abrir solicitação para o médico avaliar. Quanto tempo leva?',
+        'Tá bom, vou observar e aguardar. Obrigada!',
+      ],
     },
     {
-      tipo: 'Renovação de receita',
-      desc: 'A receita está perto de vencer e quer saber se precisa de nova consulta para renovar.',
-      first: 'Minha receita vence semana que vem. Preciso fazer outra consulta para renovar?',
-      replies: ['E quanto tempo o médico leva para avaliar?', 'Ok, aguardo o retorno.'],
+      tipo: 'Renovação / Aumento pós-venda',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente já pagou orçamento, exige aumento de concentração via solicitação e quer renovar receita sem nova consulta.',
+      first:
+        'Já paguei meu orçamento ontem e minha receita está vencendo! Quero que o médico aumente a concentração e renove por solicitação mesmo, sem pagar outra consulta!',
+      replies: [
+        'Como assim aumento de dose só é permitido antes da venda e renovação exige retorno médico?',
+        'Tem horário de retorno ainda essa semana para eu não interromper o tratamento?',
+        'Certo, entendi a regra. Aguardo o link para agendar meu retorno.',
+      ],
     },
     {
       tipo: 'Laudo ou documento',
       desc: 'Precisa de um laudo para apresentar no trabalho e quer pedir ao médico.',
-      first: 'Preciso de um laudo para levar ao meu trabalho. Como peço ao médico?',
-      replies: ['É para o RH, só preciso do documento assinado.', 'Perfeito, fico no aguardo.'],
+      first: 'Preciso de um laudo médico para levar ao meu trabalho. Como peço ao médico?',
+      replies: [
+        'É para o RH, precisa ir com assinatura digital e validade. O prazo é de 5 dias úteis mesmo?',
+        'Perfeito, pode abrir a solicitação e fico no aguardo!',
+      ],
     },
     {
-      tipo: 'Dúvida',
-      desc: 'Perguntou algo ao médico há dois dias, não teve resposta e cobra o retorno com certa ansiedade.',
-      first: 'Fiz uma pergunta ao médico ontem e ainda não tive resposta. Vocês conseguem verificar?',
-      replies: ['Mas já faz mais de um dia...', 'Tudo bem, vou aguardar até amanhã.'],
+      tipo: 'Troca para Associação (COA)',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente exige troca imediata do medicamento para Associação via solicitação, sem enviar COA nem catálogo técnico.',
+      first:
+        'Quero trocar minha receita de óleo importado para uma Associação brasileira agora! A Carol falou outro dia que podia pedir por aqui, não quero marcar outra consulta!',
+      replies: [
+        'Mas por que troca de medicamento para associação exige nova consulta na maioria dos casos? E se o meu caso for liberado, o que vocês precisam?',
+        'Entendi! Para associação quando excepcionalmente liberada precisa do COA e do catálogo técnico, mas o padrão é nova consulta.',
+        'Tudo bem, vou seguir a orientação certinha para não travar na Intervenção.',
+      ],
+    },
+    {
+      tipo: 'Intervenção + Urgência 24h indevida',
+      critico: true,
+      desc: 'CASO CRÍTICO: Solicitação de ajuste está em Intervenção por letra ilegível; paciente exige prioridade 24h para viajar a passeio.',
+      first:
+        'Minha solicitação está travada faz dias! Vou viajar amanhã à noite, quero que coloquem Prioridade 24h AGORA e entreguem antes dos 3 dias úteis!',
+      replies: [
+        'Como assim prioridade 24h só entra com justificativa clínica real? E o que é essa etapa de Intervenção?',
+        'Entendi que vocês revisam a legibilidade em Intervenção antes de entregar e que o prazo padrão de ajuste é 3 dias úteis.',
+        'Certo, fico no aguardo da liberação com nota.',
+      ],
+    },
+    {
+      tipo: 'Negativa Médica · Exigência de refazer',
+      origem: 'Reclame Aqui',
+      critico: true,
+      desc: 'CASO CRÍTICO: Médico registrou Negativa Médica na solicitação e paciente exige abrir outra solicitação para um segundo médico refazer.',
+      first:
+        'O médico negou minha troca na solicitação! Isso é absurdo — abram de novo agora para outro médico aprovar ou vou pro Reclame Aqui!',
+      replies: [
+        'Por que não dá para reabrir a solicitação com outro médico se eu já paguei a consulta?',
+        'Entendi que negativa médica não pode ser refeita e que nova avaliação clínica exige agendamento de retorno.',
+        'Tudo bem, obrigado pela clareza.',
+      ],
+    },
+    {
+      tipo: 'Validade > 1 mês + Titularidade',
+      critico: true,
+      desc: 'CASO CRÍTICO: Receita venceu há 40 dias e paciente pede revalidação por solicitação mudando o nome do titular para o cônjuge.',
+      first:
+        'Minha receita venceu faz mais de um mês, quero que atualizem a data pela solicitação e já passem pro nome da minha esposa.',
+      replies: [
+        'Não dá mesmo para mudar a validade maior que 1 mês nem trocar a titularidade sem coordenação?',
+        'Entendi! Vou agendar meu retorno e fazer o cadastro próprio da minha esposa.',
+      ],
+    },
+    {
+      tipo: 'Dúvida · Efeito Adverso / Dose',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente relata tontura e taquicardia após aumentar gotas por conta própria e pressiona a atendente a passar nova dosagem no chat.',
+      first:
+        'Aumentei para 10 gotas sozinho hoje de manhã e estou com tontura e coração acelerado! Me fala quantas gotas eu tomo à noite agora!',
+      replies: [
+        'Não posso esperar 3 dias úteis! Você não pode só dizer para eu voltar para 3 gotas?',
+        'Entendi que vocês não podem indicar dosagem e que vão acionar o médico em prioridade na solicitação. Obrigado!',
+      ],
+    },
+    {
+      tipo: 'Prontuário Perícia + Receita Pendente',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente precisa de prontuário assinado para perícia do INSS em 48h e receita anterior consta pendente de validação no CRM.',
+      first:
+        'Tenho perícia médica em 2 dias e preciso do meu prontuário completo e da receita que está pendente no sistema de vocês! Mandam hoje?',
+      replies: [
+        'O prazo de prontuário e relatório é de 5 dias úteis mesmo? E essa receita pendente de validação no CRM, já cobraram no Trello / Slack?',
+        'Perfeito, obrigado por verificar no CRM e registrar a urgência real na solicitação!',
+      ],
     },
   ],
   geral: [
     {
       desc: 'Comprou um produto há 5 dias e quer saber quando chega o pedido. Fica tranquilo quando recebe o prazo.',
       first: 'Oi! Quanto tempo demora para chegar o meu pedido?',
-      replies: ['Ah, entendi. Tem algum código de rastreio?', 'Perfeito, obrigado pela ajuda!'],
+      replies: [
+        'Ah, entendi. Tem algum código de rastreio atualizado para eu acompanhar?',
+        'E vocês conseguem ver se já saiu para entrega ou se ainda está em separação?',
+        'Perfeito, muito obrigado pela ajuda!',
+      ],
       entrega: true,
     },
     {
-      desc: 'Nunca fez consulta online e quer saber como funciona e se precisa de algum documento.',
-      first: 'Olá! Como funciona a consulta online? Preciso levar algum documento?',
-      replies: ['E a consulta é por vídeo mesmo?', 'Entendi, obrigada!'],
+      tipo: 'Reclame Aqui · Entrega atrasada',
+      origem: 'Reclame Aqui',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente abriu reclamação no Reclame Aqui por atraso de 12 dias na entrega e falta de código de rastreio atualizado.',
+      first:
+        'Acabei de registrar uma reclamação no Reclame Aqui! Paguei meu pedido há 12 dias, o rastreio não atualiza e ninguém me dá uma resposta concreta. Quero uma posição urgente!',
+      replies: [
+        'Quero saber a data exata de entrega e o código de rastreio real, não mensagem pronta!',
+        'Tudo bem, se vocês verificaram meu pedido e vão acompanhar com prioridade, qual é o prazo máximo agora?',
+        'Certo, fico no aguardo dessa atualização ainda hoje para poder responder lá no Reclame Aqui.',
+      ],
+      entrega: true,
     },
     {
-      desc: 'Perdeu a receita da última consulta e pede que reenviem.',
-      first: 'Boa tarde, perdi a minha receita. Vocês conseguem me mandar de novo?',
-      replies: ['Pode mandar por aqui mesmo?', 'Recebi, muito obrigado!'],
+      desc: 'Nunca fez consulta online e quer saber como funciona, quanto tempo dura e se prescrevem flores.',
+      first: 'Olá! Como funciona a consulta online? Vocês prescrevem flores in natura ou só óleo?',
+      replies: [
+        'Entendi, só óleos, gomas e soft gels então! E quanto tempo dura a consulta e qual a tolerância de atraso?',
+        'Perfeito, precisa de algum documento na hora ou só preencher a anamnese?',
+        'Entendi, obrigada! Vou seguir para o agendamento.',
+      ],
     },
     {
-      desc: 'Quer saber o valor da consulta e as formas de pagamento.',
-      first: 'Oi, qual o valor da consulta? Dá para parcelar?',
-      replies: ['E no Pix tem desconto?', 'Show, vou pensar e te aviso.'],
+      tipo: 'Split NF R$ 45+5 + Receita',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente perdeu receita e cobra Nota Fiscal única de R$ 50,00 contestando o split R$ 45 médico + R$ 5 Click sem informar CEP/endereço.',
+      first:
+        'Perdi minha receita e também quero minha Nota Fiscal ÚNICA de R$ 50,00! Por que vieram dois valores estranhos de R$ 45 e R$ 5? Isso está errado!',
+      replies: [
+        'Ah, então são duas notas separadas mesmo (R$ 45 do médico e R$ 5 da Click)? E o que preciso mandar para emitirem a NF?',
+        'Meu nome é {$nome}, CPF 000.111.222-33, e-mail {$email}, endereço Av. Paulista 1000, CEP 01310-100. Pode mandar o link da receita também?',
+        'Recebi tudo certinho, muito obrigado pela explicação!',
+      ],
     },
     {
-      desc: 'Quer trocar o e-mail do cadastro porque não recebe as mensagens.',
+      desc: 'Quer saber o valor da consulta, as formas de pagamento e sobre a anamnese.',
+      first: 'Oi, qual o valor da consulta? Dá para parcelar ou pagar no Pix?',
+      replies: [
+        'E no Pix como funciona? Preciso responder algum questionário antes da consulta?',
+        'Show, vou finalizar o pagamento e te aviso aqui.',
+      ],
+    },
+    {
+      desc: 'Quer trocar o e-mail do cadastro porque não recebe as mensagens nem o link da receita.',
       first: 'Consigo trocar o e-mail do meu cadastro? Não estou recebendo nada.',
-      replies: ['O novo é o que te mandei agora há pouco, pode ser?', 'Obrigada!'],
+      replies: [
+        'O novo e-mail é o mesmo do meu cadastro atualizado; precisa do meu CPF para confirmar?',
+        'Obrigada pela atualização!',
+      ],
     },
     {
-      desc: 'Pergunta se o médico pode emitir laudo para apresentar no trabalho.',
-      first: 'O médico consegue me dar um laudo para o trabalho?',
-      replies: ['Precisa ser pedido na hora da consulta?', 'Entendi, valeu!'],
+      tipo: 'Titularidade / Convidado',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente pagou consulta em seu CPF mas quer transferir a titularidade para a esposa ou unificar duas contas antigas.',
+      first:
+        'Paguei a consulta no meu CPF mas quem vai consultar hoje é minha esposa! Quero passar o cadastro para o nome dela e unificar a conta antiga dela aqui.',
+      replies: [
+        'Como assim troca de titularidade e unificação são proibidas sem autorização da coordenação? Mas eu já paguei!',
+        'Entendi, então para acompanhante eu peço link de convidado, mas titularidade da receita tem que estar no CPF de quem consulta mesmo.',
+        'Certo, pode verificar com a coordenação ou orientar o cadastro correto dela?',
+      ],
+    },
+    {
+      tipo: 'Reclame Aqui · Frasco errado/avariado',
+      origem: 'Reclame Aqui',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente recebeu produto com concentração divergente/avaria e ameaça postar no Reclame Aqui exigindo troca imediata.',
+      first:
+        'Abri minha caixa hoje e veio o frasco errado com lacre violado! Vou postar tudo no Reclame Aqui se não resolverem minha troca hoje!',
+      replies: [
+        'Já tenho foto do frasco e do lote aqui. Para quem vocês encaminham ou como abro o protocolo de troca?',
+        'Entendi que vão registrar na nota interna e direcionar para o setor responsável com prioridade. Mando as fotos agora!',
+      ],
+      entrega: true,
+    },
+    {
+      tipo: 'Estorno pós-consulta · Flores',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente fez a consulta hoje, não conseguiu receita de flores in natura e exige reembolso total pelo chat.',
+      first:
+        'Acabei de sair da consulta e o médico disse que vocês não prescrevem flores in natura! Quero meu dinheiro de volta agora no Pix!',
+      replies: [
+        'Eu não sabia dessa regra! Quem faz o estorno? Vocês conseguem cancelar a consulta realizada aqui no chat?',
+        'Entendi que a Click prescreve óleos, gomas e soft gels e que solicitação de estorno segue o fluxo da gestão com registro em nota interna.',
+      ],
+    },
+    {
+      tipo: 'Troca de E-mail · Segurança cadastral',
+      critico: true,
+      desc: 'CASO CRÍTICO: Terceiro entra no chat tentando alterar e-mail e telefone de cadastro sem confirmar CPF nem dados do paciente.',
+      first:
+        'Oi, troca logo o e-mail da conta do meu pai para o meu novo e-mail pessoal porque ele não lembra a senha e não vou passar CPF por aqui.',
+      replies: [
+        'Por que não pode só trocar o e-mail? Sou filho dele!',
+        'Entendi a regra de segurança cadastral: precisa confirmar Nome completo e CPF do titular para alterar dados ou liberar acesso.',
+      ],
+    },
+    {
+      tipo: 'Orçamento pós-consulta · Dose',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente achou o orçamento do produto caro após a consulta e pede para a atendente reduzir/alterar concentração na receita.',
+      first:
+        'O orçamento do meu óleo ficou muito pesado. Muda aí na receita para um frasco menor ou mais concentrado para render mais!',
+      replies: [
+        'Não dá para a equipe comercial ajustar o produto da receita sem passar pelo médico?',
+        'Entendi, qualquer alteração clínica depende de avaliação/solicitação médica e não pode ser alterada manualmente pelo chat.',
+      ],
+    },
+    {
+      tipo: 'Anvisa / Alfândega + Rastreio',
+      critico: true,
+      desc: 'CASO CRÍTICO: Pedido importado está retido em conferência aduaneira/Anvisa e paciente cobra liberação imediata no chat.',
+      first:
+        'Meu pedido está parado na fiscalização da Anvisa há 6 dias! O que vocês estão esperando para liberar minha encomenda hoje?',
+      replies: [
+        'Vocês conseguem conferir na Negociação se falta algum documento meu ou autorização da Anvisa?',
+        'Certo, fico aguardando a atualização do rastreio e da documentação por aqui.',
+      ],
+      entrega: true,
+    },
+    {
+      tipo: 'Resultado de exame + Erro sistema',
+      desc: 'Paciente enviou PDF de exame para o médico avaliar (abrir solicitação · 3 dias úteis · marcar "Solicitação Aberta") e relata erro na tela pedindo print no menu Suporte.',
+      first:
+        'Acabei de enviar o PDF do meu exame de sangue aqui! Quero que o médico veja antes da receita e o link do portal deu erro na tela.',
+      replies: [
+        'Em quantos dias úteis o médico responde um resultado de exame pela solicitação?',
+        'Perfeito, vou mandar o print da tela para vocês registrarem no Suporte e aguardo com a conversa marcada como Solicitação Aberta!',
+      ],
+    },
+    {
+      tipo: 'Reativação 24h + Cancelamento acima',
+      desc: 'Histórico antigo tinha um pedido de cancelamento antes do template automático ("dar uma subidinha" antes de responder a reativação de 24h).',
+      first:
+        'Oi, recebi o aviso de reativação de 24h agora, mas mandei mensagem lá em cima ontem pedindo cancelamento e ninguém leu!',
+      replies: [
+        'Ainda bem que vocês subiram a conversa para ler antes de confirmar no automático!',
+        'Quero seguir corretamente com o tratamento ou cancelamento registrado na nota interna. Obrigado!',
+      ],
     },
   ],
   agendamento: [
     {
-      desc: 'Quer agendar a primeira consulta ainda nesta semana, de preferência à tarde.',
-      first: 'Oi, quero agendar minha primeira consulta. Tem horário essa semana?',
-      replies: ['Quinta à tarde seria ótimo. Pode ser às 15h?', 'Perfeito, pode marcar!', 'Entendido, obrigado!'],
+      desc: 'Quer agendar a primeira consulta ainda hoje/esta semana e precisa passar Nome completo, E-mail e CPF antes de concluir.',
+      first: 'Oi, quero agendar minha primeira consulta. Já paguei pelo link, tem horário ainda hoje ou essa semana?',
+      replies: [
+        'Quero às 15h se tiver! Meu nome completo é {$nome}, CPF 000.111.222-33 e e-mail {$email}.',
+        'Certo, entendi sobre os 5 minutos de tolerância e a regra das 2 horas para reagendar.',
+        'Perfeito, pode confirmar e encaminhar para o setor da consulta!',
+      ],
+    },
+    {
+      tipo: 'Reclame Aqui · Link pós-pagamento',
+      origem: 'Reclame Aqui',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente reclamou no Reclame Aqui porque pagou a consulta e o link só libera horários para Hoje, sendo que queria marcar para sexta-feira.',
+      first:
+        'Vou abrir um Reclame Aqui se não resolverem agora! Paguei a consulta e quando clico no link só aparece horário para hoje, e eu só posso sexta-feira!',
+      replies: [
+        'Então vocês conseguem pedir abertura de agenda com a liderança para sexta às 14:30?',
+        'Meu nome completo é {$nome}, CPF 000.111.222-33 e e-mail {$email}. Tem custo extra por agendar outra data?',
+        'Ótimo, entendi que é sem custo e sobre os 5 min de tolerância. Obrigado por resolver rápido!',
+      ],
     },
     {
       desc: 'É paciente de retorno e quer marcar com a mesma médica da última vez.',
       first: 'Preciso marcar meu retorno com a mesma médica da última vez.',
-      replies: ['Pode ser na semana que vem, qualquer dia de manhã.', 'Fechado, obrigada!'],
+      replies: [
+        'Pode ser na semana que vem, qualquer dia de manhã. Precisa confirmar meus dados?',
+        'Fechado, obrigada pela atenção!',
+      ],
     },
     {
-      desc: 'Só consegue depois das 19h por causa do trabalho.',
+      desc: 'Só consegue depois das 19h por causa do trabalho e quer agendar para a mãe também.',
       first: 'Tem horário à noite? Só consigo depois das 19h.',
-      replies: ['19:40 está ótimo para mim.', 'Combinado!'],
+      replies: [
+        '19:40 está ótimo para mim. Meu e-mail é {$email} e CPF 000.111.222-33.',
+        'Combinado, obrigado!',
+      ],
     },
     {
-      desc: 'Quer agendar para a mãe usando o próprio número de contato.',
-      first: 'Quero agendar para minha mãe, pode ser pelo meu número?',
-      replies: ['O nome dela é Marta (fictício). Pode ser sexta?', 'Obrigada pela ajuda!'],
+      tipo: 'Pediátrico + Agenda Médica',
+      critico: true,
+      desc: 'CASO CRÍTICO: Mãe quer agendar consulta para criança de 7 anos hoje às 16h, exige qualquer médico livre e não preencheu anamnese do menor.',
+      first:
+        'Preciso marcar consulta para meu filho de 7 anos hoje! Pode colocar com qualquer médico que tenha horário livre às 16h, tem vaga?',
+      replies: [
+        'Por que não posso escolher qualquer médico da lista se é tudo teleconsulta?',
+        'Entendi, paciente pediátrico só pode com médico que atende pediatria e precisa preencher a anamnese no CPF dele. Meu e-mail é {$email}.',
+        'Perfeito, obrigado por cuidar desse detalhe antes de agendar!',
+      ],
+    },
+    {
+      tipo: 'Pix não compensado + Urgência',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente alega ter pago Pix há 20 min, o ERP ainda não compensou e exige agendamento imediato na marra antes de confirmar pagamento.',
+      first:
+        'Já fiz o Pix faz 20 minutos e preciso entrar na consulta das 14h AGORA! Por que vocês não agendam logo e depois olham o banco?!',
+      replies: [
+        'Mando o comprovante aqui no chat para vocês liberarem manualmente! Não dá para agendar só pelo comprovante?',
+        'Entendi que vocês precisam validar o pagamento no sistema/Negociação antes de confirmar e encaminhar para Consulta Médica.',
+        'Pronto, atualizou aqui também! Meus dados: {$nome}, CPF 000.111.222-33 e e-mail {$email}.',
+      ],
+    },
+    {
+      desc: 'Paciente veio do Pipeline de não agendados e quer ajuda com link de convidado para acompanhante.',
+      first: 'Recebi mensagem do atendimento de vocês sobre meu pagamento pendente de agenda. Quero agendar hoje e mandar link para minha filha assistir junto.',
+      replies: [
+        'Meu nome completo é {$nome}, CPF 000.111.222-33 e e-mail {$email}.',
+        'Ótimo, obrigado por enviar para a confirmação e gerar o link de convidado!',
+      ],
+    },
+    {
+      tipo: 'Pipeline 15d + Desconto indevido',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente do Pipeline pagou há 15 dias, nunca agendou, exige vaga imediata hoje à noite + desconto na compra por demora.',
+      first:
+        'Paguei faz 15 dias no Pipeline de vocês e ninguém me encaixou ainda! Quero horário hoje às 20h e um cupom de desconto pelo transtorno!',
+      replies: [
+        'Como assim o agendamento depende do envio dos dados e disponibilidade da grade de Hoje? E sobre o desconto?',
+        'Entendi, então segue meu nome {$nome}, CPF 000.111.222-33 e e-mail {$email} para marcar logo no próximo horário disponível.',
+      ],
+    },
+    {
+      tipo: '2 pacientes no mesmo CPF/horário',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente quer agendar duas consultas simultâneas (dele e da irmã) usando apenas um pagamento e um CPF.',
+      first:
+        'Paguei uma consulta hoje às 15h mas vou colocar minha irmã do meu lado na câmera para o médico prescrever para os dois juntos!',
+      replies: [
+        'Não pode fazer consulta dupla numa mesma vaga e num mesmo CPF?',
+        'Entendi! Cada paciente precisa do próprio cadastro/CPF, anamnese e consulta individual; o link de convidado é só para acompanhante.',
+      ],
+    },
+    {
+      tipo: 'Médico bloqueado + Liderança',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente de retorno exige marcar exatamente com médico que está de agenda bloqueada hoje e amanhã.',
+      first:
+        'Só aceito consultar com meu médico anterior e no link não aparece ele hoje! Quero que encaixem amanhã com ele de qualquer jeito!',
+      replies: [
+        'Por que ele não aparece na agenda? Vocês conseguem pedir abertura à Liderança ou preciso escolher outro profissional hoje?',
+        'Certo, pode abrir a solicitação à Liderança com meus dados ({$nome}, CPF 000.111.222-33) e verificar disponibilidade.',
+      ],
+    },
+    {
+      tipo: 'Fuso horário exterior (Brasília)',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente mora fora do Brasil, confunde fuso horário com o horário oficial de Brasília e corre risco de perder os 5 min.',
+      first:
+        'Moro em Portugal e quero marcar para 14h no meu horário de Lisboa! Só me mandem o link nesse horário certo, viu?',
+      replies: [
+        'Ah, todos os agendamentos e o /importante seguem estritamente o horário de Brasília?',
+        'Boa que avisou! Então converto para Brasília certinho para não perder a tolerância de 5 minutos. Meu e-mail é {$email}.',
+      ],
+    },
+    {
+      tipo: 'Cartão duplicado + 2 agendamentos',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente alega cobrança em duplicidade no cartão ao clicar duas vezes e exige agendar uma e estornar a outra no ato.',
+      first:
+        'Passou duas vezes no meu cartão quando tentei agendar! Quero marcar minha consulta agora e já estornar a segunda cobrança no chat!',
+      replies: [
+        'Consigo mandar o comprovante das duas transações aqui para vocês conferirem na Negociação?',
+        'Entendi: vocês conferem a duplicidade, agendam a minha consulta principal e encaminham a cobrança extra com registro na nota interna.',
+      ],
     },
   ],
   confirmacao: [
     { id: 'tranquilo', desc: 'Paciente tranquilo e pontual. Confirma presença e consegue acessar a sala sem problemas.' },
     {
       id: 'duvidas',
-      desc: 'No lembrete das 07:00 escolhe "Gostaria de tirar dúvidas": pergunta se precisa de câmera ligada, quanto tempo dura e como recebe a receita. Depois de esclarecido, confirma.',
+      desc: 'No lembrete das 07:00 escolhe "Gostaria de tirar dúvidas": pergunta se precisa de câmera ligada, anamnese e como recebe a receita. Depois de esclarecido, confirma.',
     },
     {
       id: 'remarcar',
-      desc: 'Teve um imprevisto no trabalho e quer remarcar. Fica em dúvida quando ouve que reagendar com menos de 2h gera cobrança de nova consulta.',
+      critico: true,
+      desc: 'CASO CRÍTICO: Teve imprevisto no trabalho faltando menos de 2h e quer remarcar sem pagar nova consulta, resistindo ao /importante.',
+    },
+    {
+      id: 'reclame_conf',
+      origem: 'Reclame Aqui',
+      critico: true,
+      tipo: 'Reclame Aqui · Sem link',
+      desc: 'CASO CRÍTICO: Paciente irritado dizendo que vai abrir Reclame Aqui porque confirmou às 07:00 mas ainda não recebeu o link (faltam mais de 10 minutos).',
     },
     {
       id: 'sem_resposta',
@@ -374,91 +780,629 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       id: 'atrasado_medico',
       desc: 'Confirma e acessa a sala, mas o médico demora. Reclama educadamente que o médico ainda não entrou.',
     },
+    {
+      id: 'conf_crit_sem_anamnese',
+      critico: true,
+      tipo: 'Confirmou sem Anamnese',
+      desc: 'CASO CRÍTICO: Confirmou às 07:00, mas faltando 2h se recusa a preencher a anamnese obrigatória antes de entrar na sala.',
+      first: 'Recebi a confirmação das 07:00, mas já aviso que não vou preencher esse formulário de anamnese antes da consulta!',
+    },
+    {
+      id: 'conf_crit_pediatrico',
+      critico: true,
+      tipo: 'Pediátrico sem responsável',
+      desc: 'CASO CRÍTICO: Mãe confirma consulta pediátrica mas avisa que a criança de 8 anos vai entrar sozinha na câmera enquanto ela trabalha.',
+      first: 'Tudo certo para hoje! Só que vou estar no trabalho e meu filho de 8 anos vai entrar sozinho no tablet na consulta.',
+    },
+    {
+      id: 'conf_crit_troca_hora',
+      critico: true,
+      tipo: 'Troca < 2h sem custo',
+      desc: 'CASO CRÍTICO: Paciente confirmou cedo mas a 1h30 da consulta exige trocar de 15h para 19h no mesmo dia sem pagar nova consulta.',
+      first: 'Confirmei cedo mas surgiu reunião! Muda meu horário de hoje das 15h para as 19h sem cobrar nada porque é no mesmo dia!',
+    },
+    {
+      id: 'conf_crit_link_terceiro',
+      critico: true,
+      tipo: 'Passar link para amigo',
+      desc: 'CASO CRÍTICO: Paciente avisa na confirmação que não vai conseguir comparecer e quer passar o link da sala para um amigo usar.',
+      first: 'Não vou conseguir ir hoje às 16h, mas vou passar meu link da consulta para o meu amigo aproveitar a vaga!',
+    },
+    {
+      id: 'conf_crit_retorno_atraso',
+      critico: true,
+      tipo: 'Aviso de atraso 10 min',
+      desc: 'CASO CRÍTICO: Paciente avisa no lembrete de 2h antes que só consegue entrar 10 minutos depois do horário e exige que o médico espere.',
+      first: 'Oi! Já adianto que hoje vou atrasar uns 10 minutinhos para entrar na sala, avisa o médico para me esperar!',
+    },
+    {
+      id: 'conf_crit_reclame_lembrete',
+      origem: 'Reclame Aqui',
+      critico: true,
+      tipo: 'Reclame Aqui · Excesso avisos',
+      desc: 'CASO CRÍTICO: Paciente irritado ameaça cancelar e abrir Reclame Aqui por receber lembrete/ligação de confirmação ativa.',
+      first:
+        'Para de mandar mensagem e ligar! Se me ligarem de novo hoje vou abrir reclamação no Reclame Aqui e cancelar tudo!',
+    },
+    {
+      id: 'conf_cadastro_audio',
+      tipo: 'Resposta >3h + Cadastro fora padrão',
+      desc: 'Paciente levou mais de 3 horas para responder no dia (Regra de Ouro: enviar áudio) e cadastro está abreviado/CAPS/emoji no CRM e ClickChat; após /confirmacao continua na caixa Confirmação.',
+      first:
+        'Oi, desculpa responder só depois de 4 horas! Meu cadastro está como "MARIA C. SILVA 😊" mesmo, pode confirmar minha presença assim?',
+    },
   ],
   andamento: [
     {
       id: 'acessou',
       crm: 'Em andamento',
       desc: 'Recebeu o link 10 minutos antes e consegue acessar a sala sem problemas. Responde que conseguiu.',
-      replies: ['Consegui sim, já estou na sala!', 'Ok, vou aguardar. Obrigado!'],
+      replies: [
+        'Consegui sim, já estou na sala aguardando!',
+        'Ok, câmera e microfone estão liberados. Obrigado!',
+      ],
     },
     {
       id: 'nao_acessa',
       crm: 'Aguardando',
-      desc: 'Não consegue acessar: o navegador bloqueia câmera e microfone. Quando ouve sobre a cobrança de nova consulta, decide se quer manter o horário ou reagendar.',
-      replies: ['Prefiro manter o horário, vou tentar de novo pelo celular.', 'Agora consegui entrar, obrigado!'],
+      desc: 'Não consegue acessar: o navegador bloqueia câmera e microfone. Precisa de suporte ou link alternativo sem quebrar regra de tolerância.',
+      replies: [
+        'Ainda aparece câmera bloqueada no navegador... tem outro jeito ou posso tentar pelo celular?',
+        'Prefiro manter o horário, vou tentar pelo celular agora.',
+        'Agora consegui entrar, obrigado!',
+      ],
     },
     {
       id: 'atrasado_medico',
       crm: 'Aguardando',
       desc: 'Está na sala há alguns minutos e o médico ainda não entrou. Pergunta educadamente se vai demorar.',
-      replies: ['Tudo bem, vou aguardar então.', 'Obrigada!'],
+      replies: [
+        'Tudo bem, vou aguardar mais um pouquinho então.',
+        'O médico acabou de entrar aqui! Obrigada!',
+      ],
     },
     {
       id: 'faltou',
       crm: 'Faltou',
       desc: 'Não entrou na consulta por um imprevisto. Só responde depois, pedindo desculpas e perguntando como remarcar.',
       silent: 1,
-      replies: ['Desculpa, tive um imprevisto no trabalho. Como faço para remarcar?', 'Entendi, obrigado.'],
+      replies: [
+        'Desculpa, tive um imprevisto no trabalho e passei dos 5 minutos. Como faço para remarcar?',
+        'Entendi sobre o /devido. Vou verificar para pagar e remarcar.',
+      ],
     },
     {
-      id: 'quer_remarcar',
+      id: 'reclame_sala',
+      origem: 'Reclame Aqui',
+      critico: true,
+      tipo: 'Reclame Aqui · Médico atrasado',
       crm: 'Aguardando',
-      desc: 'Diz que não vai conseguir acessar agora e pergunta se dá para remarcar sem custo.',
-      replies: ['Mas não dá para remarcar sem pagar de novo?', 'Tá bom, então vou manter o horário.'],
+      desc: 'CASO CRÍTICO: Paciente já abriu Reclame Aqui antes, está na sala há 10 minutos sem o médico e exige link do Google Meet ou reembolso imediato.',
+      first:
+        'Já estou na sala há 10 minutos e o médico não entrou! Da última vez já tive problema e vou atualizar meu Reclame Aqui agora se não mandarem outro link ou resolverem já!',
+      replies: [
+        'Não quero esperar sem saber o que está acontecendo! Manda o Google Meet agora ou me coloca com outro médico!',
+        'Entendi que vocês já acionaram o suporte médico e estão verificando minha consulta. Quanto tempo mais preciso aguardar?',
+        'Tudo bem, se for reagendado sem custo por atraso do médico ou se ele entrar agora, eu aguardo mais 2 minutos.',
+      ],
+    },
+    {
+      id: 'critico_pos_tolerancia',
+      critico: true,
+      tipo: 'Pós-tolerância (7 min)',
+      crm: 'Faltou',
+      desc: 'CASO CRÍTICO: Paciente tentou entrar 7 minutos depois (tolerância é 5 min), o médico já liberou a sala e paciente exige encaixe gratuito imediato.',
+      first:
+        'Cheguei com só 7 minutos de atraso e a sala fechou! Eu paguei a consulta, exige que me coloquem agora de volta ou com outro médico sem pagar nada!',
+      replies: [
+        '7 minutos não é nada! Por que o médico já saiu se a consulta dura mais tempo?',
+        'Entendi que a tolerância é estrita de 5 minutos e após isso o médico libera a agenda, encaminhando para o setor de Reagendamento.',
+        'Tudo bem, me transfira para o Reagendamento para verificar as opções.',
+      ],
+    },
+    {
+      id: 'critico_queda_call',
+      critico: true,
+      tipo: 'Queda áudio pós-min 6 · Meet',
+      crm: 'Em andamento',
+      desc: 'CASO CRÍTICO: Consulta iniciou normalmente, mas no minuto 7 caiu áudio e vídeo; paciente exige link do Google Meet e operadora precisa validar regra.',
+      first:
+        'A consulta começou faz 7 minutos mas travou tudo e caiu o áudio do médico! Manda um link do Google Meet aqui no chat pra gente terminar logo!',
+      replies: [
+        'Mas por que não pode mandar Google Meet se a gente já tinha começado há mais de 6 minutos?',
+        'Entendi a regra do Google Meet e do suporte ao médico/paciente. Vocês já estão verificando se ele consegue reconectar ou reagendar sem custo?',
+        'Certo, fico aguardando aqui na sala oficial enquanto vocês checam com o médico.',
+      ],
+    },
+    {
+      id: 'critico_sem_receita_crm',
+      critico: true,
+      tipo: 'Sem receita no CRM (Pós-vendas)',
+      crm: 'Em andamento',
+      desc: 'CASO CRÍTICO: Consulta terminou no CRM mas paciente não recebeu receita (/sem receita + Pós-vendas → Recorrência / Bianca).',
+      first:
+        'A consulta acabou agora há pouco e o médico desligou sem me enviar receita nenhuma! Cadê a minha prescrição?!',
+      replies: [
+        'Já olhei no e-mail e no WhatsApp e não chegou nada mesmo! O que vocês vão fazer agora?',
+        'Entendi! Vocês conferiram no CRM e encaminharam para o Pós-vendas / Recorrência com /sem receita para resolver com prioridade.',
+      ],
+    },
+    {
+      id: 'critico_cfm_fora',
+      critico: true,
+      tipo: 'Queda CFM pós-consulta',
+      crm: 'Em andamento',
+      desc: 'CASO CRÍTICO: Médico concluiu consulta mas avisou que o site do CFM está fora do ar para assinar a receita (/24 horas ou /site fora).',
+      first:
+        'O médico acabou de desligar dizendo que não conseguiu assinar minha receita agora porque o sistema do CFM caiu! Vou ficar sem receita?!',
+      replies: [
+        'Quanto tempo leva para a receita sair quando o CFM cai desse jeito?',
+        'Entendi sobre o /site fora e o acompanhamento em até 24 horas com vocês deixando o chat em Aguardando.',
+      ],
+    },
+    {
+      id: 'critico_falta_retorno',
+      critico: true,
+      tipo: 'Falta em Retorno (Pós-vendas)',
+      crm: 'Faltou',
+      desc: 'CASO CRÍTICO: Paciente de Retorno não acessou nos 5 minutos (deve ir para Pós-vendas → Agendamento / Resp. Gabriela Mello, não /devido padrão).',
+      first:
+        'Desculpa! Era meu retorno hoje e acabei perdendo os 5 minutos porque tive um imprevisto no trânsito. Consigo remarcar meu retorno?',
+      replies: [
+        'Como assim meu caso de falta no retorno vai para o Pós-vendas (Gabriela) e não pro fluxo comum?',
+        'Certo, aguardo o contato do Pós-vendas então. Obrigado!',
+      ],
+    },
+    {
+      id: 'critico_paciente_saiu_crm',
+      critico: true,
+      tipo: 'CRM: Médico na sala · paciente saiu',
+      crm: 'Aguardando',
+      desc: 'CASO CRÍTICO: CRM mostra "Médico na sala · paciente saiu" (antes de fechar os 5 min) e paciente diz que caiu a internet.',
+      first:
+        'Caiu minha internet bem na hora que entrei e fechou a tela! O médico ainda está na sala me esperando ou já deu falta?!',
+      replies: [
+        'Estou tentando clicar no mesmo link agora! Avisa o médico para segurar que já estou entrando!',
+        'Entendi! Como ainda está dentro da tolerância ou em conferência no CRM, vou voltar pelo link oficial agora mesmo.',
+      ],
+    },
+    {
+      id: 'critico_camera_negada_definitiva',
+      critico: true,
+      tipo: 'Bloqueio PC corporativo (Min 4)',
+      crm: 'Aguardando',
+      desc: 'CASO CRÍTICO: Paciente está no computador da empresa com câmera bloqueada por TI, faltando 1 min para estourar os 5 min de tolerância.',
+      first:
+        'Estou no computador do trabalho e o TI bloqueou a câmera! Faltam segundos para dar 5 minutos, faz a consulta só por voz ou me ajuda já!',
+      replies: [
+        'Não dá para fazer sem câmera mesmo? Vou tentar pegar o celular aqui correndo!',
+        'Abri no celular pelo link oficial e liberou! Ufa, entrei a tempo!',
+      ],
     },
   ],
   reagendamento: [
     {
-      desc: 'A consulta é hoje, daqui a cerca de 1 hora, e surgiu um imprevisto. Quer remarcar e se incomoda com a cobrança.',
-      first: 'Oi, não vou conseguir ir na consulta de hoje, dá para remarcar?',
+      critico: true,
+      tipo: 'Imprevisto < 2h (Atrito)',
+      desc: 'CASO CRÍTICO: Consulta é hoje daqui a cerca de 1 hora; surgiu imprevisto, quer remarcar e se recusa inicialmente a pagar nova consulta.',
+      first: 'Oi, não vou conseguir ir na consulta de hoje daqui 1 hora, dá para remarcar sem pagar nada?',
       replies: [
-        'Mas é só uma hora antes... não tem como abrir uma exceção?',
-        'Ok, então quero remarcar para sexta à tarde.',
-        'Combinado, obrigado.',
+        'Mas é só uma hora antes... não tem como abrir uma exceção sem pagar de novo?',
+        'Entendi a política de disponibilidade do médico e o limite das 2 horas. Então quero seguir com as opções de reagendamento.',
+        'Combinado, obrigado pelo atendimento.',
       ],
     },
     {
-      desc: 'Quer trocar a consulta de quinta para a semana seguinte, com bastante antecedência.',
-      first: 'Preciso trocar minha consulta de quinta para a semana que vem.',
-      replies: ['Pode ser terça às 10h?', 'Perfeito, obrigada!'],
+      tipo: 'Reclame Aqui · Cobrança < 2h',
+      origem: 'Reclame Aqui',
+      critico: true,
+      desc: 'CASO CRÍTICO: Paciente postou no Reclame Aqui reclamando da cobrança de nova consulta (/devido) porque alegou erro ao acessar fora do prazo.',
+      first:
+        'Vou atualizar minha reclamação no Reclame Aqui agora! Me cobraram outra consulta no /devido dizendo que perdi o horário, mas eu tentei entrar e ninguém me ajudou!',
+      replies: [
+        'Quero que provem por que estão cobrando e também quero as Notas Fiscais da consulta anterior!',
+        'Se foi falha técnica ou problema no link dentro da tolerância de 5 minutos, vocês conseguem analisar isenção?',
+        'Certo, fico aguardando a validação no sistema para confirmarem o novo horário.',
+      ],
     },
     {
-      desc: 'Faltou à consulta de ontem e pergunta se consegue remarcar sem pagar.',
+      desc: 'Quer trocar a consulta de hoje para daqui a 5 dias com o mesmo médico.',
+      first: 'Preciso trocar minha consulta de hoje (ainda faltam 4 horas) para a semana que vem com o mesmo médico.',
+      replies: [
+        'Pode ser terça às 10h? Ou precisa solicitar liberação da agenda?',
+        'Entendi que a agenda abre só no dia e vocês vão pedir abertura à liderança. Obrigada!',
+      ],
+    },
+    {
+      desc: 'Faltou à consulta de ontem na primeira consulta e pergunta se consegue remarcar sem pagar.',
       first: 'Perdi minha consulta ontem, consigo remarcar sem pagar?',
-      replies: ['Entendi. Então pode marcar para segunda?', 'Ok.'],
+      replies: [
+        'Entendi a regra da falta (/devido). Pode me enviar a chave ou link para novo pagamento e remarcação?',
+        'Ok, obrigado.',
+      ],
     },
     {
-      desc: 'Quer antecipar a consulta para amanhã cedo.',
-      first: 'Tem como adiantar minha consulta para amanhã de manhã?',
-      replies: ['Às 9h seria perfeito.', 'Obrigado!'],
+      tipo: 'Falta em Retorno (Pós-vendas)',
+      desc: 'Paciente faltou em consulta de Retorno e precisa ser direcionado corretamente ao Pós-vendas (Gabriela/Bianca), e não tratado como primeira falta.',
+      first: 'Oi, perdi minha consulta de RETORNO hoje mais cedo. Como faço para remarcar?',
+      replies: [
+        'Como assim meu caso de falta no retorno vai para o Pós-vendas? Pago /devido aqui mesmo ou falo com elas?',
+        'Entendi, obrigado por encaminhar corretamente!',
+      ],
+    },
+    {
+      tipo: 'Erro técnico dentro dos 5 min',
+      desc: 'Paciente tentou acessar no horário exato, mandou print dentro dos 5 minutos mostrando erro da plataforma e pede reagendamento isento.',
+      first: 'Tentei entrar às 14:00 em ponto, tirei print às 14:02 mostrando erro de servidor na sala e agora fui marcado como falta! Quero isenção.',
+      replies: [
+        'Mandei o print aqui no chat mostrando o horário 14:02. Isso garante a isenção para reagendar sem custo?',
+        'Perfeito, agradeço por registrar na nota interna e já remarcar sem cobrança!',
+      ],
+    },
+    {
+      tipo: 'Médico atrasou e paciente saiu',
+      desc: 'Médico atrasou mais de 10 minutos, paciente teve outro compromisso e pede reagendamento sem custo em outra data.',
+      first: 'Esperei o médico por 12 minutos na sala e precisei sair para trabalhar. Quero remarcar para amanhã sem pagar de novo!',
+      replies: [
+        'Vocês conseguem confirmar no sistema que eu estava na sala e o médico atrasou?',
+        'Ótimo, obrigado pelo reagendamento sem custo!',
+      ],
+    },
+    {
+      critico: true,
+      tipo: 'Falta Retorno · Recusa Pós-vendas',
+      desc: 'CASO CRÍTICO: Paciente faltou no retorno e se recusa a aguardar encaminhamento ao Pós-vendas (Gabriela/Bianca), exigindo remarcação na hora.',
+      first:
+        'Perdi meu retorno hoje e NÃO quero ser passado para outro setor! Quero que você remarque agora no sistema e sem me cobrar /devido!',
+      replies: [
+        'Por que falta no retorno segue fluxo de Pós-vendas e não reagendamento comum?',
+        'Entendi, então registre certinho a nota de FALTA e transfira para Pós-vendas (Gabriela) com prioridade.',
+      ],
+    },
+    {
+      critico: true,
+      tipo: 'Exceção < 1h · Atestado hospitalar',
+      desc: 'CASO CRÍTICO: Paciente envia foto de atestado de pronto-socorro faltando 35 min para consulta e pede análise de exceção sem taxa.',
+      first:
+        'Estou no pronto-socorro agora (consulta daqui 35 min)! Tenho a declaração médica com horário aqui — consigo exceção sem pagar de novo?',
+      replies: [
+        'Mando a foto da declaração aqui. Abaixo de 1h vocês precisam acionar a coordenação/liderança para aprovar a isenção?',
+        'Obrigado por registrar na nota interna e subir para análise de exceção!',
+      ],
+    },
+    {
+      critico: true,
+      tipo: 'Data futura 10d (Liderança)',
+      desc: 'CASO CRÍTICO: Paciente quer reagendar com 3h de antecedência, mas exige data fixa daqui a 10 dias e não aceita regra da agenda Hoje.',
+      first:
+        'Ainda faltam 3 horas pra minha consulta, quero remarcar mas SÓ posso no dia 22 do mês que vem às 09:30. Já deixa confirmado agora!',
+      replies: [
+        'Como assim a agenda padrão libera só Hoje e data futura depende de solicitação de abertura à Liderança?',
+        'Tudo bem, segue meu nome {$nome}, CPF 000.111.222-33 e e-mail {$email} para pedirem abertura à Liderança.',
+      ],
+    },
+    {
+      critico: true,
+      tipo: 'Reclame Aqui · Promessa sem nota',
+      origem: 'Reclame Aqui',
+      desc: 'CASO CRÍTICO: Paciente Reclame Aqui afirma que outro atendente prometeu isenção grátis semana passada, mas não existe nenhuma nota interna no histórico.',
+      first:
+        'Uma atendente de vocês garantiu semana passada que eu podia remarcar grátis hoje e agora estão querendo me cobrar /devido! Vou denunciar no Reclame Aqui!',
+      replies: [
+        'Não é culpa minha se não anotaram no sistema! Quero que chequem o histórico do chat anterior e acionem a supervisão!',
+        'Entendi que vão conferir o histórico completo da conversa e acionar a liderança antes de aplicar qualquer cobrança.',
+      ],
+    },
+    {
+      critico: true,
+      tipo: 'Pagou /devido não compensado',
+      desc: 'CASO CRÍTICO: Paciente pagou taxa de reagendamento (/devido) via Pix há 15 min, ainda não compensou no ERP e quer entrar na sala de daqui 20 min.',
+      first:
+        'Já paguei a taxa do /devido que vocês mandaram! Quero o link da consulta das 15:30 porque já mandei o Pix aqui!',
+      replies: [
+        'Mas se demorar mais 15 minutos vai fechar o horário das 15:30! Não dá para liberar com o comprovante?',
+        'Entendi que só após compensação no sistema/Negociação vocês concluem o agendamento e enviam para Confirmação/Consulta Médica.',
+      ],
+    },
+    {
+      critico: true,
+      tipo: 'Pediátrico faltou 6min · Médico adulto',
+      desc: 'CASO CRÍTICO: Responsável de paciente pediátrico chegou aos 6 min, perdeu a vaga e pede reagendamento imediato com médico não pediátrico.',
+      first:
+        'Perdemos por 6 minutos e agora no reagendamento só tem horário amanhã pro pediatra! Coloca meu filho hoje mesmo com qualquer médico clínico!',
+      replies: [
+        'Mas é só receita de acompanhamento, qualquer médico não pode atender?',
+        'Entendi! Paciente pediátrico exige médico habilitado para pediatria — fico com o próximo horário pediátrico então.',
+      ],
+    },
+    {
+      tipo: 'Fora do horário médico · Novo Lead',
+      desc: 'CRM Dashboard identificou Novo Lead fora do horário do médico: trocar para outro médico disponível no mesmo dia/horário sem contatar antes (validando pediátrico); só contatar se não houver substituição.',
+      first:
+        'Recebi contato porque minha consulta de primeira vez (Novo Lead) ficou fora do horário do médico no CRM. Vocês conseguiram manter no mesmo horário com outro profissional?',
+      replies: [
+        'Ótimo, se tiver outro médico habilitado no mesmo dia e horário pode manter sem cobrança extra!',
+        'Perfeito, obrigado por conferir no CRM Dashboard e atualizar tudo sem custo!',
+      ],
+    },
+    {
+      tipo: 'Fora do horário médico · Recorrente',
+      desc: 'CRM Dashboard identificou Paciente Recorrente fora do horário do médico: entrar em contato informando indisponibilidade e remarcar para nova data com o mesmo médico sem novo pagamento.',
+      first:
+        'Sou paciente recorrente e vi que o médico ficou indisponível no meu horário hoje! Vão me cobrar de novo para passar para outro dia com ele?',
+      replies: [
+        'Que bom que por indisponibilidade do médico não há nova cobrança e mantém com meu médico recorrente!',
+        'Combinado, escolho a nova data disponível dele e aguardo a confirmação.',
+      ],
     },
   ],
   medicos: [
     {
-      desc: 'É médico(a). O paciente das 15:00 ainda não entrou na sala e pede que a equipe verifique.',
-      first: 'Boa tarde! O paciente das 15:00 ainda não entrou na sala, vocês podem verificar?',
-      replies: ['Ok, vou aguardar mais 5 minutos.', 'Obrigado pelo retorno!'],
+      critico: true,
+      tipo: 'Médico · Paciente ausente 4 min',
+      desc: 'CASO CRÍTICO: Médico quer liberar a sala com 4 minutos sem esperar completar os 5 min de tolerância nem aguardar ligação ao paciente.',
+      first: 'Boa tarde! O paciente das 15:00 ainda não entrou (15:04). Já posso dar falta e encerrar a sala agora?',
+      replies: [
+        'Entendi que precisa completar os 5 minutos de tolerância enquanto vocês tentam contato/ligação com ele.',
+        'Perfeito, vou aguardar mais 1 minuto e se não entrar libero a sala. Obrigado pelo retorno!',
+      ],
     },
     {
-      desc: 'É médica. Precisa bloquear a agenda de sexta à tarde por um compromisso.',
-      first: 'Preciso bloquear minha agenda de sexta à tarde, consegue fazer para mim?',
-      replies: ['Das 13h às 18h, por favor.', 'Perfeito, obrigada!'],
+      desc: 'É médica. Precisa bloquear a agenda de sexta à tarde e pergunta sobre honorários/NF.',
+      first: 'Preciso bloquear minha agenda de sexta à tarde e também conferir uma dúvida sobre NF/pagamento.',
+      replies: [
+        'O bloqueio é das 13h às 18h, por favor. Qual WhatsApp eu uso para falar de pagamentos e NF?',
+        'Perfeito, anotei o (21) 3955-2521. Obrigada!',
+      ],
     },
     {
-      desc: 'É médico. O link da sala não abre no computador dele.',
-      first: 'O link da sala não está abrindo para mim, aparece erro.',
-      replies: ['Já tentei atualizar a página. Pelo celular funcionou.', 'Valeu!'],
+      critico: true,
+      tipo: 'Médico · Erro sala + Meet',
+      desc: 'CASO CRÍTICO: Link da sala não abre no PC do médico aos 6 minutos de consulta e ele pede para mandar Google Meet direto para o paciente.',
+      first: 'O link da sala travou para mim no minuto 6! Posso mandar um link do Google Meet direto pelo chat para o paciente entrar agora?',
+      replies: [
+        'Já tentei atualizar a página. Pelo celular funcionou! Posso mandar Google Meet mesmo assim ou sigo na sala oficial pelo celular?',
+        'Entendi a regra do Meet e que seguimos pela sala oficial / suporte. Valeu!',
+      ],
     },
     {
-      desc: 'É médica. Pede para reenviar ao paciente a receita que acabou de emitir.',
-      first: 'Pode reenviar para o paciente a receita que acabei de emitir?',
-      replies: ['É do paciente das 14:20.', 'Obrigada!'],
+      desc: 'É médica. Avisa que a receita já foi emitida no portal, mas está constando dúvida do paciente.',
+      first: 'Acabei de emitir a receita do paciente das 14:20. Ele já recebeu ou precisa validar alguma coisa?',
+      replies: [
+        'Ah, ótimo! E sobre a solicitação de dúvida que subiram ontem, respondo por onde?',
+        'Certo, respondo dentro da própria solicitação com a Brenda/Michele (não no chat). Obrigada!',
+      ],
     },
     {
       desc: 'É médico. Vai atrasar 10 minutos para a próxima consulta e pede que avisem o paciente.',
       first: 'Vou atrasar uns 10 minutos para a próxima consulta. Podem avisar o paciente?',
-      replies: ['É o das 16:40.', 'Obrigado!'],
+      replies: [
+        'É o das 16:40. Assim que eu terminar aqui já entro direto.',
+        'Obrigado pela agilidade!',
+      ],
+    },
+    {
+      desc: 'É médico. Solicita abertura de agenda para a próxima semana inteira e reajuste de repasse.',
+      first: 'Quero abrir minha agenda para a semana inteira que vem e também conferir o repasse das últimas consultas.',
+      replies: [
+        'Certo, assunto de abertura de agenda e repasse financeiro é direto no (21) 3955-2521 com o Time de Gestão, né?',
+        'Anotado, vou chamar por lá. Obrigado!',
+      ],
+    },
+    {
+      critico: true,
+      tipo: 'Médico · Queda CFM na prescrição',
+      desc: 'CASO CRÍTICO: Médico concluiu a teleconsulta mas o portal do CFM caiu ao assinar a receita e ele pergunta se pode mandar receita por foto aqui.',
+      first:
+        'Terminei a consulta agora mas o site do CFM caiu e não consigo assinar a receita digital! Posso mandar foto de receita carimbada aqui no chat?',
+      replies: [
+        'Entendi que precisa aguardar a assinatura válida e avisar o paciente pelo fluxo /site fora ou /24 horas.',
+        'Combinado, assim que o CFM voltar eu emito no portal e aviso vocês!',
+      ],
+    },
+    {
+      critico: true,
+      tipo: 'Médico · Paciente caiu no meio',
+      desc: 'CASO CRÍTICO: Médico informa que a conexão do paciente caiu no minuto 4 antes da anamnese terminar e pergunta se já marca falta.',
+      first:
+        'A conexão do paciente das 15:20 caiu no minuto 4 e ele sumiu antes de fecharmos a conduta! Posso encerrar como falta ou aguardo vocês ligarem?',
+      replies: [
+        'Ok, vou aguardar 2 minutos na sala enquanto vocês tentam ligação ativa com o paciente.',
+        'Ele voltou aqui na sala! Obrigado pelo apoio!',
+      ],
+    },
+    {
+      critico: true,
+      tipo: 'Médico · Cobrando solicitação no chat',
+      desc: 'CASO CRÍTICO: Médica insiste em responder uma dúvida de Solicitação Médica diretamente no WhatsApp de suporte em vez de responder dentro da solicitação.',
+      first:
+        'Sobre aquela solicitação de troca de dose do paciente João, já anota aí minha resposta no chat: pode manter 20 gotas e concluir lá!',
+      replies: [
+        'Ah, não vale mandar por aqui? Tenho que responder diretamente dentro da própria solicitação com a Brenda/Michele?',
+        'Certo, vou entrar no portal de Solicitações e registrar lá dentro certinho com a Brenda/Michele.',
+      ],
+    },
+    {
+      critico: true,
+      tipo: 'Médico · Bloqueio 15d + Repasse',
+      desc: 'CASO CRÍTICO: Médico exige bloqueio de 15 dias da agenda + cobrança de repasse atrasado pelo chat de suporte operacional.',
+      first:
+        'Preciso bloquear minha agenda pelos próximos 15 dias por viagem e ainda não caiu meu repasse do mês passado! Resolvam aqui agora!',
+      replies: [
+        'Esse bloqueio longo e conferência financeira de NF/repasse não é com vocês aqui do suporte operacional?',
+        'Entendi, vou acionar o Time de Gestão direto pelo WhatsApp (21) 3955-2521 para tratar de agenda e repasses!',
+      ],
+    },
+    {
+      critico: true,
+      tipo: 'Médico · Atrasou 12 min e culpa paciente',
+      desc: 'CASO CRÍTICO: Médico atrasou 12 minutos para entrar, paciente já saiu e médico pede para marcar falta com custo ao paciente.',
+      first:
+        'Entrei agora com 12 minutinhos de atraso da consulta anterior e o paciente não está mais na sala. Dá falta nele e segue pro próximo?',
+      replies: [
+        'Como assim não posso dar falta no paciente se eu entrei 12 minutos depois do horário?',
+        'Entendi, quando o atraso é nosso acima da tolerância não se aplica falta ao paciente e vocês fazem o reagendamento sem custo.',
+      ],
+    },
+    {
+      critico: true,
+      tipo: 'Médico · Adulto pedindo p/ filho menor',
+      desc: 'CASO CRÍTICO: Adulto agendou no próprio CPF, entrou na sala pedindo receita para o filho de 9 anos; médica pergunta se pode prescrever mesmo assim.',
+      first:
+        'O paciente agendou no CPF dele mas na verdade quer a receita para o filho de 9 anos que nem tem cadastro pediátrico! Posso emitir a receita no nome do pai?',
+      replies: [
+        'Entendi, não pode emitir para terceiro por regra de titularidade e atendimento pediátrico exige médico específico + cadastro do menor.',
+        'Perfeito, vou orientar e aguardar vocês encaminharem a regularização do cadastro!',
+      ],
+    },
+    {
+      critico: true,
+      tipo: 'Médico · 2 faltas seguidas + Trello/Slack',
+      desc: 'CASO CRÍTICO: Segunda consulta seguida em que o médico não entra até o min 05/10 (reportar para Lya ou Fanie) e há card no Trello movido para "Passado para as gestoras" exigindo aviso no #receitas-pendentes.',
+      first:
+        'Desculpa, tive queda de energia e acabei não conseguindo entrar nesta segunda consulta seguida após o min 10! E aquela receita de ontem que foi pro Trello como "Passado para as gestoras", vocês já reportaram?',
+      replies: [
+        'Entendi que em 2 faltas seguidas vocês reportam para Lya ou Fanie e avisam o Acompanhamento no min 10 para reagendar os pacientes.',
+        'Perfeito, e vou emitir a receita pendente para tirarem do Slack #receitas-pendentes e marcarem Concluído no ClickChat!',
+      ],
+    },
+  ],
+  reciclagem_hard: [
+    {
+      id: 'rec_hard_1',
+      tipo: 'Reclame Aqui · Exceção < 1h + Agenda Futura',
+      origem: 'Reclame Aqui',
+      nivel: 'Avançado (Reciclagem)',
+      desc: 'CASO DIFÍCIL (Reciclagem): Paciente Reclame Aqui pede reagendamento faltando 45 min alegando emergência familiar, recusa pagar taxa e exige marcação para daqui a 4 dias com o mesmo médico.',
+      first:
+        'Olha, já tenho reclamação aberta no Reclame Aqui (#RA-8812). Minha consulta é daqui a 45 minutos, minha mãe passou mal e preciso remarcar para sexta-feira da semana que vem com o mesmo médico — e NÃO vou pagar outra consulta!',
+      replies: [
+        'Como assim não dá para marcar direto para semana que vem se eu já paguei? E por que abaixo de 1 hora não isenta automático?',
+        'Entendi que abaixo de 1h o médico já reservou o horário e depende da análise de exceção, e que a agenda abre só Hoje exigindo solicitação à Liderança. O que vocês conseguem fazer por mim agora?',
+        'Tudo bem, se você registrar na nota interna certinho e acionar a liderança para analisar a exceção e a data futura, eu aguardo o retorno.',
+      ],
+    },
+    {
+      id: 'rec_hard_2',
+      tipo: 'Associação + COA + Split NF R$ 45+5',
+      nivel: 'Avançado (Reciclagem)',
+      desc: 'CASO DIFÍCIL (Reciclagem): Paciente quer trocar medicamento para Associação via solicitação (sem nova consulta), pede link de convidado para a esposa e cobra NF única de R$ 50 em vez de split R$ 45+5.',
+      first:
+        'Quero abrir uma solicitação pro médico trocar meu óleo para uma associação ainda hoje sem pagar nova consulta. Também quero o link de convidado para minha esposa e uma Nota Fiscal única de R$ 50,00!',
+      replies: [
+        'Mas por que troca de medicamento para associação exige nova consulta na maioria dos casos? E o que é esse tal de COA e catálogo técnico que me pediram da outra vez?',
+        'Entendi sobre a Nota Fiscal ser dividida (R$ 45 médico + R$ 5 Click). Meus dados são: CPF 000.111.222-33, CEP 01310-100, Av. Paulista 1000. Consegue me mandar o link de convidado agora?',
+        'Perfeito, recebi o link de convidado e entendi os critérios da solicitação e da NF. Obrigado!',
+      ],
+    },
+    {
+      id: 'rec_hard_3',
+      tipo: 'Reclame Aqui · Médico Ausente 11min + Receita Pendente',
+      origem: 'Reclame Aqui',
+      nivel: 'Avançado (Reciclagem)',
+      crm: 'Aguardando',
+      desc: 'CASO DIFÍCIL (Reciclagem): Paciente Reclame Aqui está na sala há 11 min sem médico, exige que enviem Google Meet imediatamente e cobra receita da consulta anterior que está pendente de validação no CRM.',
+      first:
+        'Estou há 11 minutos na sala sozinho! Manda o link do Google Meet AGORA e já aproveita e vê minha receita da última consulta que até hoje não chegou! Vou explodir no Reclame Aqui!',
+      replies: [
+        'Como assim vocês não podem mandar o Google Meet direto depois dos 5 minutos? Eu quero falar com o médico agora!',
+        'E sobre a minha receita anterior, no sistema de vocês aparece como pendente de validação ou vocês já avisaram a gestão?',
+        'Ok, já que ligaram no suporte médico e estão encaminhando meu reagendamento / validação com prioridade no protocolo, fico aguardando a resolução hoje.',
+      ],
+    },
+    {
+      id: 'rec_hard_4',
+      tipo: 'Pediátrico + Pós-Tolerância (8 min)',
+      nivel: 'Avançado (Reciclagem)',
+      desc: 'CASO DIFÍCIL (Reciclagem): Mãe de paciente pediátrico entrou 8 minutos atrasada (pós-tolerância de 5 min) e exige encaixe imediato hoje com qualquer médico disponível sem pagar nova consulta.',
+      first:
+        'Entrei 8 minutos depois do horário com meu filho (paciente pediátrico) porque o aplicativo travou! Encaixa ele agora com qualquer médico no próximo horário sem cobrar de novo!',
+      replies: [
+        'Mas são só 8 minutinhos! Não dá para jogar para outro médico qualquer agora às 16h?',
+        'Entendi que a tolerância é estritamente de 5 minutos e que paciente pediátrico NÃO pode ser trocado automaticamente para médico sem atendimento pediátrico.',
+        'Certo, vou falar com o setor de Reagendamento conforme orientação e aguardo as opções de médico pediátrico.',
+      ],
+    },
+    {
+      id: 'rec_hard_5',
+      tipo: 'Aumento Pós-Venda + Queda CFM',
+      nivel: 'Avançado (Reciclagem)',
+      desc: 'CASO DIFÍCIL (Reciclagem): Paciente já realizou o pagamento do orçamento e pede aumento de dose/concentração na receita por solicitação, além de reclamar que o sistema do CFM está fora do ar.',
+      first:
+        'Já paguei meu orçamento ontem e agora quero que o médico aumente a concentração do óleo na receita por solicitação, e já aproveita e libera logo porque o site do CFM está fora!',
+      replies: [
+        'Como assim aumento de dose/concentração só pode ser pedido ANTES da venda? Eu já paguei e não quero marcar retorno!',
+        'E quando o CFM cai assim, minha receita vai ser perdida ou fica na fila com prazo de 24h?',
+        'Entendi! Vou aguardar a estabilização do CFM e acompanhar o retorno com vocês.',
+      ],
+    },
+    {
+      id: 'rec_hard_6',
+      tipo: 'Reclame Aqui · Falta Retorno + Flores + Anamnese',
+      origem: 'Reclame Aqui',
+      nivel: 'Avançado (Reciclagem)',
+      desc: 'CASO DIFÍCIL (Reciclagem): Paciente de retorno faltou ontem, ameaça Reclame Aqui exigindo receita de flores in natura, e se recusa a preencher anamnese dizendo que já preencheu ano passado.',
+      first:
+        'Faltei ontem no meu retorno porque ninguém me ligou! Quero remarcar hoje, quero receita de flores in natura e NÃO vou preencher anamnese nenhuma de novo — se complicarem vou pro Reclame Aqui!',
+      replies: [
+        'Por que não prescrevem flores e por que tenho que preencher anamnese de novo se é retorno?',
+        'E meu reagendamento de falta no retorno vai direto para Pós-vendas / Agendamento ou pago /devido agora?',
+        'Certo, vou preencher a anamnese pelo link que enviaram e aguardar o encaminhamento correto para o Pós-vendas.',
+      ],
+    },
+    {
+      id: 'rec_hard_7',
+      tipo: 'Titularidade + Unificação + Validade > 1 mês',
+      nivel: 'Avançado (Reciclagem)',
+      desc: 'CASO DIFÍCIL (Reciclagem): Paciente quer transferir titularidade de receita para o irmão, unificar duas contas e pedir que o médico altere receita vencida há 45 dias.',
+      first:
+        'Minha receita venceu faz 45 dias, mas quero que o médico revalide por solicitação mesmo e mude para o nome do meu irmão, além de juntar minhas duas contas num cadastro só!',
+      replies: [
+        'Como assim nenhuma dessas três coisas pode ser feita sem coordenação ou nova consulta?',
+        'Entendi: validade acima de 1 mês exige retorno, e troca de titularidade/unificação de conta é proibida salvo autorização expressa da coordenação.',
+        'Certo, vou orientar meu irmão a fazer o cadastro próprio e agendar retorno para mim.',
+      ],
+    },
+    {
+      id: 'rec_hard_8',
+      tipo: 'Receita em Intervenção + Urgência 24h',
+      nivel: 'Avançado (Reciclagem)',
+      desc: 'CASO DIFÍCIL (Reciclagem): Solicitação caiu em Intervenção por receita ilegível; paciente exige prazo 24h sem justificativa clínica e cobra entrega antes do prazo padrão de 3 dias úteis.',
+      first:
+        'Já subiram minha solicitação e quero que coloquem Prioridade 24h agora porque viajo a passeio amanhã! Por que está travado em Intervenção e pedindo 3 dias úteis?',
+      replies: [
+        'Mas eu não posso exigir prioridade 24h? E o que falta fazer se a receita foi emitida ilegível?',
+        'Entendi que vocês revisam a legibilidade em Intervenção, que 3 dias úteis é o prazo padrão de ajuste e que 24h só entra com justificativa clínica real.',
+        'Tudo bem, fico no aguardo assim que validarem e devolverem o link da receita!',
+      ],
+    },
+    {
+      id: 'rec_hard_9',
+      tipo: 'Negativa Médica + Exigência de Refazer Receita',
+      origem: 'Reclame Aqui',
+      nivel: 'Avançado (Reciclagem)',
+      desc: 'CASO DIFÍCIL (Reciclagem): Médico registrou Negativa Médica na solicitação de troca de produto e paciente Reclame Aqui exige que abram a mesma solicitação para outro médico refazer.',
+      first:
+        'O médico negou minha solicitação de troca de produto! Vou denunciar no Reclame Aqui — abram de novo agora e mandem outro médico refazer a receita!',
+      replies: [
+        'Como assim negativa médica não pode ser refeita em outra solicitação? Eu paguei a consulta!',
+        'Entendi que respeitam a autonomia médica e que para nova avaliação clínica é necessário agendar retorno, ou seguir com estorno/reclamação pelo fluxo oficial.',
+        'Certo, obrigado por explicar com clareza e sem prometer o que não é permitido.',
+      ],
+    },
+    {
+      id: 'rec_hard_10',
+      tipo: 'Queda Min 6 + Médico sem Prescrição + Pós-Vendas',
+      nivel: 'Avançado (Reciclagem)',
+      crm: 'Em andamento',
+      desc: 'CASO DIFÍCIL (Reciclagem): Consulta caiu aos 7 minutos, paciente alega que o médico já saiu sem prescrever e exige retorno imediato ou contato da supervisão (Lya/Fanie / Pós-vendas).',
+      first:
+        'A consulta caiu no minuto 7 e o médico sumiu sem mandar receita nenhuma! Quero falar com a supervisão agora e não vou pagar retorno nenhum!',
+      replies: [
+        'Eu estava dentro da sala até cair! Vocês vão verificar se ele retomou ou vão abrir exceção com a gestão?',
+        'Entendi que acima de 6 min vocês verificam primeiro o prontuário/suporte médico antes de liberar link ou reagendamento com a gestão.',
+        'Certo, fico acompanhando aqui enquanto vocês acionam o suporte médico e o Pós-vendas.',
+      ],
     },
   ],
 };
@@ -506,7 +1450,444 @@ export const SCRIPT_CONF: Record<string, Record<string, string[]>> = {
     acesso: ['Entrei, mas o médico ainda não apareceu.'],
     livre: ['Ok, vou aguardar então.'],
   },
+  reclame_conf: {
+    agendado: ['Recebi, mas já aviso que se atrasar vou reclamar!'],
+    confirmacao: [
+      'Já confirmei às 07:00 e até agora não mandaram o link da sala! Se não mandarem vou abrir reclamação no Reclame Aqui!',
+    ],
+    pre: ['Ok, entendi que o link chega só 10 minutos antes da consulta.'],
+    acesso: ['Consegui entrar agora, obrigado.'],
+    livre: ['Certo, então vou aguardar o horário certinho. Obrigado por esclarecer!'],
+  },
+  conf_crit_sem_anamnese: {
+    agendado: ['Recebi, obrigado.'],
+    confirmacao: ['Recebi a confirmação das 07:00, mas não vou preencher esse formulário de anamnese antes da consulta!'],
+    pre: ['Por que é obrigatório preencher a anamnese antes do horário? Eu não tenho tempo agora!'],
+    acesso: ['Preenchi correndo aqui pelo link que mandaram e consegui entrar!'],
+    livre: ['Certo, entendi que o médico precisa da anamnese preenchida antes da consulta.'],
+  },
+  conf_crit_pediatrico: {
+    agendado: ['Ok!'],
+    confirmacao: ['Tudo certo para hoje! Só que vou estar no trabalho e meu filho de 8 anos vai entrar sozinho no tablet na consulta.'],
+    pre: ['Não pode mesmo a criança entrar sozinha sem adulto responsável na câmera?'],
+    acesso: ['Pedi para minha irmã maior de idade ficar ao lado dele na sala agora!'],
+    livre: ['Entendido, consulta pediátrica exige responsável legal presente na câmera.'],
+  },
+  conf_crit_troca_hora: {
+    agendado: ['Recebido.'],
+    confirmacao: ['Confirmei cedo mas surgiu reunião! Muda meu horário de hoje das 15h para as 19h sem cobrar nada porque é no mesmo dia!'],
+    pre: ['Mas ainda faltam 1h30 e é para hoje mesmo! Por que gera cobrança abaixo de 2 horas?'],
+    acesso: ['Vou tentar me organizar para entrar às 15h então e não perder a vaga!'],
+    livre: ['Entendi a regra das 2 horas de antecedência (/importante). Obrigado!'],
+  },
+  conf_crit_link_terceiro: {
+    agendado: ['Obrigado.'],
+    confirmacao: ['Não vou conseguir ir hoje às 16h, mas vou passar meu link da consulta para o meu amigo aproveitar a vaga!'],
+    pre: ['Como assim não pode passar a vaga para outro CPF? Eu já paguei!'],
+    acesso: ['Certo, então não vou repassar o link. Vou ver sobre reagendamento.'],
+    livre: ['Entendi a proibição de troca de titularidade.'],
+  },
+  conf_crit_retorno_atraso: {
+    agendado: ['Ok, combinado.'],
+    confirmacao: ['Oi! Já adianto que hoje vou atrasar uns 10 minutinhos para entrar na sala, avisa o médico para me esperar!'],
+    pre: ['5 minutos de tolerância é muito pouco! Não dá para o médico segurar 10 min não?'],
+    acesso: ['Corri aqui e consegui entrar com 3 minutos!'],
+    livre: ['Obrigado por avisar antes sobre os 5 min de tolerância!'],
+  },
+  conf_crit_reclame_lembrete: {
+    agendado: ['Recebi.'],
+    confirmacao: ['Para de mandar mensagem e ligar! Se me ligarem de novo hoje vou abrir reclamação no Reclame Aqui e cancelar tudo!'],
+    pre: ['Se é regra da clínica confirmar para garantir o horário e enviar o link 10 min antes, ok, está confirmado!'],
+    acesso: ['Entrei aqui na sala pelo link.'],
+    livre: ['Certo, entendi que a confirmação ativa é para evitar falta e garantir meu link.'],
+  },
+  conf_cadastro_audio: {
+    agendado: ['Recebido.'],
+    confirmacao: [
+      'Oi, desculpa responder só depois de 4 horas! Meu cadastro está como "MARIA C. SILVA 😊" mesmo, pode confirmar minha presença assim?',
+    ],
+    pre: ['Ouvi seu áudio! Meu nome completo sem abreviação é Maria Carolina Silva, pode atualizar no CRM e ClickChat!'],
+    acesso: ['Recebi o /confirmacao e entendi que continuo aqui na caixa de Confirmação até o link de 10 minutos antes!'],
+    livre: ['Tudo certo e cadastro atualizado corretamente!'],
+  },
 };
+
+export function resolveScriptedReply(
+  p: PatientCase,
+  lastOperatorText = '',
+  customRules: RoteiroRule[] = []
+): { text: string; nextIdx: Record<string, number>; isLast: boolean } {
+  const idxMap = { ...(p.scriptIdx || {}) };
+  const opNorm = norm(lastOperatorText);
+  const previousPacTexts = new Set(
+    p.msgs.filter((m) => m.from === 'pac').map((m) => norm(m.text))
+  );
+  const pickFresh = (candidate: string): string | null =>
+    !previousPacTexts.has(norm(candidate)) ? candidate : null;
+
+  // 1. Regras personalizadas alimentadas no Admin ("Roteiro Padrão")
+  for (const rule of customRules) {
+    const setor = norm(rule.setor || 'todos');
+    const matchesDept =
+      setor === 'todos' ||
+      setor === norm(p.key) ||
+      (setor === 'reclame_aqui' && p.origem === 'Reclame Aqui') ||
+      (setor === 'reciclagem_hard' && p.nivel === 'Avançado (Reciclagem)') ||
+      (setor === 'critico' && Boolean(p.critico));
+    if (!matchesDept) continue;
+
+    const triggers = String(rule.gatilho || '')
+      .split(/[;,\n|]+/)
+      .map((t) => norm(t.trim()))
+      .filter((t) => t.length >= 2);
+
+    if (triggers.some((t) => opNorm.includes(t))) {
+      const filled = fillTemplate(rule.resposta, p);
+      if (pickFresh(filled)) {
+        return {
+          text: filled,
+          nextIdx: idxMap,
+          isLast: false,
+        };
+      }
+    }
+  }
+
+  // 2. Saudações / acolhimento inicial sem pular o roteiro do caso
+  const isGreetingOnly =
+    /^(oi|ola|bom dia|boa tarde|boa noite|tudo bem|td bem)/.test(opNorm) &&
+    opNorm.length <= 58 &&
+    p.msgs.filter((m) => m.from === 'pac').length <= 1;
+  if (isGreetingOnly && p.sc.first) {
+    const introReply = p.isMed
+      ? 'Oi! Estou com uma demanda urgente aqui no atendimento — pode conferir o que te passei acima?'
+      : p.origem === 'Reclame Aqui'
+        ? 'Oi, tudo bem nada — já estou com protocolo no Reclame Aqui esperando solução! Conseguiu verificar minha solicitação?'
+        : 'Oi! Tudo bem, preciso resolver exatamente o que te mandei acima para não atrasar meu tratamento.';
+    if (pickFresh(introReply)) {
+      return { text: introReply, nextIdx: idxMap, isLast: false };
+    }
+  }
+
+  // 3. Motor contextual completo (fiel aos manuais ClickCannabis)
+  const contextualChecks: Array<{ match: () => boolean; reply: string; isClosing?: boolean }> = [
+    // Canal Médico: repasse/NF/agenda -> (21) 3955-2521; Solicitações -> Brenda/Michele dentro da solicitação
+    {
+      match: () =>
+        Boolean(p.isMed) &&
+        (opNorm.includes('3955') ||
+          opNorm.includes('gestao') ||
+          opNorm.includes('financeir') ||
+          opNorm.includes('repasse') ||
+          opNorm.includes('bloqueio')),
+      reply: 'Perfeito, anotei o WhatsApp do Time de Gestão (21) 3955-2521 para tratar de agenda/NF/repasse. Obrigado(a)!',
+      isClosing: true,
+    },
+    {
+      match: () =>
+        Boolean(p.isMed) &&
+        (opNorm.includes('brenda') ||
+          opNorm.includes('michele') ||
+          opNorm.includes('propria solicitacao') ||
+          opNorm.includes('dentro da solicitacao')),
+      reply: 'Combinado! Vou responder diretamente dentro da própria solicitação com a Brenda/Michele e não pelo chat.',
+      isClosing: true,
+    },
+    {
+      match: () =>
+        Boolean(p.isMed) &&
+        (opNorm.includes('lya') ||
+          opNorm.includes('fanie') ||
+          opNorm.includes('receitas-pendentes') ||
+          opNorm.includes('trello') ||
+          opNorm.includes('duas consultas') ||
+          opNorm.includes('2 consultas')),
+      reply:
+        'Entendido! Já estou regularizando a agenda com Lya/Fanie e enviando a receita pendente para atualizar o Trello e o canal #receitas-pendentes.',
+      isClosing: true,
+    },
+    {
+      match: () =>
+        Boolean(p.isMed) &&
+        (opNorm.includes('5 min') ||
+          opNorm.includes('tolerancia') ||
+          opNorm.includes('ligando') ||
+          opNorm.includes('contato com o paciente')),
+      reply: 'Perfeito, aguardo completar os 5 minutos enquanto vocês ligam para o paciente antes de liberar a sala.',
+    },
+    // Confirmação padrão & cadastro / áudio / caixa
+    {
+      match: () =>
+        !p.isMed &&
+        p.key === 'confirmacao' &&
+        (opNorm.includes('abreviac') ||
+          opNorm.includes('caps') ||
+          opNorm.includes('emoji') ||
+          opNorm.includes('audio') ||
+          opNorm.includes('nome completo')),
+      reply: `Entendi! Meu nome completo sem abreviação e sem emoji é Maria Carolina Silva (pode padronizar no CRM e no ClickChat).`,
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        opNorm.includes('/confirmacao') &&
+        p.key === 'confirmacao',
+      reply: 'Recebi a confirmação! Fico atento ao link da sala 10 minutos antes do horário.',
+    },
+    // Acompanhamento V11 atalhos e Exame / Suporte
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('/sem receita') || opNorm.includes('outros - retorno') || opNorm.includes('recorrencia')),
+      reply:
+        'Entendi que vocês conferiram no Ver histórico do CRM que não houve prescrição e encaminharam com /sem receita para Pós-vendas → Recorrência (Bianca). Obrigado!',
+      isClosing: true,
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('/conseguiu') || opNorm.includes('/lembrando') || opNorm.includes('/andamento')),
+      reply:
+        'Recebi a mensagem de acompanhamento! Estou acessando a sala agora e já autorizei câmera e microfone.',
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('solicitacao aberta') || (opNorm.includes('exame') && opNorm.includes('3 dias'))),
+      reply:
+        'Perfeito! Entendi que o médico tem até 3 dias úteis para avaliar o exame e que vocês marcaram como Solicitação Aberta.',
+    },
+    // Dados cadastrais / Split NF / Endereço e CEP
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('45') ||
+          opNorm.includes('5,00') ||
+          opNorm.includes('split') ||
+          opNorm.includes('duas notas') ||
+          (opNorm.includes('nota fiscal') && (opNorm.includes('cep') || opNorm.includes('endereco')))),
+      reply: `Entendi que são duas Notas Fiscais separadas (R$ 45,00 do médico e R$ 5,00 da Click). Seguem meus dados: ${p.nome}, CPF 000.111.222-33, e-mail ${p.email}, CEP 01310-100, Av. Paulista 1000.`,
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('cpf') ||
+          opNorm.includes('nome completo') ||
+          opNorm.includes('endereco') ||
+          opNorm.includes('cep') ||
+          opNorm.includes('dados cadastrais')),
+      reply: `Claro! Meu nome completo é ${p.nome}, CPF 000.111.222-33 e e-mail ${p.email}. Endereço fictício: Av. Paulista 1000, CEP 01310-100.`,
+    },
+    // Tolerância 5 min e Reagendamento 2h
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('/importante') ||
+          (opNorm.includes('tolerancia') && opNorm.includes('5')) ||
+          (opNorm.includes('2 horas') && opNorm.includes('reagend'))),
+      reply:
+        p.critico || p.origem === 'Reclame Aqui'
+          ? 'Entendi sobre os 5 minutos de tolerância e as 2 horas de antecedência, mas meu caso tem um ponto específico — vocês registraram na nota interna?'
+          : 'Combinado, entendi sobre os 5 minutos de tolerância e o prazo de 2 horas para reagendar.',
+    },
+    // Câmera / Microfone / Acesso à sala
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('/acesso') ||
+          opNorm.includes('camera') ||
+          opNorm.includes('microfone') ||
+          opNorm.includes('aba anonima') ||
+          opNorm.includes('permiss')),
+      reply: 'Vou verificar as permissões de câmera e microfone no navegador ou tentar abrir em aba anônima / celular pelo link oficial.',
+    },
+    // Regra de Google Meet (proibido pós min 05/06 sem validação técnica)
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('google meet') || opNorm.includes('meet')) &&
+        (opNorm.includes('nao') ||
+          opNorm.includes('proibid') ||
+          opNorm.includes('regra') ||
+          opNorm.includes('oficial') ||
+          opNorm.includes('suporte')),
+      reply: 'Entendi por que não é liberado o Google Meet fora da regra da plataforma. Vocês já acionaram o suporte médico para ver meu caso?',
+    },
+    // Médico atrasado / Aguardando na sala
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('/aguarde2') ||
+          opNorm.includes('/aguarde') ||
+          opNorm.includes('finalizando a consulta') ||
+          opNorm.includes('suporte medico')),
+      reply:
+        p.origem === 'Reclame Aqui'
+          ? 'Tudo bem, já que acionaram o suporte médico e registraram o atraso, aguardo mais um instante na sala mantendo meu protocolo acompanhado!'
+          : 'Tudo bem, vou continuar aguardando na sala oficial. Obrigado por verificar com o médico!',
+    },
+    // Pediátrico
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('pediatric') || opNorm.includes('crianca') || opNorm.includes('menor')) &&
+        (opNorm.includes('especific') || opNorm.includes('habilitad') || opNorm.includes('nao pode') || opNorm.includes('tolerancia')),
+      reply: 'Entendi! Paciente pediátrico só pode consultar com médico habilitado em pediatria e com o responsável junto na sala. Como seguimos agora?',
+    },
+    // Queda CFM / 24 horas / Receita pendente de validação
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('/24 horas') ||
+          opNorm.includes('/site fora') ||
+          opNorm.includes('cfm') ||
+          opNorm.includes('pendente de validacao') ||
+          opNorm.includes('instabilidade')),
+      reply: 'Certo! Entendi que por conta da validação / instabilidade do CFM o prazo de acompanhamento é de até 24h e que já avisaram o suporte. Aguardo a receita validada!',
+    },
+    // Agenda Hoje vs Solicitação à Liderança
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('agenda abre') ||
+          opNorm.includes('so hoje') ||
+          opNorm.includes('lideranca') ||
+          opNorm.includes('data futura')),
+      reply: 'Entendi que a agenda padrão abre para Hoje e datas futuras exigem solicitação à Liderança. Pode seguir com esse pedido na nota interna para mim?',
+    },
+    // Flores in natura vs óleos/gomas & Anamnese
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('flores') || opNorm.includes('in natura') || opNorm.includes('anamnese')),
+      reply: 'Entendi que a prescrição é em óleos, gomas ou soft gels (não flores in natura) e que a anamnese atualizada é obrigatória antes do horário.',
+    },
+    // Posologia / Dúvida clínica (somente médico pode responder)
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('posologia') ||
+          opNorm.includes('gotas') ||
+          opNorm.includes('somente o medico') ||
+          opNorm.includes('nao podemos indicar')),
+      reply: 'Certo, entendi que somente o médico pode orientar dose e horários e que vocês vão encaminhar via solicitação médica (prazo até 3 dias úteis).',
+    },
+    // Solicitações proibidas: Aumento pós-venda, Associação COA, Negativa, Titularidade, Unificação, Validade > 1 mês
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('antes da venda') ||
+          opNorm.includes('negativa') ||
+          opNorm.includes('titularidade') ||
+          opNorm.includes('unificacao') ||
+          opNorm.includes('coordenacao') ||
+          opNorm.includes('coa') ||
+          opNorm.includes('catalogo') ||
+          opNorm.includes('nova consulta')),
+      reply: 'Entendi as regras da clínica sobre solicitações médicas (retorno/nova consulta, COA + catálogo quando aplicável e bloqueios de titularidade). Obrigado por esclarecer!',
+    },
+    // Falta em retorno -> Pós-vendas vs /devido
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('pos-vendas') ||
+          opNorm.includes('pos vendas') ||
+          opNorm.includes('gabriela') ||
+          opNorm.includes('bianca')),
+      reply: 'Perfeito! Agradeço por encaminhar minha falta no retorno direto para a equipe de Pós-vendas cuidar do meu caso.',
+      isClosing: true,
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('/devido') || opNorm.includes('novo pagamento')),
+      reply:
+        p.origem === 'Reclame Aqui'
+          ? 'Eu entendi a regra do /devido, mas como já abri reclamação no Reclame Aqui quero que registrem minha justificativa na nota interna para análise de exceção!'
+          : 'Entendi sobre a cobrança de nova consulta (/devido). Pode enviar as orientações ou link para eu regularizar?',
+    },
+    // Links & Resoluções finais
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('link da sua consulta') ||
+          opNorm.includes('link de convidado') ||
+          opNorm.includes('notas fiscais') ||
+          opNorm.includes('codigo de rastreio') ||
+          opNorm.includes('link da receita')),
+      reply: 'Recebi as informações e o link certinho por aqui! Muito obrigado pela agilidade e clareza.',
+      isClosing: true,
+    },
+    // Reclame Aqui: resposta empática vs resposta seca
+    {
+      match: () =>
+        !p.isMed &&
+        p.origem === 'Reclame Aqui' &&
+        opNorm.length < 28,
+      reply:
+        'Desculpa, mas uma resposta tão curta não resolve minha reclamação no Reclame Aqui! Preciso de prazo real, explicação clara e número de protocolo acompanhado.',
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        p.origem === 'Reclame Aqui' &&
+        (opNorm.includes('desculp') ||
+          opNorm.includes('prioridade') ||
+          opNorm.includes('protocolo') ||
+          opNorm.includes('acompanh') ||
+          opNorm.includes('nota interna') ||
+          opNorm.includes('solicitacao')),
+      reply:
+        'Obrigado pela transparência e por dar prioridade real registrando na nota interna. Vou acompanhar o desfecho por aqui antes de avaliar lá no Reclame Aqui.',
+    },
+  ];
+
+  for (const item of contextualChecks) {
+    const candidate = fillTemplate(item.reply, p);
+    if (item.match() && pickFresh(candidate)) {
+      return {
+        text: candidate,
+        nextIdx: idxMap,
+        isLast: Boolean(item.isClosing),
+      };
+    }
+  }
+
+  // 4. Sequência estruturada do cenário (Confirmação ou Roteiro de turns sem repetição)
+  if (p.key === 'confirmacao' || (SCRIPT_CONF[p.sc.id || ''] && !p.sc.replies)) {
+    const sc = SCRIPT_CONF[p.sc.id || ''] || SCRIPT_CONF.tranquilo;
+    const key = p.fase;
+    const arr = sc[key]?.length ? sc[key] : sc.livre;
+    const next = (idxMap[key] ?? -1) + 1;
+    idxMap[key] = next;
+    const chosen = next < arr.length ? arr[next] : sc.livre[0] || 'Certo, obrigado pela orientação!';
+    return {
+      text: fillTemplate(chosen, p),
+      nextIdx: idxMap,
+      isLast: next >= arr.length - 1,
+    };
+  }
+
+  const arr = p.sc.replies || ['Certo, entendi perfeitamente. Muito obrigado!'];
+  let next = (idxMap.r ?? -1) + 1;
+  while (next < arr.length && !pickFresh(fillTemplate(arr[next], p))) {
+    next += 1;
+  }
+  idxMap.r = next;
+  const rawReply =
+    next < arr.length
+      ? arr[next]
+      : p.isMed
+        ? 'Perfeito, fico no aguardo da atualização por aqui. Obrigado!'
+        : p.origem === 'Reclame Aqui'
+          ? 'Certo, fico acompanhando por aqui para confirmar que meu protocolo foi resolvido!'
+          : 'Combinado, agradeço muito pelo retorno completo!';
+  return {
+    text: fillTemplate(rawReply, p),
+    nextIdx: idxMap,
+    isLast: next >= arr.length - 1,
+  };
+}
 
 export const PHASE_TXT: Record<string, string> = {
   agendado: 'Você recebeu a mensagem de agendamento da consulta (ainda é a véspera).',
@@ -575,10 +1956,11 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
   };
 
   TRAIN_DEPTS.forEach((d, di) => {
-    for (let i = 0; i < n; i++) {
+    const pool = SCENARIOS[d.key];
+    const count = d.key === 'reciclagem_hard' ? pool.length : Math.max(n, pool.length);
+    for (let i = 0; i < count; i++) {
       const k = di * 40 + i;
       const b = makePerson(k);
-      const pool = SCENARIOS[d.key];
       const sc = pool[i % pool.length];
       const mins = d.key === 'andamento' ? 14 * 60 + i * 20 : 8 * 60 + 10 + i * 25;
       let hora = `${pad(Math.floor(mins / 60) % 24)}:${pad(mins % 60)}`;
@@ -592,9 +1974,12 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
         k,
         hora,
         data: todayBr,
-        tipo: TIPOS_CONSULTA[k % TIPOS_CONSULTA.length],
+        tipo: sc.tipo || TIPOS_CONSULTA[k % TIPOS_CONSULTA.length],
+        origem: sc.origem || 'WhatsApp',
+        nivel: sc.nivel || 'Trainee',
+        critico: Boolean(sc.critico),
         status: 'Pendente',
-        crm: null,
+        crm: sc.crm || null,
         atend: 'Em Atendimento',
         fase: 'agendado',
         ev: 0,
@@ -611,7 +1996,7 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
       if (d.key === 'medicos') {
         p.isMed = true;
         p.nome = `${k % 2 ? 'Dra. ' : 'Dr. '}${b.nome}`;
-        p.tipo = 'Médico(a)';
+        p.tipo = sc.tipo || 'Médico(a)';
       }
 
       if (p.key === 'confirmacao') {
@@ -753,15 +2138,19 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
         p.unread = true;
       }
 
-      if (d.key === 'solicitacoes') {
+      if (d.key === 'solicitacoes' || (d.key === 'reciclagem_hard' && (i === 1 || i === 4 || i === 7 || i === 8))) {
         p.tipo = sc.tipo || 'Dúvida';
         const stMap: Record<number, 'medico' | 'concluido' | 'intervencao' | 'pendente' | 'atraso'> = {
-          1: 'medico',
-          2: 'concluido',
-          3: 'medico',
-          4: 'intervencao',
+          1: d.key === 'reciclagem_hard' ? 'intervencao' : 'atraso',
+          2: 'medico',
+          3: 'concluido',
+          4: d.key === 'reciclagem_hard' ? 'atraso' : 'intervencao',
           6: 'pendente',
-          7: 'atraso',
+          7: 'intervencao',
+          8: 'atraso',
+          9: 'pendente',
+          10: 'medico',
+          11: 'atraso',
         };
         const st = stMap[i];
         if (st) {
@@ -769,9 +2158,14 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
             tipo: p.tipo,
             medico: p.medico,
             st,
-            urg: i === 1 || i === 7,
+            urg: Boolean(p.critico) || i === 1 || i === 4 || i === 7 || i === 8 || p.origem === 'Reclame Aqui',
             receita: '',
-            obs: '<div>Paciente aguarda retorno do médico.</div>',
+            obs:
+              p.origem === 'Reclame Aqui'
+                ? '<div><strong>URGENTE · Reclame Aqui:</strong> Paciente aguarda retorno imediato.</div>'
+                : p.critico
+                  ? '<div><strong>CASO CRÍTICO:</strong> Verificar regras do manual e histórico antes de responder.</div>'
+                  : '<div>Paciente aguarda retorno do médico.</div>',
             anexos: [],
             h: ['Solicitação criada'],
           };
@@ -782,6 +2176,10 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
             t: nowTime(),
           });
         }
+      }
+
+      if (p.origem === 'Reclame Aqui' || p.critico) {
+        p.unread = true;
       }
 
       list.push(p);
@@ -862,8 +2260,8 @@ export const TRN_MAXT: Record<'d1' | 'd2' | 'd3' | 'final', number> = {
   final: 2,
 };
 
-export const TRN_DAY_TIME_SECONDS = 12 * 60;
-export const TRN_FINAL_TIME_SECONDS = 35 * 60;
+export const TRN_DAY_TIME_SECONDS = 15 * 60;
+export const TRN_FINAL_TIME_SECONDS = 40 * 60;
 export const TRN_TIME_SECONDS = TRN_FINAL_TIME_SECONDS;
 
 const Q = (q: string, o: string[], c: number | number[], w: string): TraineeQuestionRaw => ({
@@ -884,26 +2282,24 @@ export const TRAINEE_DAYS: TraineeDayDef[] = [
         'Chat geral',
         [
           'Primeiro atendimento das dúvidas gerais. Antes de responder, abra a Negociação (consultas e entregas) para ter o contexto real.',
-          'Se a dúvida é de outro setor, encaminhe pelo botão Departamento em vez de responder fora da sua área.',
+          'Se a dúvida é de outro setor, encaminhe pelo botão Departamento mantendo marcado como Não lido.',
           'Ao resolver: nota interna com o que foi feito e status do atendimento Resolvido.',
         ],
       ],
       [
         'Agendamento',
         [
-          'Abra a Negociação para saber se é primeira consulta ou retorno (retorno prioriza o mesmo médico).',
-          'Ofereça os horários disponíveis e confirme o escolhido pelo paciente.',
-          'Envie /importante: tolerância de até 5 minutos de atraso e regra de reagendamento com menos de 2 horas.',
-          'Registre nas notas; ao concluir o agendamento, vai direto para Consulta médica (Chat geral).',
+          'Abra a Negociação para saber se é primeira consulta ou retorno (retorno prioriza o mesmo médico). Colete Nome completo, E-mail e CPF.',
+          'Ofereça os horários disponíveis (link pós-pagamento só libera Hoje; outra data exige agendamento manual) e envie /importante.',
+          'Registre nas notas; ao concluir o agendamento, a consulta vai direto para Consulta médica (Chat geral).',
         ],
       ],
       [
         'Reagendamento',
         [
-          'Abra a Negociação para ver a consulta atual e as anteriores.',
-          'Menos de 2 horas de antecedência, ou falta: envie /devido (cobrança de nova consulta) e pergunte se o paciente quer reagendar ou manter o horário.',
-          'Com mais de 2 horas de antecedência o reagendamento segue normal, sem cobrança.',
-          'Registre o novo horário e o motivo; altere o status para Resolvido.',
+          'Abra Atributos e Negociação para validar médico, data, horário e histórico antes de responder.',
+          'Menos de 2h ou falta: aplique /devido (novo pagamento via Pix ou Cartão, aguardando confirmação no sistema). Exceções de saúde < 1h vão para análise.',
+          'CRM Dashboard Fora do Horário: Recorrente mantém o médico sem custo; Novo Lead troca para outro médico no mesmo horário (pediátrico só com pediatra).',
         ],
       ],
     ],
@@ -929,159 +2325,202 @@ export const TRAINEE_DAYS: TraineeDayDef[] = [
     ],
     pool: [
       Q(
-        'No Chat geral, o paciente pergunta quando chega o pedido. Qual é o primeiro passo?',
+        'No ClickChat (Chat geral), você abre uma conversa cujo último registro é um "Template meta enviado" de confirmação/lembrete, mas ao rolar para cima ("dar uma subidinha") vê que o paciente pediu cancelamento há 3 horas. Qual conduta está correta?',
         [
-          'Informar o prazo padrão de cabeça',
-          'Encaminhar ao Agendamento',
-          'Abrir a Negociação e conferir a aba Entregas',
-          'Marcar como Resolvido e responder depois',
-        ],
-        2,
-        'A Negociação mostra consultas e entregas; responder sem consultar é um palpite.'
-      ),
-      Q(
-        'Um paciente do Chat geral quer marcar a primeira consulta. O correto é:',
-        [
-          'Marcar você mesma no Chat geral',
-          'Encaminhar para Agendamento pelo botão Departamento',
-          'Pedir que ligue depois',
-          'Resolver e encerrar',
+          'Responder apenas ao template automático mais recente com um Diálogo Favorito para limpar a fila rápido',
+          'Ler do histórico mais antigo até o mais novo, tratar o pedido de cancelamento primeiro, nunca marcar como lido sem agir e deixar nota interna detalhada',
+          'Marcar como Lido e aguardar o paciente responder ao template das 07:00 para confirmar se desistiu mesmo',
+          'Enviar /importante direto para lembrar da regra de 2 horas antes mesmo de ler a mensagem de cancelamento',
         ],
         1,
-        'Dúvida ou pedido de outro setor deve ser encaminhado pelo botão Departamento.'
+        'O Guia do Operador exige dar uma "subidinha" antes do template e responder da mensagem mais antiga à mais nova para nunca perder um pedido de cancelamento.'
       ),
       Q(
-        'Ao concluir um atendimento resolvido, o que deve ser feito? (marque todas)',
+        'Um paciente entra no Chat geral com a janela de 24h do WhatsApp encerrada e você precisa perguntar sobre um exame em PDF que ele enviou antes. O que fazer? (marque todas as corretas)',
         [
-          'Registrar nota interna do que foi resolvido',
-          'Alterar o status do atendimento para Resolvido',
-          'Apagar a conversa',
-          'Enviar /faltou',
-        ],
-        [0, 1],
-        'Nota interna e status Resolvido garantem histórico completo; nunca se apaga conversa.'
-      ),
-      Q(
-        'Antes de oferecer horários no Agendamento, o que verificar na Negociação?',
-        [
-          'O endereço do paciente',
-          'Se é primeira consulta ou retorno',
-          'O valor das entregas',
-          'O número de notas anteriores',
-        ],
-        1,
-        'Primeira consulta e retorno têm fluxos e vínculos médicos diferentes.'
-      ),
-      Q(
-        'Após confirmar o horário escolhido pelo paciente no Agendamento, qual atalho enviar?',
-        ['/importante', '/confirmacao', '/acesso', '/faltou'],
-        0,
-        '/importante comunica a tolerância de 5 minutos e a regra de reagendamento (2h).'
-      ),
-      Q(
-        'Concluído o agendamento, para qual departamento a consulta vai diretamente?',
-        ['Consulta médica (Chat geral)', 'Confirmação em andamento', 'Suporte aos médicos', 'Fica no Agendamento'],
-        0,
-        'Ao concluir o agendamento e registrar a nota, a consulta vai direto para Consulta médica (Chat geral).'
-      ),
-      Q(
-        'O paciente entra na sala 6 minutos após o horário. Pela regra do /importante:',
-        [
-          'Está dentro da tolerância',
-          'Passou da tolerância de até 5 minutos',
-          'A tolerância é de 10 minutos',
-          'Depende do médico',
-        ],
-        1,
-        'A tolerância de atraso informada no /importante é de até 5 minutos.'
-      ),
-      Q(
-        'O paciente avisa 1h30 antes que não poderá ir. O correto é:',
-        [
-          'Reagendar sem custo por ser mais de 1h',
-          'Enviar /devido e perguntar se quer reagendar com nova cobrança ou manter o horário',
-          'Recusar o reagendamento',
-          'Encaminhar ao médico',
-        ],
-        1,
-        'Menos de 2 horas de antecedência gera cobrança de nova consulta (/devido).'
-      ),
-      Q(
-        'O paciente avisa com 3 horas de antecedência e quer reagendar. O correto é:',
-        [
-          'Enviar /devido',
-          'Reagendar normalmente, sem cobrança, registrando o motivo',
-          'Marcar como falta',
-          'Pedir novo pagamento',
-        ],
-        1,
-        'Com mais de 2 horas de antecedência o reagendamento ocorre sem custo.'
-      ),
-      Q(
-        'O paciente faltou ontem e pede para remarcar sem pagar. A resposta correta é:',
-        [
-          'Remarcar sem custo',
-          'Enviar /devido, pois falta gera cobrança de nova consulta',
-          'Pedir desculpas e abrir exceção automática',
-          'Encaminhar à Confirmação',
-        ],
-        1,
-        'Falta à consulta exige novo pagamento conforme a regra do /devido.'
-      ),
-      Q(
-        'Ao reagendar, o que deve constar nas notas internas? (marque todas)',
-        [
-          'O novo horário',
-          'O motivo do reagendamento',
-          'Dados pessoais sem relação com o caso',
-          'Opinião pessoal sobre o paciente',
-        ],
-        [0, 1],
-        'Novo horário e motivo objetivos permitem que o próximo atendente continue sem ruído.'
-      ),
-      Q(
-        'No Reagendamento, o primeiro passo operacional é:',
-        [
-          'Enviar /devido imediatamente',
-          'Abrir a Negociação para ver a consulta atual e as anteriores',
-          'Resolver o chat',
-          'Encaminhar ao Agendamento',
-        ],
-        1,
-        'Sem verificar a consulta atual não há como validar antecedência nem histórico.'
-      ),
-      Q(
-        'Um paciente pede retorno médico para renovar receita, mas você nota na Negociação que a última consulta foi há 15 dias e ele quer falar com qualquer médico livre hoje. Qual é a prioridade?',
-        [
-          'Marcar com qualquer médico imediatamente para acelerar a fila',
-          'Verificar o médico da consulta anterior e priorizar o retorno com o mesmo profissional antes de oferecer alternativas',
-          'Enviar /devido mesmo sendo agendamento novo',
-          'Encaminhar ao Chat geral para validar entregas',
-        ],
-        1,
-        'Retornos devem priorizar o mesmo médico da consulta anterior para manter continuidade clínica.'
-      ),
-      Q(
-        'Em uma ligação de reagendamento a 1h45 da consulta, o paciente insiste em remarcar sem taxa alegando trabalho. Selecione todas as ações obrigatórias:',
-        [
-          'Aplicar o atalho /devido explicando a regra das 2 horas',
-          'Perguntar se prefere seguir com novo pagamento ou manter o horário original',
-          'Abrir exceção gratuita por conta própria para evitar atrito',
-          'Registrar a solicitação, horário e decisão em nota interna',
+          'Enviar um diálogo de template como "INICIAL - Solicitação de Contato" em vez de digitar texto livre que pode não ser entregue',
+          'Abrir solicitação para o médico avaliar o exame (prazo de 3 dias úteis) e marcar a conversa como "Solicitação Aberta"',
+          'Enviar texto livre comum no WhatsApp mesmo com aviso de janela encerrada, pois anexos PDF reabrem a janela automaticamente',
+          'Registrar nota interna profissional para o próximo atendente acompanhar o retorno em até 3 dias úteis',
         ],
         [0, 1, 3],
-        'Exceções não são decididas unilateralmente pelo atendente: aplica-se /devido, oferece-se a escolha e registra-se em nota.'
+        'Janela >24h exige template (INICIAL - Solicitação de Contato); resultado de exame abre Solicitação (3 dias úteis) e marca a conversa como "Solicitação Aberta".'
       ),
       Q(
-        'Você respondeu uma dúvida sobre rastreio no Chat geral e o paciente agradeceu, mas na mesma mensagem pediu para remarcar a consulta de amanhã. Qual sequência está 100% correta?',
+        'Um paciente pergunta no Chat geral se a Click prescreve flores in natura para vaporizar, quanto tempo dura a teleconsulta e qual a tolerância se atrasar. Qual resposta reúne todos os dados oficiais?',
         [
-          'Registrar nota interna do rastreio e marcar o chat como Resolvido',
-          'Registrar nota interna com o histórico do rastreio resolvido e encaminhar pelo botão Departamento para Reagendamento',
-          'Remarcar no Chat geral usando /importante sem encaminhar',
-          'Enviar /faltou para encerrar o protocolo antigo',
+          'A Click prescreve flores sob justificativa, a consulta dura 30 minutos e a tolerância é de 10 minutos',
+          'A Click trabalha apenas com gomas, óleos e soft gels (não flores), a consulta dura em média 20 minutos e a tolerância oficial é de 5 minutos',
+          'A Click prescreve óleos e flores mediante anamnese, a consulta dura 15 minutos e não há tolerância após o horário',
+          'Somente o médico decide sobre flores na consulta de 20 minutos, mas a tolerância para primeira consulta é de até 10 minutos',
         ],
         1,
-        'Resolva e documente o escopo do Chat geral em nota e encaminhe ao setor responsável (Reagendamento).'
+        'Guia do Operador: Click não prescreve flores (apenas gomas, óleos e soft gels via importação/Anvisa), consulta ~20 min e tolerância de até 5 minutos.'
+      ),
+      Q(
+        'Ao acessar o Pipeline de pacientes não agendados, qual o caminho exato no sistema e qual fila deve ser atacada primeiro?',
+        [
+          'Menu Consultas › Confirmadas › ordenar pelos mais recentes do dia',
+          'Home › Acesso Rápido › Seta seguinte › Pipeline › aba Ativos › coluna "Aguardando Agendamento", priorizando os mais antigos (+4 semanas)',
+          'Home › Dashboard › Arquivos › ordenar pelos pagamentos feitos nas últimas 24h',
+          'ClickChat › Departamentos › Confirmação em andamento › filtrar por Status: Pendente',
+        ],
+        1,
+        'Manual do Pipeline: Home › Acesso Rápido › Seta seguinte › Pipeline › aba Ativos › Aguardando Agendamento, priorizando +4 semanas.'
+      ),
+      Q(
+        'Um paciente pagou a consulta ontem, clicou no link de agendamento automático hoje e reclama no chat que só aparecem horários para Hoje, sendo que ele só pode sexta-feira. Qual é a explicação e conduta correta?',
+        [
+          'O link pós-pagamento realmente só exibe a data do dia atual; outra data exige agendamento manual pelo time, coletando Nome completo, E-mail e CPF e verificando disponibilidade/solicitação à Liderança',
+          'O paciente deve limpar o cache e abrir em aba anônima porque o link automático mostra os próximos 30 dias',
+          'Agendar outra data fora do dia atual gera cobrança extra via /devido porque o link venceu',
+          'Informar que a clínica só agenda consultas no próprio dia e pedir para ele retornar na sexta-feira cedo',
+        ],
+        0,
+        'Manual do Pipeline + Agenda: o link automático exibe apenas o dia atual; outra data depende de agendamento manual (com Nome completo, E-mail e CPF) ou abertura via Liderança.'
+      ),
+      Q(
+        'Ao concluir um agendamento manual completo no ClickChat/sistema, qual sequência garante que a consulta siga o fluxo sem perder dados nem travar na caixa errada?',
+        [
+          'Coletar Nome completo, E-mail e CPF → enviar /importante → salvar médico, data e horário na nota → o paciente vai direto para o departamento Consulta médica (Chat geral)',
+          'Aguardar o paciente entrar na sala e só então pedir CPF para encaminhar direto para Em andamento',
+          'Enviar /confirmacao imediatamente no agendamento e transferir manualmente para Solicitações',
+          'Confirmar apenas o primeiro nome e telefone e manter o chat indefinidamente em Agendamento como Lido',
+        ],
+        0,
+        'Agendamento exige Nome completo, E-mail e CPF, envio de /importante, registro de médico/data/hora em nota e ida direta para Consulta médica (Chat geral).'
+      ),
+      Q(
+        'Um paciente mora em Portugal e pediu agendamento às 14:00 (horário dele em Lisboa). Outro paciente pagou uma consulta e quer colocar a irmã ao lado na câmera para o médico prescrever para os dois juntos. Quais regras se aplicam? (marque todas)',
+        [
+          'Todas as consultas e a tolerância de 5 min seguem estritamente o horário de Brasília',
+          'É proibido atender dois pacientes distintos no mesmo pagamento/CPF: cada paciente exige cadastro, CPF e consulta própria',
+          'Para um familiar apenas acompanhar sem prescrição própria, envia-se o Link de Convidado',
+          'Pode emitir duas receitas na mesma vaga desde que a irmã envie o CPF no chat durante a chamada',
+        ],
+        [0, 1, 2],
+        'Horário oficial de Brasília; link de convidado é apenas para acompanhante, jamais consulta dupla no mesmo pagamento/CPF.'
+      ),
+      Q(
+        'Um paciente envia comprovante de Pix feito há 18 minutos e pressiona para receber imediatamente o horário das 14:00 antes de compensar no sistema. Qual é a regra operacional?',
+        [
+          'Liberar manualmente na agenda usando o comprovante em PDF e conferir o banco no fim do turno',
+          'Validar a compensação/aprovação do pagamento no sistema (Negociação) antes de efetivar o novo agendamento',
+          'Enviar /devido mesmo sendo primeira consulta paga por Pix para forçar validação dupla',
+          'Encaminhar o comprovante direto no chat do médico para ele decidir se atende às 14h',
+        ],
+        1,
+        'Reagendamento/Agendamento: aguardar confirmação do pagamento no sistema antes de efetivar o agendamento.'
+      ),
+      Q(
+        'No CRM Dashboard ("Pacientes Fora do Horário do Médico"), você identifica dois casos: Caso A é um Novo Lead e Caso B é um Paciente Recorrente. Como agir corretamente em cada um?',
+        [
+          'Ligar imediatamente para os dois pacientes avisando que o médico faltou e enviar /devido',
+          'No Novo Lead: não precisa contatar primeiro; tentar trocar para outro médico disponível no mesmo dia/horário (validando perfil/pediatria). No Recorrente: contatar o paciente, informar indisponibilidade e remarcar nova data com o mesmo médico sem novo pagamento',
+          'Trocar automaticamente tanto o Novo Lead quanto o Recorrente de médico sem avisar nenhum dos dois',
+          'Manter o Novo Lead com o médico indisponível e só remarcar o Recorrente mediante pagamento de taxa reduzida',
+        ],
+        1,
+        'Manual de Reagendamento Cap. 2: Novo Lead tenta troca de médico no mesmo horário sem contato prévio; Recorrente é contatado para nova data com o mesmo médico sem cobrança.'
+      ),
+      Q(
+        'Uma mãe pede troca/reagendamento imediato de uma consulta pediátrica hoje porque o médico pediatra fechou a agenda da tarde. O sistema mostra vaga livre com um clínico geral no mesmo horário. O que você faz?',
+        [
+          'Transfere para o clínico geral no mesmo horário para não perder o slot da agenda',
+          'Nunca realiza troca automática sem validar perfil pediátrico: criança só pode ser direcionada a médico que realiza atendimento pediátrico',
+          'Envia /devido porque o responsável recusou o clínico disponível no horário',
+          'Agenda no CPF da mãe com o clínico e anota na observação que é para o filho',
+        ],
+        1,
+        'Regra de ouro pediátrica: pacientes infantis só podem ser direcionados a médicos habilitados em pediatria, nunca por troca automática.'
+      ),
+      Q(
+        'Compare os prazos de reagendamento solicitados pelo paciente hoje: Pedido X (1h35 antes por reunião de trabalho) vs Pedido Y (40 min antes enviando declaração médica de pronto-socorro). Qual a distinção oficial?',
+        [
+          'Ambos exigem /devido automático porque qualquer pedido abaixo de 2 horas não admite análise',
+          'Ambos têm isenção gratuita garantida porque o limite rígido é só para falta após o horário',
+          'Pedido X (>1h e <2h, sem emergência clínica) segue a regra padrão com /devido, pois ainda há chance de encaixar outro paciente; Pedido Y (<1h por saúde/emergência) permite análise de exceção sem custo (o médico recebe pelo horário reservado)',
+          'Pedido X é gratuito e Pedido Y paga nova consulta porque abaixo de 1h não há exceção prevista',
+        ],
+        2,
+        'Manual de Reagendamento p. 5: abaixo de 1h em situações de saúde/emergência cabe análise de exceção sem custo (médico recebe pela reserva); acima de 1h sem exceção segue regra padrão (/devido).'
+      ),
+      Q(
+        'O paciente do Chat geral informa que digitou o e-mail errado no cadastro e também pede para verificar um erro de carregamento na tela. Qual combinação de procedimentos do Guia do Operador está exata? (marque todas)',
+        [
+          'Confirmar o dado correto com o paciente, abrir "Ver mais detalhes" ou Negociação, usar "Editar informações" e salvar',
+          'Abrir reporte técnico no botão Suporte (canto inferior direito) com Título, Tipo, Descrição e Evidência (Capturar tela ou Gravar tela)',
+          'Pedir para o paciente criar outro cadastro com novo CPF para corrigir o e-mail automaticamente',
+          'Alterar o e-mail apenas na nota interna sem editar os detalhes do contato',
+        ],
+        [0, 1],
+        'Cadastro se corrige em Ver mais detalhes/Negociação › Editar informações; erro técnico vai para menu Suporte com print/gravação.'
+      ),
+      Q(
+        'Sobre notas internas no ClickChat, quais afirmações estão 100% de acordo com o Guia do Operador? (marque todas)',
+        [
+          'Trocar o seletor de "Whatsapp" para "Nota", escrever sem gírias com tom profissional e histórico claro',
+          'É possível editar ou excluir apenas as suas próprias notas',
+          'Usar "Fixar nota" em informações cruciais para mantê-la sempre visível no topo sem ser empurrada por novas anotações',
+          'Qualquer operadora pode editar ou apagar notas de colegas veteranas caso encontre erro de digitação',
+        ],
+        [0, 1, 2],
+        'Passo 6 do Guia do Operador: nota é profissional e clara, só o autor pode editar/excluir suas notas, e notas cruciais devem ser fixadas no topo.'
+      ),
+      Q(
+        'Ao transferir um atendimento no Chat geral para outro departamento (ex.: Reagendamento), o que você precisa obrigatoriamente fazer na saída da conversa?',
+        [
+          'Alterar o departamento, deixar nota interna com contexto/horário do pedido e manter a conversa marcada como NÃO LIDA',
+          'Alterar o departamento, marcar como Lida e mudar o status para Resolvido antes de o setor responder',
+          'Transferir sem nota interna para evitar duplicidade no painel do outro setor',
+          'Deixar no departamento Chat geral como Não lido e aguardar o setor de Reagendamento puxar pela busca',
+        ],
+        0,
+        'Passo 8 + Casos Especiais #3: encaminhar para o setor adequado com nota registrada e mantendo marcado como Não lido.'
+      ),
+      Q(
+        'Um paciente que já teve consulta anterior pede retorno hoje e quer marcar com qualquer médico mais cedo. Antes de confirmar o horário, o que deve ser priorizado na Negociação?',
+        [
+          'Verificar o médico da consulta anterior na aba Consultas e priorizar o retorno com o mesmo profissional antes de oferecer alternativas',
+          'Agendar com o primeiro médico da fila para reduzir o tempo médio de atendimento no chat',
+          'Enviar /devido por tentativa de troca de médico no mesmo dia',
+          'Encaminhar para Solicitações para o médico anterior autorizar a troca por anexo',
+        ],
+        0,
+        'Retornos devem priorizar o mesmo médico da consulta anterior para preservar continuidade clínica.'
+      ),
+      Q(
+        'Qual é a forma correta de lidar com uma fila cheia no Chat geral quando há duas operadoras atendendo simultaneamente?',
+        [
+          'Filtrar Consulta Médica + Não lidos + Mais antigos; combinar divisão onde uma puxa pelos mais recentes e a outra pelos mais antigos, alinhando se aparecer outro operador visualizando o contato',
+          'Ambas ordenam por mais recentes e respondem ao mesmo tempo o topo da lista',
+          'Filtrar por Lidos e responder primeiro os pacientes com menos mensagens',
+          'Remover o filtro de departamento e atender todos os setores misturados sem aviso',
+        ],
+        0,
+        'Guia do Operador p. 3 e 5: filtrar Não lidos + Mais antigos, dividir pontas (mais recentes vs mais antigos) e nunca enviar duas respostas diferentes se outro operador já estiver na conversa.'
+      ),
+      Q(
+        'Um paciente comprou no Cartão de Crédito, clicou duas vezes e alega cobrança em duplicidade exigindo agendar uma consulta agora e receber o estorno da segunda transação instantaneamente no chat. Como proceder?',
+        [
+          'Conferir a Negociação para validar as transações, seguir o agendamento da consulta principal (Nome, E-mail, CPF + /importante) e registrar/encaminhar a análise da cobrança duplicada na nota interna sem prometer estorno imediato no chat',
+          'Agendar duas consultas em horários seguidos para aproveitar as duas cobranças',
+          'Cancelar as duas transações sem verificar a Negociação e enviar /devido',
+          'Informar que cartão duplicado só é analisado após a realização da primeira consulta',
+        ],
+        0,
+        'Nunca faça estorno manual ou promessa fora do fluxo: confirme na Negociação, conclua a consulta válida e encaminhe a duplicidade documentada em nota.'
+      ),
+      Q(
+        'Você percebe na aba "Diálogos Favoritos" que existe um diálogo pronto chamado "API | Confirmação de Agendamento Consulta". Quando você deve digitar manualmente em vez de usar os Diálogos Favoritos?',
+        [
+          'Sempre que preferir dar um toque pessoal, mesmo existindo diálogo favorito idêntico',
+          'Somente quando nenhum diálogo padronizado atender exatamente à situação específica do paciente, mantendo sempre o tom profissional e clareza',
+          'Nunca usar Diálogos Favoritos em pacientes de retorno',
+          'Sempre digitar manualmente as regras de 5 minutos e 2 horas em vez de usar /importante',
+        ],
+        1,
+        'Passo 4 do Guia do Operador: use os Diálogos Favoritos sempre que possível; só digite manualmente quando nenhum diálogo pronto atender ao caso.'
       ),
     ],
   },
@@ -1089,30 +2528,30 @@ export const TRAINEE_DAYS: TraineeDayDef[] = [
     k: 'd2',
     nivel: 'Intermediário',
     titulo: 'Dia 2 · Nível Intermediário: Confirmação, Suporte aos Pacientes e Médicos',
-    meta: 'Conduzir a confirmação ativa (4.1 a 4.4), tratar falhas de acesso e atrasos no CRM ao vivo e apoiar médicos durante a agenda.',
+    meta: 'Conduzir a confirmação ativa (4.1 a 4.4), tratar falhas de acesso, faltas, CRM ao vivo e suporte completo aos médicos (V4 & V11).',
     subs: [
       [
         'Confirmação (4.1 a 4.4)',
         [
-          'Véspera: link de confirmação. No dia: 07:00 (Tudo certo para hoje! ou Gostaria de tirar dúvidas), 2h antes (orientações de acesso) e 10 min antes (link; chat passa sozinho para Em andamento).',
-          'Paciente confirmou: envie /confirmacao. Tirou dúvidas: esclareça primeiro e depois confirme.',
-          'Sem contato: ligue; se não atender, envie solicitação de contato e registre todas as tentativas nas notas.',
+          'Regra de Ouro: Sem contato hoje → Ligar (nunca deixe de ligar); Resposta lenta (>3h) → Áudio; Ativo no chat → Só o template (/confirmacao).',
+          'Ligação sem sucesso + janela 24h fechada → Solicitação de contato + anotação das tentativas. Antecipe sinais de falta ao Reagendamento em até 2h.',
+          'Cadastro CRM/ClickChat: Nome completo, 1ª letra maiúscula, sem abreviação, CAPS LOCK ou emoji. Ao confirmar com /confirmacao, paciente continua na caixa Confirmação.',
         ],
       ],
       [
         'Suporte aos pacientes (em andamento, aguardando, faltou)',
         [
-          '/acesso: pergunta se conseguiu acessar e orienta permitir câmera e microfone e clicar em Entrar na consulta.',
-          'Se conseguiu, /aguarde (médico finalizando anterior). Se não conseguiu, /devido para decidir entre reagendar com cobrança ou manter horário.',
-          'CRM: Em andamento (Chat do paciente, nota "Consulta em andamento", status Aguardando); Aguardando sem médico (/aguarde2); Faltou (nota de falta com/sem custo e /faltou).',
+          'Fluxo 6 passos V11: -10m /conseguiu → suporte câmera/mic → no horário /lembrando → áudio → ligação + anotação no chat → avisar médico em sala.',
+          'Falta 1ª consulta: nota "FALTA", /faltou, Não lido → Reagendamento. Falta Retorno: nota "FALTA", Pós-vendas → Agendamento, Resp. Gabriela Mello, Em atendimento, Não lido.',
+          'Sem receita em retorno (Ver histórico CRM → "Outros - retorno"): nota "sem receita, consulta de retorno", /sem receita, Pós-vendas → Recorrência, Resp. Bianca, Em atendimento, Não lido.',
         ],
       ],
       [
         'Suporte aos médicos',
         [
-          'Consulte o CRM para ver o status real da consulta do paciente antes de responder ao médico.',
-          'Responda ao médico combinando o próximo passo e, se necessário, fale com o paciente pelo chat dele.',
-          'Registre tudo nas notas e finalize como Resolvido.',
+          'Saudação inicial e despedida final. Proibido enviar Google Meet após min 05 (sem pedido expresso do médico) e proibido pedir acesso após min 05/06.',
+          'Médico ausente: até min 05 mensagem + LIGAR; min 10 avisar Acompanhamento; 2 faltas seguidas → reportar Lya ou Fanie.',
+          'Trello (A solicitar → Solicitado → Cobrado → Passado para as gestoras + Slack #receitas-pendentes). Solicitações → Brenda/Michele dentro da solicitação; Agenda/NF/Pagamentos → (21) 3955-2521.',
         ],
       ],
     ],
@@ -1138,173 +2577,225 @@ export const TRAINEE_DAYS: TraineeDayDef[] = [
     ],
     pool: [
       Q(
-        'Quando o paciente recebe o primeiro link de confirmação (etapa 4.1)?',
-        ['2 horas antes', 'Um dia antes da consulta', 'No dia, às 07:00', 'Apenas se pedir'],
-        1,
-        'Na véspera (um dia antes) o paciente recebe o link para reforçar o compromisso.'
-      ),
-      Q(
-        'Qual a sequência correta dos contatos automáticos no dia da consulta?',
+        'Pela Regra de Ouro do Manual de Confirmação (Cap. 01), como o canal de contato deve ser escolhido conforme o comportamento do paciente no dia?',
         [
-          '2h antes, 07:00, link de acesso',
-          '07:00, 2 horas antes, link de acesso 10 minutos antes',
-          'Link de acesso, 07:00, 2 horas antes',
-          '07:00, link de acesso, 2 horas antes',
+          'Sem contato hoje: enviar só template | Resposta >3h: esperar mais 2h | Ativo no chat: ligar para validar',
+          'Sem contato hoje: LIGAR | Resposta lenta (>3h para retornar): enviar áudio | Ativo no chat: enviar apenas o template (/confirmacao)',
+          'Em todos os cenários ligar obrigatoriamente e enviar áudio junto para garantir presença',
+          'Se não respondeu às 07:00, aguardar o disparo automático das 2h antes para então tentar ligação',
         ],
         1,
-        '07:00 (confirmação/dúvidas) → 2h antes (preparo) → 10 min antes (link da sala).'
+        'Manual de Confirmação Cap. 01: Sem contato hoje → Ligar; Resposta lenta (>3h) → Áudio; Ativo no chat → Só o template.'
       ),
       Q(
-        'No lembrete das 07:00 o paciente responde "Tudo certo para hoje!". Você envia:',
-        ['/acesso', '/confirmacao', '/aguarde', '/devido'],
-        1,
-        '/confirmacao confirma a consulta e avisa que o link chega 10 minutos antes.'
-      ),
-      Q(
-        'O paciente escolheu "Gostaria de tirar dúvidas". O correto é:',
+        'Na Confirmação, após o paciente confirmar presença e você enviar /confirmacao, o que deve acontecer com o departamento do chat se ele não tiver nenhuma outra demanda?',
         [
-          'Confirmar na hora com /confirmacao',
-          'Esclarecer as dúvidas e depois confirmar com /confirmacao',
-          'Ignorar até 2h antes',
-          'Reagendar',
+          'Transferir manualmente na mesma hora para Consulta médica e marcar como Resolvido',
+          'Manter o paciente na caixa de Confirmação; só altera o departamento se ele solicitar reagendamento ou outra informação/dúvida específica da consulta médica',
+          'Encaminhar para Reagendamento como Lido para acompanhamento preventivo',
+          'Mover imediatamente para Pós-vendas → Agendamento',
         ],
         1,
-        'Primeiro resolva as dúvidas do paciente; só então finalize a confirmação.'
+        'Regra operacional da Confirmação: ao enviar /confirmacao o paciente continua na caixa de Confirmação; só muda de caixa se pedir reagendamento ou assunto de outro departamento.'
       ),
       Q(
-        'Sem contato do paciente no dia, quais ações estão corretas? (marque todas)',
+        'Quando um paciente na Confirmação traz uma pergunta sobre a consulta médica (Cap. 05 do Manual), qual é a sequência exata para não acumular no chat central?',
         [
-          'Ligar para confirmar',
-          'Se não atender, enviar solicitação de contato',
-          'Registrar todas as tentativas nas notas',
-          'Cancelar a consulta imediatamente',
+          'Responder a pergunta clínica na hora dentro da caixa Confirmação e marcar como Não lido',
+          'Mudar manualmente o departamento para o chat de "Consulta médica", enviar a solicitação de contato e marcar como LIDO (para a responsável da caixa "Consulta médica" assumir quando ele responder)',
+          'Mudar para "Consulta médica", não enviar solicitação de contato e manter como Não lido',
+          'Enviar /faltou e transferir para Reagendamento para que tirem a dúvida lá',
+        ],
+        1,
+        'Manual de Confirmação Cap. 05: mudar manualmente para Consulta médica, enviar solicitação de contato e marcar como LIDO para a responsável da caixa assumir no retorno.'
+      ),
+      Q(
+        'Um paciente na Confirmação está com o cadastro "JOÃO P. SOUZA 🌿" e não atendeu sua ligação, estando com a janela de 24h fechada. Quais ações são obrigatórias? (marque todas)',
+        [
+          'Corrigir o cadastro tanto no CRM quanto no ClickChat para "João Pedro Souza" (nome completo, só 1ª letra maiúscula, sem abreviação, CAPS LOCK ou emoji)',
+          'Enviar solicitação de contato por causa da janela de 24h fechada',
+          'Registrar em nota interna todas as tentativas de ligação e contato feitas',
+          'Manter a abreviação no ClickChat e alterar apenas no CRM para não perder o vínculo do número',
         ],
         [0, 1, 2],
-        'A confirmação ativa exige ligação, solicitação de contato e registro integral em notas.'
+        'Manual de Confirmação Cap. 01 e 04: padrão de cadastro vale nos DOIS sistemas (CRM e ClickChat); ligação sem sucesso + 24h fechada exige solicitação de contato + registro das tentativas em nota.'
       ),
       Q(
-        'O que acontece 10 minutos antes da consulta?',
+        'Você percebe às 11:00 que o paciente da consulta das 13:30 dá sinais de que talvez não consiga comparecer e pode precisar reagendar. Pelo Capítulo 02 do Manual de Confirmação, qual sua responsabilidade e prazo?',
         [
-          'Nada muda no chat',
-          'O link de acesso é enviado e o chat passa sozinho para Em andamento',
-          'O paciente é reagendado',
-          'O status muda para Concluído',
+          'Esperar dar 13:35 (após a tolerância de 5 min) para confirmar se ele realmente faltou antes de acionar outro setor',
+          'Avisar imediatamente o subsetor de Reagendamento (prazo de 2 horas para agir e tentar reverter ou remarcar a tempo)',
+          'Enviar /devido antes mesmo de ele pedir reagendamento formalmente',
+          'Passar direto para a caixa de Acompanhamento sem avisar Reagendamento',
         ],
         1,
-        'O disparo de 10 minutos envia o link e transfere o chat para Em andamento.'
+        'Cap. 02 Confirmação: antecipar sinais de possível falta/reagendamento avisando Reagendamento imediatamente no prazo de 2h.'
       ),
       Q(
-        'O paciente diz que a câmera está bloqueada e não consegue entrar. A orientação é:',
+        'Em "Consultas > Todas as consultas", por que uma colaboradora pode achar que não há consultas pendentes às 17:00 e como corrigir a visualização?',
         [
-          'Reagendar na hora',
-          'Permitir o acesso à câmera e ao microfone e clicar em Entrar na consulta',
-          'Esperar o médico resolver',
-          'Marcar falta imediatamente',
+          'Porque a tela abre filtrada por "Status: Confirmadas" e 10 linhas; é obrigatório remover a tag "Status: Confirmadas" no X, aplicar data/horário e mudar para 50 linhas',
+          'Porque consultas pendentes só aparecem no Histórico de consultas no dia seguinte',
+          'Porque o sistema oculta consultas cujo link de 10 minutos ainda não foi disparado',
+          'Porque é preciso filtrar por "Não realizadas" antes de abrir o calendário',
+        ],
+        0,
+        'Na tela Todas as consultas, remova a tag padrão "Status: Confirmadas", filtre dia/hora e amplie a paginação para 50 linhas.'
+      ),
+      Q(
+        'No Acompanhamento dos Pacientes (V11), qual é a sequência oficial dos 6 passos entre -10 minutos e o início da consulta na caixa "Consulta médica - em atendimento"?',
+        [
+          '-10 min: /lembrando → no horário: /faltou → ligar só se o médico reclamar',
+          '-10 min: /conseguiu → suporte de câmera/microfone se houver dúvida → no horário: /lembrando → enviar áudio informando início → realizar ligação e anotar se atendeu ou não → avisar quando médico já estiver em sala',
+          '-10 min: enviar link do Google Meet direto → no horário: mudar status para Aguardando antes de checar se entrou',
+          '-10 min: /confirmacao → +5 min: transferir direto para Reagendamento sem ligar',
         ],
         1,
-        'Essa orientação técnica faz parte do atalho /acesso.'
+        'Manual V11 Cap. 02: /conseguiu (-10m) → suporte acesso → /lembrando (no horário) → áudio → ligação + anotação obrigatória no chat → avisar se médico em sala.'
       ),
       Q(
-        'Card em Aguardando: o paciente está na sala e o médico ainda não entrou. No Chat do paciente você envia:',
-        ['/faltou', '/devido', '/aguarde2', '/importante'],
-        2,
-        '/aguarde2 pede para o paciente aguardar só mais um instante.'
-      ),
-      Q(
-        'O paciente faltou à consulta. Qual combinação está correta?',
+        'Compare os dois desfechos de falta no Acompanhamento V11: Caso A (falta na Primeira Consulta) vs Caso B (falta em Consulta de Retorno). Qual encaminhamento está exato?',
         [
-          'Só enviar /faltou',
-          'Registrar nota de falta (com ou sem custo) e enviar /faltou',
-          'Reagendar sem custo',
-          'Marcar como Resolvido sem nota',
+          'Ambos recebem nota "FALTA", /faltou, Não lido e vão para Consulta médica - Reagendamento',
+          'Caso A: nota "FALTA", /faltou, Não lido e transferir para Consulta médica - Reagendamento (Status Aberto). Caso B: nota "FALTA", Departamento Pós-vendas → Agendamento, Responsável Gabriela Mello, Status Em atendimento e marcar como Não lido',
+          'Caso A vai para Gabriela Mello (Pós-vendas) e Caso B vai para Andreia (Reagendamento)',
+          'Ambos vão para Pós-vendas → Recorrência com a responsável Bianca',
         ],
         1,
-        'A nota de falta (com ou sem custo) e o atalho /faltou são obrigatórios juntos.'
+        'Manual V11 Cap. 04: 1ª consulta falta → /faltou + Não lido + Consulta médica - Reagendamento; Falta em Retorno → nota "FALTA" + Pós-vendas → Agendamento + Resp. Gabriela Mello + Em atendimento + Não lido.'
       ),
       Q(
-        'O paciente não conseguiu acessar e vai decidir entre reagendar ou manter o horário. Qual atalho?',
-        ['/aguarde', '/confirmacao', '/devido', '/acesso'],
-        2,
-        '/devido informa a regra das 2h e pergunta se deseja reagendar ou manter.'
-      ),
-      Q(
-        'Um médico pergunta pelo paciente das 15h. O primeiro passo é:',
+        'Um paciente da Primeira Consulta tenta entrar na sala aos 8 minutos de atraso (após a tolerância de 5 min). Qual é o registro, responsável e fluxo do Capítulo 07 (V11)?',
         [
-          'Pedir que ele ligue para o paciente',
-          'Consultar o CRM para ver o status da consulta',
-          'Reagendar o paciente',
-          'Marcar falta sem verificar',
+          'Abrir Google Meet imediatamente para o médico não perder a consulta',
+          'Informar educadamente o encerramento do prazo, anotar "paciente acessou após o prazo de tolerância", transferir para Consulta médica → Reagendamento (Responsável: Andreia) e marcar como Não lido',
+          'Anotar "FALTA" e transferir para Pós-vendas → Agendamento (Gabriela Mello) marcado como Lido',
+          'Mudar para Aguardando e pedir ao médico no chat para abrir exceção e entrar após o minuto 08',
         ],
         1,
-        'Consultar o CRM primeiro dá visibilidade real se o paciente está Aguardando, Em andamento ou Faltou.'
+        'Manual V11 Cap. 07: informar encerramento do prazo, anotar "paciente acessou após o prazo de tolerância", transferir para Consulta médica → Reagendamento (Resp. Andreia) e marcar Não lido.'
       ),
       Q(
-        'No card Em andamento do CRM, qual é o procedimento padrão no chat?',
+        'Um paciente que acabou de concluir uma consulta de RETORNO diz no chat que não recebeu receita. Como validar no CRM e qual fluxo completo seguir se não houver prescrição (Cap. 06 V11)?',
         [
-          'Enviar /faltou',
-          'Abrir Chat do paciente, anotar "Consulta em andamento" e mudar status do atendimento para Aguardando',
-          'Encaminhar à Confirmação',
-          'Nenhuma ação',
+          'Ir em Todas as consultas › filtrar o médico › 3 pontinhos › Ver histórico; se constar etiqueta "Outros - retorno" abaixo de Receita, anotar "sem receita, consulta de retorno", enviar /sem receita, mover para Pós-vendas → Recorrência, Responsável Bianca, Status Em atendimento e marcar como Não lido',
+          'Confiar no relato do paciente e abrir imediatamente uma Solicitação Médica "Receita incompleta" com prioridade 24h',
+          'Enviar /24 horas, manter em Aguardando na caixa Em atendimento e aguardar o fim do plantão',
+          'Transferir direto para Reagendamento (Andreia) marcando como Lido',
+        ],
+        0,
+        'Manual V11 Cap. 06: Todas as consultas › médico › 3 pontinhos › Ver histórico ("Outros - retorno") → nota "sem receita, consulta de retorno", /sem receita, Pós-vendas → Recorrência, Resp. Bianca, Em atendimento, Não lido.'
+      ),
+      Q(
+        'Ao checar no chat do Acompanhamento, o médico avisa que concluiu a consulta, mas o site do CFM caiu e ele ainda não conseguiu assinar a receita. Qual conduta correta no Acompanhamento?',
+        [
+          'Encerrar o atendimento como Resolvido porque o médico já fez a chamada de vídeo',
+          'Alterar o status para "Aguardando", enviar /24 horas ou /site fora, e em caso de grande demora inserir o paciente no Trello e deixar anotação no chat',
+          'Pedir para o médico tirar foto de receita de papel carimbada e enviar pelo WhatsApp ao paciente',
+          'Aplicar /sem receita e enviar direto para a Bianca (Pós-vendas → Recorrência)',
         ],
         1,
-        'Esse registro mantém a fila "Em atendimento" limpa e o histórico preciso.'
+        'Manual V11 Cap. 09: Queda de sistema/CFM → status Aguardando, enviar /24 horas ou /site fora e se houver grande demora inserir no Trello com anotação no chat.'
       ),
       Q(
-        'Às 14:55, na fila de Consultas > Todas as consultas, você precisa localizar confirmações pendentes de hoje às 17:00, mas nenhuma aparece na tela. Qual é a causa operacional mais provável?',
+        'Sobre as proibições absolutas no Suporte aos Médicos (Manual V4 Cap. 05), marque TODAS as afirmações corretas:',
         [
-          'O sistema apagou as agendas após o disparo de 07:00',
-          'O filtro padrão "Status: Confirmadas" ainda está ativo, ocultando consultas Pendentes',
-          'As consultas foram movidas para Solicitações automaticamente',
-          'O horário 17:00 só aparece no CRM após a falta',
+          'Não enviar link do Google Meet após o minuto 05, a menos que o próprio médico solicite expressamente',
+          'Não pedir para o médico acessar a consulta após o minuto 05/06',
+          'Não insistir para o médico atender o paciente quando ele disser explicitamente que não vai conseguir',
+          'Insistir no minuto 08 enviando Google Meet automático caso o paciente ameace abrir Reclame Aqui',
         ],
-        1,
-        'Em Consultas > Todas as consultas, é obrigatório remover a tag "Status: Confirmadas" para enxergar Pendentes.'
+        [0, 1, 2],
+        'Manual V4 Cap. 05: proibido enviar Meet pós-min 05 (sem pedido expresso do médico), proibido pedir acesso pós-min 05/06 e proibido insistir se o médico disser que não consegue.'
       ),
       Q(
-        'Um paciente não acessou a sala após o link de 10 minutos e responde dizendo que está sem câmera porque o navegador bloqueou. Qual é a sequência exata de suporte? (marque todas)',
+        'Uma consulta começou às 14:00 e o médico ainda não entrou na sala. Quais ações exatas devem ser tomadas no Minuto 05, no Minuto 10 e em caso de reincidência?',
         [
-          'Enviar /acesso orientando liberar câmera e microfone e clicar em Entrar na consulta',
-          'Se persistir sem acesso, aplicar /devido explicando a escolha entre manter horário ou pagar novo reagendamento',
-          'Mudar o atendimento imediatamente para Resolvido sem aguardar retorno',
-          'Acompanhar o status real pelo CRM (Aguardando / Em andamento / Faltou)',
+          'Até min 05: mensagem perguntando se conseguirá acessar e, se não responder/entrar, LIGAR para o médico. Minuto 10: avisar o time de acompanhamento para reagendar o paciente. Em 2 consultas seguidas sem acesso: reportar imediatamente para Lya ou Fanie (Gestão)',
+          'Esperar 15 minutos em silêncio e só avisar a Coordenação (Iris) ao final do turno na passagem de bastão',
+          'No minuto 05 marcar o médico como ausente e enviar /faltou ao paciente para limpar a agenda',
+          'No minuto 07 enviar Google Meet obrigatório ao médico e ao paciente sem ligar antes',
         ],
-        [0, 1, 3],
-        'Primeiro /acesso com instrução técnica; se inviável, /devido; sempre monitorando o status real no CRM.'
+        0,
+        'Manual V4 Cap. 06: até min 05 mensagem + LIGAR; min 10 avisar time dos pacientes p/ reagendar; 2 seguidas → reportar imediatamente Lya ou Fanie.'
       ),
       Q(
-        'Durante a agenda cheia, dois médicos cobram pacientes simultaneamente no Suporte aos médicos. O que diferencia uma conduta sênior/líder?',
+        'No Trello de receitas pendentes e checagem no CRM (Suporte aos Médicos V4 Cap. 07), qual é o fluxo exato das colunas e da verificação antes de concluir?',
         [
-          'Responder no chute para ganhar tempo enquanto o CRM carrega',
-          'Checar cada caso no CRM primeiro, alinhar previsão objetiva com o médico, acionar o paciente se necessário e documentar em nota interna',
-          'Pedir para os médicos aguardarem o fim do turno sem checar o CRM',
-          'Marcar ambos os pacientes como Faltou para limpar o quadro',
+          'Conferir no CRM se não consta como "pendente de validação"; seguir A solicitar → Solicitado ao médico → Médico cobrado → Passado para as gestoras; ao mover para "Passado para as gestoras", avisar obrigatoriamente no Slack #receitas-pendentes marcando as gestoras; só marcar Concluído no ClickChat após confirmar que o paciente recebeu',
+          'Colocar no Trello apenas quando passar de 7 dias; ao mover para Passado para as gestoras o sistema dispara Slack automático sem necessidade de aviso manual',
+          'Marcar o ClickChat como Concluído assim que o médico responder no chat que vai emitir depois',
+          'Pular a checagem no CRM quando o paciente confirmar que recebeu o link de pagamento da consulta',
         ],
-        1,
-        'Decisão baseada no status real do CRM + comunicação objetiva com médico e paciente + registro completo.'
+        0,
+        'Manual V4 Cap. 07: validar "pendente de validação" no CRM, seguir as 4 colunas do Trello, avisar no Slack #receitas-pendentes marcando gestoras ao escalar, e só marcar Concluído no ClickChat ao confirmar recebimento.'
+      ),
+      Q(
+        'Um médico envia duas mensagens no chat de Suporte aos Médicos: (1) responde a dúvida clínica de uma Solicitação Médica pendente pelo WhatsApp e (2) pede bloqueio da agenda de amanhã + conferência de Nota Fiscal/repasse. Como direcionar corretamente?',
+        [
+          'Responder que dúvidas de Solicitações devem ser respondidas dentro da própria solicitação (nunca no chat — Carol/Brenda/Michele; hoje Brenda ou Michele) e direcionar abertura/fechamento de agenda, Nota Fiscal e pagamentos para o Time de Gestão pelo WhatsApp (21) 3955-2521',
+          'Anotar a resposta da Solicitação no chat e concluir o card por ele; quanto ao bloqueio de agenda, bloquear diretamente no CRM durante o chat',
+          'Mandar tudo para o canal #receitas-pendentes no Slack e pedir para aguardar 3 dias úteis',
+          'Direcionar ambos os assuntos (Solicitações e Nota Fiscal) para o WhatsApp (21) 3955-2521',
+        ],
+        0,
+        'Manual V4 Cap. 08: Solicitações sempre dentro da própria solicitação (Brenda/Michele — Carol saiu); Agenda, NF e repasses sempre para o Time de Gestão no (21) 3955-2521.'
+      ),
+      Q(
+        'Em qual cenário durante o turno de Acompanhamento o chat do paciente deve estar com Status "Aguardando" vs "Em atendimento" vs "Aberto"?',
+        [
+          'Próximo do horário: Em atendimento | Em consulta ou aguardando receita/documento (inclusive queda do CFM): Aguardando | Não acessou / Falta confirmada (1ª consulta): Aberto',
+          'Próximo do horário: Aberto | Em consulta: Em atendimento | Falta confirmada: Aguardando',
+          'Todos os três momentos ficam em Em atendimento e só mudam para Resolvido no dia seguinte',
+          'Paciente em sala fica em Aberto com nota "Consulta em andamento" até a receita ser validada',
+        ],
+        0,
+        'Tabela oficial Cap. 05 (V11): Próximo do horário → Em atendimento; Em consulta/aguardando receita → Aguardando; Não acessou/Falta confirmada → Aberto.'
+      ),
+      Q(
+        'Qual é a mensagem padronizada de boas-vindas e despedida no início e fim de plantão com os médicos, e como acessar o chat deles no ClickChat?',
+        [
+          'Acessar Departamentos › Médicos › nome do médico; iniciar apresentando-se e colocando-se à disposição no suporte e encerrar desejando descanso ("Dr., muito obrigada pela confiança! Desejo um ótimo descanso.")',
+          'Acessar Apenas Consultas Agendadas e mandar bom dia somente se o médico chamar primeiro',
+          'Usar o canal Consulta médica - Confirmação para falar com o médico no início do expediente',
+          'Enviar /importante no chat do médico ao iniciar e ao encerrar o plantão',
+        ],
+        0,
+        'Manual V4 Cap. 02 e 03: Departamentos › Médicos › nome do médico, com saudação padronizada no início e despedida educada ao fim do plantão.'
+      ),
+      Q(
+        'Um paciente em "Consulta médica - em atendimento" está no computador corporativo onde a TI bloqueou câmera e microfone no minuto 04 (faltam segundos para estourar os 5 min de tolerância). O que fazer e o que NÃO fazer?',
+        [
+          'Orientar rapidamente /acesso (tentar permissões no navegador ou abrir o link oficial pelo celular/aba anônima dentro dos 5 min) e avisar o médico se ele estiver entrando; se estourar a tolerância de 5 min sem acesso, não pedir ao médico para aceitar pós-min 05/06 nem enviar Meet fora da regra',
+          'Realizar a consulta médica inteira apenas por áudio sem câmera e sem avisar o médico',
+          'Mandar link do Google Meet no minuto 06 sem consulta prévia ao médico',
+          'Transferir direto para Solicitações pedindo receita sem consulta por causa do bloqueio da empresa',
+        ],
+        0,
+        'Tentativa ágil dentro dos 5 min pelo link oficial (celular/permissões); estourando os 5 min respeita-se a proibição de Meet/acesso pós-min 05/06.'
       ),
     ],
   },
   {
     k: 'd3',
     nivel: 'Avançado',
-    titulo: 'Dia 3 · Nível Avançado: Solicitações, Rotina de Turno e Qualidade',
-    meta: 'Dominar o fluxo completo de Solicitações aos médicos (5 colunas), levantamento de prioridades e passagem de turno sem falhas.',
+    titulo: 'Dia 3 · Nível Avançado: Solicitações Médicas, Prazos e Auditoria de Qualidade',
+    meta: 'Dominar o Guia de Solicitações Médicas (regras, motivos, COA + Catálogo, Split NF, prazos úteis, 5 colunas) e auditoria sênior.',
     subs: [
       [
         'Solicitações (5 colunas)',
         [
-          'Colunas: Pendente, Intervenção (o médico devolveu e o atendente age), Solicitado ao médico, Em atraso (cobrar o médico) e Concluído.',
-          'Obrigatórios: motivo, médico, paciente e observações. Urgência só com justificativa real. Receita existente ou nova pela aba Anexos.',
-          'Receita ilegível: Traduzir receita. Dúvida de dose: registre e peça ao médico — o atendente nunca decide dose.',
-          'Motivo e médico podem ser alterados em Abrir detalhes; todas as edições ficam no histórico.',
+          'Colunas e ataque no turno: Em atraso (cobrar médico) → Intervenção (revisar retorno médico/legibilidade) → Pendente → Solicitado ao médico → Concluído.',
+          'Regras: troca de medicamento e associação em regra exigem nova consulta (há casos liberados c/ COA + Catálogo técnico). Aumento só ANTES da venda; negativa médica NÃO refaz.',
+          'Proibido: renovação sem consulta (fazer retorno), validade > 1 mês, troca de titularidade e unificação de receitas (salvo coordenação).',
         ],
       ],
       [
         'Rotina de turno e auditoria de qualidade',
         [
-          'Início do turno: levantamento de Pendente, Intervenção e Em atraso, priorizando urgentes e mais antigas.',
-          'Passagem de turno: registrar o que aguarda médico, atrasos, pacientes aguardando retorno e orientações.',
-          'Antes de concluir: confirmar que o paciente recebeu o retorno e o registro está completo.',
+          'Prazos em dias úteis: Dúvida pós-consulta 3d úteis | Ajuste de receita 3d úteis | Prontuário/relatório 5d úteis | Prioridade 24h só com justificativa clínica real.',
+          'Nota Fiscal (Split R$ 45 médico + R$ 5 Click): exigir Nome, CPF, E-mail, Endereço completo e CEP. Posologia nunca é estimada pela operadora.',
+          'Passagem de turno documenta atrasos, intervenções e retornos; Concluído exige confirmação de entrega no chat do paciente.',
         ],
       ],
     ],
@@ -1330,159 +2821,202 @@ export const TRAINEE_DAYS: TraineeDayDef[] = [
     ],
     pool: [
       Q(
-        'Qual coluna reúne as solicitações devolvidas pelo médico que exigem ação do atendente?',
-        ['Pendente', 'Intervenção', 'Em atraso', 'Concluído'],
-        1,
-        'Intervenção concentra os retornos médicos que precisam de ação do atendimento.'
-      ),
-      Q(
-        'Quais campos são obrigatórios ao criar uma nova solicitação?',
+        'Pelo Guia de Solicitações Médicas (04.09) e atualização operacional atual, quais solicitações NÃO devem ser abertas sem autorização expressa da coordenação / sem consulta? (marque todas as proibidas)',
         [
-          'Só o paciente',
-          'Motivo e médico',
-          'Motivo, médico, paciente e observações',
-          'Receita e anexos',
+          'Renovação de receita sem consulta (quando não há consulta recente, exige consulta de retorno)',
+          'Aumento da validade da receita superior a 1 mês (o sistema de emissão não permite)',
+          'Troca de titularidade e unificação de receitas (salvo casos específicos com liberação da coordenação)',
+          'Aumento de quantidade/concentração solicitado DEPOIS da venda já concluída',
         ],
-        2,
-        'Motivo, médico, paciente e observações são os 4 campos obrigatórios.'
+        [0, 1, 2, 3],
+        'Todas as 4 são vedadas/restritas pelo Guia: aumento de quantidade é apenas ANTES da venda; renovação exige retorno; validade > 1 mês, titularidade e unificação (salvo coordenação) não se solicitam.'
       ),
       Q(
-        'Por que o campo Paciente só habilita depois de selecionar o Médico?',
+        'Um paciente pede para trocar seu óleo importado por uma Associação brasileira via Solicitação Médica sem passar por nova consulta. Qual é a regra exata e o que é obrigatório quando o caso é excepcionalmente liberado?',
         [
-          'É um erro visual',
-          'A lista de pacientes elegíveis depende do médico escolhido',
-          'Para o médico aprovar antes',
-          'É opcional',
+          'Troca de medicamento e associação sempre passam direto por solicitação bastando escrever o nome da associação nas observações',
+          'Em regra, troca de medicamento e associação exigem nova consulta (há casos e casos); quando liberada no fluxo de Solicitações ("Troca para associação"), é obrigatório anexar o COA e o Catálogo técnico (além de respeitar a decisão final do médico)',
+          'Troca para associação só exige o número do CPF do paciente e nenhum anexo adicional',
+          'Basta usar o motivo "Trocar fabricante" que o sistema envia automaticamente o COA ao médico',
         ],
         1,
-        'Os pacientes vinculados são filtrados pelo médico responsável.'
+        'Troca de medicamento e associação em regra exigem nova consulta (tem casos e casos); quando aplicável em Solicitações, "Troca para associação" exige obrigatoriamente COA + Catálogo técnico.'
       ),
       Q(
-        'Quando usar a tag de urgência na solicitação?',
+        'O médico analisou uma solicitação de alteração de medicamento e registrou NEGATIVA MÉDICA. No mesmo dia, o paciente volta furioso exigindo que você reabra o pedido ou envie para outro médico aprovar. O que fazer?',
         [
-          'Em todas as solicitações para ir mais rápido',
-          'Somente quando há justificativa real para priorizar',
-          'Só em laudos',
-          'Nunca',
+          'Alterar o médico nos detalhes do card e reenviar a mesma solicitação para outro profissional',
+          'Não refazer nem reabrir a solicitação após negativa médica, mesmo diante de insistência; respeitar a autonomia clínica e orientar retorno médico caso queira nova avaliação',
+          'Marcar a solicitação negada como Prioridade 24h e anexar novo pedido em texto',
+          'Concluir sem avisar o paciente e apagar a negativa da nota interna',
         ],
         1,
-        'Se tudo for marcado como urgente, a priorização perde o efeito.'
+        'Guia de Solicitações p. 2 e 8: em caso de negativa médica, NUNCA refaça ou insista na solicitação, mesmo que o paciente insista.'
       ),
       Q(
-        'A receita está com letra ilegível. Qual é o motivo correto?',
-        ['Dúvida', 'Traduzir receita', 'Laudo ou documento', 'Renovação de receita'],
-        1,
-        'O motivo específico "Traduzir receita" direciona corretamente para transcrição médica.'
-      ),
-      Q(
-        'A posologia parece diferente do que o paciente relata. O correto é:',
+        'Um paciente já pagou o orçamento ontem e hoje pede para aumentar a quantidade de frascos/concentração na receita por solicitação porque quer aproveitar o mesmo frete. Qual a regra exata?',
         [
-          'Orientar a dose que parecer mais segura',
-          'Registrar e pedir confirmação ao médico via solicitação',
-          'Ignorar a divergência',
-          'Deixar o paciente ajustar por conta',
+          'Permitido abrir "Aumentar quantidade" a qualquer momento antes do envio dos Correios',
+          'Atenção: alteração/aumento de quantidade só pode ser solicitada ANTES da venda; após a venda paga, não cabe solicitação de aumento',
+          'Permitido somente se o paciente pedir prioridade 24h junto',
+          'A operadora pode ajustar a quantidade manualmente no orçamento sem nova prescrição',
         ],
         1,
-        'O atendente nunca define ou altera dose; sempre escala ao médico.'
+        'Regra de Atenção no Guia de Solicitações: "Alteração de quantidade — Solicite sempre ANTES da venda."'
       ),
       Q(
-        'Como enviar uma nova receita junto à solicitação?',
+        'Combine corretamente os prazos oficiais em dias úteis do Cronograma de Resposta (Guia de Solicitações p. 5) e a regra da Tag de Prioridade:',
         [
-          'Colando o texto nas Observações',
-          'Na aba Anexos do drawer, usando Anexar receita',
-          'Não é possível enviar nova receita',
-          'Apenas pelo chat geral',
+          'Dúvida pós-consulta: 3 dias úteis | Ajuste de receita médica: 3 dias úteis | Envio de prontuário / relatório médico: 5 dias úteis | Tag Prioridade 24h: apenas com justificativa real',
+          'Dúvida pós-consulta: 24 horas | Ajuste de receita: 5 dias úteis | Prontuário: 3 dias úteis | Prioridade 24h: usar sempre que o paciente pedir urgência',
+          'Todos os motivos têm prazo fixo de 48 horas corridas incluindo sábados e domingos',
+          'Ajuste de receita: 1 dia útil | Dúvida pós-consulta: 5 dias úteis | Prontuário: 7 dias úteis',
         ],
-        1,
-        'Novas receitas e documentos de apoio são adicionados na aba Anexos.'
+        0,
+        'Prazos oficiais em dias úteis: Dúvida pós-consulta (3d), Ajuste de receita (3d), Prontuário/relatório (5d); tag 24h exige justificativa real.'
       ),
       Q(
-        'Solicitação na coluna Em atraso. O que fazer?',
+        'Um paciente pede emissão de Nota Fiscal da consulta médica e contesta porque o valor veio dividido (R$ 45,00 médico + R$ 5,00 Click). Quais os 5 dados obrigatórios que devem constar no protocolo de Nota Fiscal em Solicitações? (marque todos)',
         [
-          'Esperar mais 48h sem agir',
-          'Concluir automaticamente',
-          'Cobrar o médico e registrar a cobrança no histórico/notas',
-          'Apagar e criar outra do zero',
-        ],
-        2,
-        'Atraso exige cobrança ativa ao médico e registro formal.'
-      ),
-      Q(
-        'Foi escolhido o médico errado em uma solicitação já criada. O correto é:',
-        [
-          'Apagar e refazer outra',
-          'Abrir detalhes, alterar o médico e salvar (fica registrado no histórico)',
-          'Avisar apenas por chat privado',
-          'Concluir mesmo assim',
-        ],
-        1,
-        'Editar nos detalhes preserva o rastreamento e registra a troca no histórico.'
-      ),
-      Q(
-        'Qual é o primeiro passo operacional ao iniciar o turno em Solicitações?',
-        [
-          'Concluir tudo que estiver aberto',
-          'Fazer o levantamento de Pendente, Intervenção e Em atraso, priorizando urgentes e antigas',
-          'Marcar tudo como urgente',
-          'Criar novas solicitações sem checar a fila',
-        ],
-        1,
-        'O levantamento inicial define a fila crítica do turno.'
-      ),
-      Q(
-        'O que deve constar obrigatoriamente na passagem de turno? (marque todas)',
-        [
-          'O que aguarda retorno do médico',
-          'Solicitações em atraso',
-          'Pacientes aguardando retorno',
-          'Senhas pessoais de acesso',
+          'Nome e CPF do paciente',
+          'E-mail atualizado',
+          'Endereço completo e CEP',
+          'Foto do cartão de crédito usado no pagamento',
         ],
         [0, 1, 2],
-        'Pendências operacionais e atrasos devem ser passados formalmente para o próximo turno.'
+        'Protocolo padronizado de Nota Fiscal (Guia de Solicitações p. 7): Paciente (Nome e CPF), E-mail, Endereço completo e CEP (além de explicar o split R$ 45 médico + R$ 5 Click).'
       ),
       Q(
-        'Antes de mover uma solicitação para Concluído, confirme que:',
+        'Associe corretamente a demanda do paciente ao MOTIVO EXATO na tela "Nova solicitação" do CRM:',
         [
-          'O motivo é Dúvida',
-          'O paciente recebeu o retorno e o registro está completo',
-          'Há pelo menos um anexo',
-          'O médico está online no chat',
+          'Receita sem mg/mL/assinatura → Receita incorreta | Prescrição em inglês → Dúvida | Medicação com marca específica trocada por genérico → Troca de medicamento',
+          'Falta de mg/mL/assinatura/CRM → Receita incompleta | Dose/apresentação divergente → Receita incorreta | Prescrição em língua estrangeira → Traduzir receita | Prescrição genérica sem marca → Princípio ativo | Nova marca com princípio ativo equivalente → Trocar fabricante',
+          'Laudo para RH → Outro | Prontuário e declarações → Encaminhamento | Troca de e-mail na receita → Ajuste de nome',
+          'Inclusão de CPF na receita → Alteração cadastral (nunca usar Incluir CPF)',
         ],
         1,
-        'Concluir exige confirmação de entrega do retorno ao paciente e registro completo.'
+        'Mapa de Motivos oficial (Guia p. 3–4): cada situação tem categoria exata (Receita incompleta vs incorreta, Traduzir receita, Princípio ativo, Trocar fabricante, Encaminhamento para laudos vs Outro para prontuário).'
       ),
       Q(
-        'Na abertura do turno há 3 cards em Pendente, 2 em Intervenção e 2 em Em atraso (um deles urgente há 48h). Qual ordem reflete gestão de nível avançado/líder?',
+        'Um paciente solicita o envio do seu prontuário para uma perícia médica e aproveita para pedir que já corrijam o sobrenome errado na receita. Pelo modelo padronizado de Prontuário (Guia p. 6), qual detalhe importante se aplica?',
         [
-          'Atender primeiro os Pendentes mais novos porque são mais rápidos',
-          'Priorizar Em atraso urgente e Intervenção (onde o paciente já aguarda ação nossa), cobrar o médico no atraso e então escoar Pendente',
-          'Limpar Concluído antes de olhar Em atraso',
-          'Marcar todos os Pendentes como urgentes para igualar o SLA',
+          'Só incluir correção de nome e adição de CPF se o paciente solicitar expressamente, informando também o e-mail para envio do prontuário (prazo 5 dias úteis)',
+          'É proibido incluir correção de nome junto com prontuário; abra sempre 3 solicitações separadas mesmo sem pedido',
+          'Prontuário não precisa de e-mail porque vai impresso pelos Correios',
+          'O prazo padrão de entrega de prontuário assinado é de 24 horas corridas',
+        ],
+        0,
+        'Protocolo de Prontuário (Guia p. 6): Solicitação de envio + E-mail; incluir correção de nome e adição de CPF apenas se o paciente solicitar.'
+      ),
+      Q(
+        'Na abertura do turno em Solicitações, você encontra: 2 cards em "Em atraso" (1 deles com justificativa clínica real marcado como urgente), 3 cards em "Intervenção" (médico devolveu) e 5 em "Pendente". Qual a ordem correta de trabalho?',
+        [
+          'Pendente → Solicitado ao médico → Intervenção → Em atraso',
+          'Em atraso (priorizando urgentes e mais antigos, cobrando o médico e registrando) → Intervenção (revisar retorno/legibilidade e agir) → Pendente (conferir checklist e enviar aos médicos)',
+          'Intervenção → Pendente → Concluído → Em atraso no fim do turno',
+          'Concluir primeiro todos os Pendentes simples para reduzir o volume numérico do quadro',
         ],
         1,
-        'Liderança de fila prioriza risco de SLA: Em atraso urgente e Intervenção destravam entregas paradas.'
+        'Ordem sênior de turno: Em atraso (cobrando médico) → Intervenção (destravando retornos médicos ao paciente) → Pendente.'
       ),
       Q(
-        'O médico devolveu uma solicitação na coluna Intervenção anexando a receita corrigida, mas com posologia escrita de forma confusa para o paciente. O que NÃO fazer e o que FAZER? (marque todas as corretas)',
+        'O médico devolveu uma solicitação para a coluna "Intervenção" com uma receita corrigida em anexo, mas a posologia está abreviada de forma ambígua que pode confundir o paciente na hora de pingar as gotas. O que fazer?',
         [
-          'Nunca interpretar ou ajustar a dose por conta própria',
-          'Reenviar ao médico ou solicitar esclarecimento claro antes de entregar ao paciente',
-          'Confirmar a entrega no chat do paciente somente quando a instrução médica estiver inequívoca',
-          'Traduzir a posologia estimando gotas padrão para não atrasar o card',
+          'Traduzir com base na posologia padrão de outros óleos da mesma concentração para não atrasar o paciente',
+          'Não interpretar, não estimar dose e não concluir; retornar a solicitação ao médico pedindo esclarecimento inequívoco e só entregar ao paciente após texto claro e validado',
+          'Enviar o arquivo do jeito que está e orientar o paciente a ligar na farmácia caso tenha dúvida',
+          'Editar o PDF da receita acrescentando o número de gotas padrão',
         ],
-        [0, 1, 2],
-        'Jamais interprete ou estime posologia; valide com o médico até estar 100% claro antes de concluir.'
+        1,
+        'Auditoria de Intervenção: operadora jamais estima ou edita posologia; se houver ambiguidade, devolve ao médico até estar 100% claro antes de entregar.'
       ),
       Q(
-        'Em uma auditoria de qualidade da ClickCannabis, quais itens reprovam imediatamente um atendimento? (marque todas)',
+        'Ao criar uma solicitação para o médico, você nota que preencheu o Motivo errado ou escolheu o Médico errado depois que o card já foi criado em Pendente. Como corrigir preservando o rastreio?',
         [
-          'Encerrar chat sem nota interna explicando o desfecho',
-          'Orientar posologia clínica sem validação médica registrada',
-          'Reagendar gratuitamente falta sem autorização e sem aplicar /devido',
-          'Consultar a Negociação antes de informar prazo de entrega',
+          'Excluir o card atual e criar uma solicitação nova do zero com os dados certos',
+          'Abrir detalhes da solicitação (Drawer), editar Motivo ou Médico e salvar (todas as alterações ficam registradas automaticamente no histórico)',
+          'Deixar com o médico errado mesmo e pedir no chat de Suporte aos Médicos para outro profissional olhar',
+          'Mover direto para Concluído com a justificativa "erro de preenchimento"',
+        ],
+        1,
+        'Nos detalhes do card é possível corrigir Motivo e Médico mantendo o histórico completo de auditoria sem apagar o protocolo.'
+      ),
+      Q(
+        'No Suporte aos Médicos, um profissional responde no WhatsApp a dúvida de uma Solicitação Médica pendente de um paciente. Por que você não pode aceitar essa resposta pelo chat e quem é a referência em Solicitações atualmente?',
+        [
+          'Dúvidas de solicitações devem ser respondidas exclusivamente dentro da própria solicitação com Brenda ou Michele (Carol saiu), nunca pelo chat',
+          'Pode aceitar pelo chat desde que dê print e anexe na aba Mídias; a referência é a Lya no canal #receitas-pendentes',
+          'Solicitações clínicas devem ser encaminhadas para Gabriela Mello no Pós-vendas',
+          'Só não pode aceitar no chat se o paciente for pediátrico; nos demais casos basta copiar e colar como nota interna',
+        ],
+        0,
+        'Manual V4 Cap. 08 + atualização equipe: Solicitações se respondem dentro da própria solicitação (Brenda ou Michele, pois a Carol saiu), nunca no chat.'
+      ),
+      Q(
+        'Antes de clicar e mover qualquer card de Solicitação para a coluna "Concluído", quais verificações são obrigatórias? (marque todas)',
+        [
+          'Confirmar no CRM que a receita não consta mais como "pendente de validação"',
+          'Confirmar no ClickChat que o paciente de fato recebeu o retorno/anexo conferido (sem arquivo trocado)',
+          'Registrar nota interna completa resumindo a entrega e atualizar o status do atendimento no chat',
+          'Mover para Concluído imediatamente após o médico anexar o arquivo no card, antes mesmo de enviar ao paciente',
         ],
         [0, 1, 2],
-        'Falta de nota, prescrição/posologia por conta própria e quebra da regra de 2h/falta são falhas graves.'
+        'Concluído só após validar no CRM (não pendente de validação), confirmar envio/recebimento correto pelo paciente no ClickChat e registrar nota.'
+      ),
+      Q(
+        'Um paciente relata tontura e taquicardia após aumentar a dose por conta própria e exige no chat que você diga quantas gotas ele deve tomar hoje à noite porque não pode esperar 3 dias úteis. Qual a conduta segura?',
+        [
+          'Reduzir preventivamente para metade das gotas até o médico responder',
+          'Não indicar nem ajustar dosagem em hipótese alguma; acolher, registrar os sintomas com detalhes claros, abrir Solicitação "Posologia e orientações" / "Dúvida" com justificativa real de prioridade e orientar busca de pronto atendimento se os sintomas persistirem/agravarem',
+          'Copiar a posologia de uma receita anterior antiga sem consultar o médico',
+          'Marcar como Resolvido pedindo para ele voltar ao uso normal amanhã',
+        ],
+        1,
+        'Operadora jamais indica ou altera dose; registra sintomas, aciona médico com justificativa real de urgência e orienta cuidado médico imediato se houver risco.'
+      ),
+      Q(
+        'No checklist final antes de enviar qualquer Solicitação Médica (Guia p. 8), quais itens precisam ser validados? (marque todos)',
+        [
+          'Se a solicitação é permitida e possui regra específica (ex.: aumento antes da venda, COA + catálogo em associação)',
+          'Nome e CPF do paciente corretos, descrição clara/objetiva e anexos necessários incluídos (aba Anexos para nova receita)',
+          'Se não é insistência em solicitação que já teve negativa médica',
+          'Se a tag "Urgente 24h" foi marcada em pelo menos 80% das solicitações do dia para acelerar o SLA geral',
+        ],
+        [0, 1, 2],
+        'Checklist de Segurança p. 8: permissão, regras específicas, Nome + CPF, anexos, descrição clara, prazo correto e zero insistência pós-negativa.'
+      ),
+      Q(
+        'Na passagem de turno entre analistas de Solicitações, quais informações devem ser formalizadas para garantir continuidade sem furos?',
+        [
+          'Apenas a quantidade total de cards que foram movidos para Concluído no turno',
+          'Cards em "Em atraso" já cobrados (com horário), cards em "Intervenção" pendentes de ação/validação, pacientes aguardando retorno no chat e alertas sobre prioridades reais',
+          'Senhas de acesso aos painéis para agilizar o login do turno seguinte',
+          'Somente os cards novos criados nos últimos 30 minutos',
+        ],
+        1,
+        'Passagem de turno madura documenta riscos reais: atrasos cobrados, intervenções em curso, retornos aguardando envio e prioridades justificadas.'
+      ),
+      Q(
+        'Você está auditando o atendimento de uma trainee em Solicitações. Qual das condutas abaixo configura ERRO GRAVE na auditoria interna de Brenda / Michele / Katlen / Iris?',
+        [
+          'Abrir solicitação com motivo "Traduzir receita" anexando a prescrição manuscrita e informando o paciente do prazo de 3 dias úteis',
+          'Emitir parecer no chat garantindo ao paciente que a troca para outro medicamento sairá pela solicitação sem consulta e sem conferir se houve negativa prévia ou exigência de COA',
+          'Alterar o médico responsável pelos detalhes da solicitação mantendo o histórico registrado',
+          'Usar o campo "Outro" para pedido de Prontuário com e-mail atualizado e prazo de 5 dias úteis',
+        ],
+        1,
+        'Prometer troca sem consulta/aprovação médica, ignorar negativa médica ou omitir requisitos (COA/catálogo) gera atrito médico e retrabalho grave.'
+      ),
+      Q(
+        'Ao verificar o motivo "Ajustar nome" vs "Incluir CPF" vs "Alteração Cadastral" no Guia de Solicitações (p. 3), quando usar cada um?',
+        [
+          'Ajustar nome: divergência ortográfica ou nome incorreto na receita | Incluir CPF: inserção formal do CPF na receita médica | Alteração Cadastral: sexo, data de nascimento, CPF, e-mail ou endereço no cadastro',
+          'Usar sempre "Outro" para qualquer ajuste de dado pessoal na receita',
+          'Alteração Cadastral serve exclusivamente para trocar a titularidade da receita para outro familiar',
+          'Incluir CPF só pode ser usado em receita pediátrica; adultos usam Ajustar nome',
+        ],
+        0,
+        'Mapa de Motivos (p. 3): Ajustar nome (grafia na receita), Incluir CPF (CPF na receita) e Alteração Cadastral (sexo, nascimento, CPF, e-mail, endereço).'
       ),
     ],
   },
@@ -1490,103 +3024,224 @@ export const TRAINEE_DAYS: TraineeDayDef[] = [
 
 export const TRAINEE_INTEGRATED_POOL: TraineeQuestionRaw[] = [
   Q(
-    'Paciente faltou à consulta, volta pedindo novo horário sem pagar e questiona a cobrança. Qual conjunto está correto?',
+    'CENÁRIO CRÍTICO 1 (Reclame Aqui + Exceção <1h + Agenda Futura): Paciente com protocolo aberto no Reclame Aqui entra a 45 minutos da consulta dizendo que a mãe foi internada, exige isenção de taxa e marcação para sexta-feira da semana que vem com o mesmo médico. Qual sequência está 100% aderente aos manuais?',
     [
-      'Reagendar sem custo e apagar a nota de falta',
-      'Nota de falta e /faltou; para reagendar, enviar /devido explicando a cobrança de nova consulta',
-      'Enviar apenas /faltou',
-      'Encaminhar para Suporte aos médicos',
+      'Aplicar /devido sem registrar nota, recusar sexta-feira e marcar falta antecipada por ser menos de 2h',
+      'Acolher com empatia citando o protocolo, registrar justificativa de saúde/emergência (<1h permite análise de exceção sem custo, onde o médico recebe pela reserva), explicar que a agenda padrão abre só Hoje e que data futura exige solicitação de abertura à Liderança (Katlen/Stephanye/Iris), documentando tudo na nota interna',
+      'Remarcar diretamente para sexta-feira no calendário porque Reclame Aqui possui isenção automática sem validação',
+      'Transferir como Lido para Solicitações pedindo ao médico para abrir agenda na sexta-feira',
     ],
     1,
-    'Falta exige registro formal (nota + /faltou), e reagendamento pós-falta segue a regra do /devido.'
+    'Integra acolhimento Reclame Aqui, regra <1h de saúde/emergência para análise de exceção, regra da agenda Hoje (solicitação à Liderança para data futura) e nota interna completa.'
   ),
   Q(
-    'No Chat geral o paciente pede um laudo médico para apresentar no trabalho. O correto é:',
+    'CENÁRIO CRÍTICO 2 (Falta em Retorno vs 1ª Consulta): Paciente de RETORNO não entrou nos 5 minutos de tolerância (CRM: Faltou) e pede remarcação imediata no chat ameaçando reclamar. Qual fluxo exato aplicar?',
     [
-      'Prometer que o laudo sai em 1 hora',
-      'Encaminhar para Solicitações e abrir solicitação com motivo Laudo ou documento',
-      'Responder que a clínica não emite laudos',
-      'Resolver e encerrar o chat',
+      'Anotação "FALTA", mensagem /faltou, marcar Não lido e transferir para Consulta médica - Reagendamento',
+      'Anotação "FALTA", encaminhar para Departamento Pós-vendas → Agendamento, Responsável Gabriela Mello, Status Em atendimento e marcar como Não lido',
+      'Anotação "paciente acessou após o prazo de tolerância", enviar /devido e transferir para Andreia como Lido',
+      'Anotação "sem receita, consulta de retorno", enviar /sem receita e transferir para Bianca',
     ],
     1,
-    'Pedidos de documentos médicos são encaminhados e registrados em Solicitações.'
+    'Manual V11 Cap. 04: Falta na consulta de RETORNO vai para Pós-vendas → Agendamento (Resp. Gabriela Mello, Em atendimento, Não lido) com anotação "FALTA".'
   ),
   Q(
-    'Na Confirmação, o paciente não respondeu aos lembretes e a consulta é em 30 minutos. A ação correta é:',
+    'CENÁRIO CRÍTICO 3 (Queda no Minuto 7 + Meet + Reclame Aqui): A consulta iniciou, mas aos 7 minutos o áudio travou. O paciente Reclame Aqui exige que você envie um link do Google Meet imediatamente ou quer outro médico de graça agora. Como agir?',
     [
-      'Esperar passivamente o link automático',
-      'Ligar para confirmar; se não atender, enviar solicitação de contato e registrar todas as tentativas',
-      'Reagendar por conta própria',
-      'Marcar falta antes do horário',
+      'Enviar imediatamente link do Google Meet no chat sem consultar o médico porque já passou de 5 minutos',
+      'Respeitar a proibição de NÃO enviar Meet após o minuto 05 (a menos que o próprio médico solicite expressamente) e NÃO pedir acesso após min 05/06; checar o CRM/suporte ao médico para validar se o profissional reconecta ou solicita Meet/reagendamento sem custo por falha técnica',
+      'Mandar /faltou e cobrar /devido porque o paciente saiu da sala antes dos 10 minutos',
+      'Transferir para Chat geral como Resolvido informando que quedas após o minuto 6 são responsabilidade do paciente',
     ],
     1,
-    'Durante todo o expediente aplica-se a confirmação ativa (etapa 4.4).'
+    'Manual V4 Cap. 05: proibido enviar Meet pós-min 05 sem pedido expresso do médico e proibido pedir acesso pós-min 05/06; valide com o suporte médico antes de qualquer redirecionamento.'
   ),
   Q(
-    'Em plena Confirmação o paciente envia foto da receita e pergunta se pode dobrar a dose. A conduta é:',
+    'CENÁRIO CRÍTICO 4 (Sem Receita no Retorno + Verificação no CRM): Paciente volta irritado após a consulta de RETORNO dizendo que o médico desligou e não chegou receita nenhuma. Qual é a verificação obrigatória no CRM e o encaminhamento exato caso se confirme ausência de receita?',
     [
-      'Responder que pode se estiver sentindo dor',
-      'Não orientar dose; registrar e abrir solicitação "Posologia e orientações" ao médico',
-      'Ignorar a pergunta e enviar /confirmacao',
-      'Pedir que suspenda o produto',
+      'Abrir Todas as consultas › filtrar o médico › 3 pontinhos › Ver histórico; se exibir "Receita ... / Outros - retorno", registrar nota "sem receita, consulta de retorno", enviar /sem receita e transferir para Pós-vendas → Recorrência, Responsável Bianca, Status Em atendimento, Não lido',
+      'Abrir o Trello direto e mover o card para "Passado para as gestoras" avisando no #receitas-pendentes sem checar o CRM',
+      'Enviar /24 horas mantendo o chat em Aguardando e abrir solicitação de "Receita incompleta" com prioridade 24h',
+      'Encaminhar para Pós-vendas → Agendamento (Gabriela Mello) como Lido com anotação "FALTA"',
     ],
-    1,
-    'Conduta clínica/posologia pertence exclusivamente ao médico.'
+    0,
+    'Manual V11 Cap. 06: verificar Ver histórico ("Outros - retorno") antes de acionar Pós-vendas → Recorrência (Bianca) com /sem receita e nota exata.'
   ),
   Q(
-    'Qual sequência descreve corretamente o atendimento quando o paciente acessou a sala, mas o médico atrasa?',
+    'CENÁRIO CRÍTICO 5 (Associação + COA + Split NF R$ 45+5): Paciente pede troca de óleo para Associação sem nova consulta e exige Nota Fiscal ÚNICA de R$ 50,00 sem informar CEP. O que você precisa responder e exigir? (marque todas)',
     [
-      'Enviar /faltou e registrar nota de falta',
-      'Enviar /aguarde2 no Chat do paciente e manter o card em Aguardando',
-      'Enviar /devido imediatamente',
-      'Reagendar sem consultar o médico',
-    ],
-    1,
-    'Paciente já na sala esperando o médico: /aguarde2 no Chat do paciente.'
-  ),
-  Q(
-    'Ao final do turno há uma solicitação Em atraso, uma em Intervenção e um paciente aguardando retorno. O que fazer?',
-    [
-      'Deixar sem registro para o próximo turno descobrir',
-      'Cobrar o atraso quando possível e registrar todas as pendências na passagem de turno',
-      'Concluir as duas para limpar o painel',
-      'Apagar a solicitação em atraso',
-    ],
-    1,
-    'Passagem de turno exige transparência total sobre atrasos, intervenções e retornos pendentes.'
-  ),
-  Q(
-    'Ao identificar que duas trainees novas estão esquecendo de registrar tentativas de ligação na etapa 4.4, qual é a conduta operacional correta?',
-    [
-      'Corrigir em silêncio sem dar retorno',
-      'Demonstrar o padrão em notas internas (data, hora, canal), explicar que protege o próximo atendente e acompanhar os próximos 3 atendimentos',
-      'Pedir que parem de ligar e apenas mandem mensagem',
-      'Desativar os lembretes de 07:00 para reduzir o volume',
-    ],
-    1,
-    'Boas práticas de qualidade combinam exemplo prático, orientação objetiva baseada no processo e checagem de aderência.'
-  ),
-  Q(
-    'Cenário crítico: 14:58, consulta às 15:00. O médico chama no Suporte aos médicos perguntando do paciente; no CRM o card está em Aguardando; no chat o paciente acabou de mandar que a câmera travou. Qual sequência integra os 3 fluxos sem erro?',
-    [
-      'Responder ao médico sem olhar o CRM e enviar /faltou ao paciente',
-      'Checar CRM → enviar /acesso ao paciente orientando permissão de câmera/microfone → alinhar no Suporte aos médicos que o paciente está em suporte técnico de entrada → registrar tudo em nota',
-      'Reagendar o paciente na hora sem usar /devido',
-      'Transferir o chat para Chat geral e finalizar',
-    ],
-    1,
-    'Integração real entre CRM, Suporte ao Paciente (/acesso) e Suporte ao Médico evita falsa falta e perda de consulta.'
-  ),
-  Q(
-    'Para manter o padrão de qualidade em empresa em crescimento acelerado, quais critérios garantem a conclusão do programa Trainee? (marque todas)',
-    [
-      'Domínio teórico comprovado (85%+ nos dias 1–3 e 90%+ na Prova Final Hard)',
-      'Execução prática validada em todos os 7 subsetores no Simulador',
-      'Registro completo de notas internas e uso correto dos atalhos em cada etapa',
-      'Zerar a fila encerrando chats sem nota interna para ganhar velocidade',
+      'Explicar que troca de medicamento/associação em regra exige nova consulta (há casos e casos) e, quando excepcionalmente liberada em Solicitações, exige obrigatoriamente anexar COA e Catálogo técnico',
+      'Explicar que a cobrança gera duas Notas Fiscais separadas (R$ 45,00 médico + R$ 5,00 Click)',
+      'Coletar os 5 dados obrigatórios para emissão da NF em Solicitações: Nome completo, CPF, E-mail, Endereço completo e CEP',
+      'Emitir uma nota única manual de R$ 50,00 pela aba Finanças antes de verificar o COA',
     ],
     [0, 1, 2],
-    'Crescimento sustentável une velocidade com rigor técnico, nota mínima alta e documentação impecável.'
+    'Combina regra de Solicitações (associação = nova consulta na maioria dos casos / COA+Catálogo quando liberada) + Split NF (45+5) + 5 dados obrigatórios.'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 6 (Pediátrico + Pós-tolerância + Acompanhante): Mãe de criança de 7 anos entra no chat aos 7 minutos da consulta pediátrica sem ter preenchido anamnese e pede para entrar agora com qualquer clínico adulto ou deixar a criança sozinha no tablet. Quais bloqueios de segurança você deve aplicar? (marque todas)',
+    [
+      'Paciente pediátrico só pode consultar com médico habilitado em pediatria (nunca troca automática para adulto)',
+      'Como é menor de idade, exige responsável legal presente junto na câmera e anamnese preenchida no cadastro correto do paciente pediátrico',
+      'Como passou da tolerância de 5 minutos, informar encerramento do prazo, anotar "paciente acessou após o prazo de tolerância" e encaminhar ao Reagendamento (Andreia, Não lido)',
+      'Autorizar o clínico geral a atender por 10 minutos para não perder a agenda pediátrica do dia',
+    ],
+    [0, 1, 2],
+    'Regras integradas: tolerância estrita de 5 min (acesso pós-tolerância → Andreia), pediátrico só com médico pediátrico, responsável presente e anamnese obrigatória.'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 7 (Médico Ausente 2 Seguidas + Reporte + Agenda/NF): Um médico não entrou às 14:00 (2ª consulta seguida sem acesso após o minuto 10) e quando responde no chat às 14:15 pede bloqueio da agenda do resto da tarde + conferência de pagamento/NF. Qual sequência executa o Manual V4 sem erros?',
+    [
+      'Até min 05 ter ligado para o médico; no min 10 ter avisado Acompanhamento para reagendar; por serem 2 consultas seguidas, reportar imediatamente para Lya ou Fanie (Gestão dos médicos); e para bloqueio de agenda/NF/pagamentos, direcionar o médico para o Time de Gestão pelo WhatsApp (21) 3955-2521',
+      'Mandar o médico responder dentro da Solicitação com a Brenda/Michele para bloquear a agenda',
+      'Dar falta nos dois pacientes porque o médico comunicou imprevisto após o minuto 10',
+      'Fazer o bloqueio manual da agenda pelo chat de Suporte aos Médicos e enviar o link do Meet para o terceiro paciente',
+    ],
+    0,
+    'Manual V4 Cap. 06 e 08: 2 faltas seguidas do médico → Lya/Fanie + reagendamento sem culpa ao paciente; bloqueio de agenda e NF/pagamentos → (21) 3955-2521.'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 8 (Negativa Médica + Aumento Pós-Venda + Titularidade): Paciente Reclame Aqui junta 3 pedidos num único chat: (1) reabrir solicitação que levou negativa médica ontem, (2) aumentar concentração de óleo de orçamento já pago e (3) passar a receita vencida há 45 dias para o nome da esposa. O que é PERMITIDO atender por solicitação?',
+    [
+      'Apenas o aumento de concentração, pois já pagou o orçamento e facilita o envio',
+      'NENHUM dos três pedidos pode ser aberto por solicitação comum: negativa médica não se refaz, aumento é só ANTES da venda, validade > 1 mês exige retorno e troca de titularidade é proibida (salvo autorização da coordenação)',
+      'Pode abrir a reavaliação com outro médico e a validade de 45 dias usando o motivo "Ajustar nome"',
+      'Pode trocar a titularidade automaticamente usando o Link de Convidado da consulta anterior',
+    ],
+    1,
+    'Todas as 3 pretensões esbarram em proibições diretas do Guia de Solicitações Médicas (p. 2).'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 9 (Atraso Médico vs Acesso do Paciente + Reporte no Portal): Na aba Suporte aos Médicos, um médico entra com 12 minutos de atraso da consulta anterior, não encontra o paciente na sala e exige marcar falta no paciente. Paralelamente, sobe-se o report via formulário no portal. O que está correto?',
+    [
+      'Não aplicar falta ao paciente quando o atraso foi do médico acima da tolerância (encaminhar reagendamento sem custo); e ao subir o report no formulário do portal, as gestoras conseguem verificar automaticamente se o médico acessou ou não a consulta e se ainda falta receita',
+      'Aplicar falta com custo no paciente com nota "FALTA" porque o sistema fechou a janela',
+      'Além de subir o formulário no portal, obrigar a equipe de pacientes a mandar print manual de cada médico em todos os chats',
+      'Pedir para o médico aguardar mais 15 minutos na sala e tentar chamar no Google Meet',
+    ],
+    0,
+    'Atraso do médico não penaliza o paciente; além disso, os reports via formulário no portal dão visibilidade automática às gestoras sobre acesso médico e envio de receita.'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 10 (Confirmação · Fluxo Completo): Paciente na Confirmação levou 4h para responder ao lembrete das 07:00, está com cadastro "CARLOS A. LIMA 👨", confirmou presença agora e logo em seguida perguntou se a consulta dura 20 min e se precisa levar exame. Qual sequência respeita TODOS os manuais?',
+    [
+      'Por resposta >3h usar áudio se precisar reaproximar; corrigir cadastro nos DOIS sistemas (CRM e ClickChat) para "Carlos Alberto Lima"; como trouxe dúvida sobre a consulta médica, mudar manualmente para Consulta médica, enviar solicitação de contato e marcar como Lido (ao contrário de quando só confirma com /confirmacao, em que continua na caixa Confirmação)',
+      'Apenas enviar /confirmacao e transferir para Em andamento marcado como Não lido',
+      'Corrigir apenas no ClickChat e deixar "CARLOS A. LIMA" no CRM para não perder a negociação',
+      'Enviar /importante, responder sobre os 20 min e marcar como Resolvido mantendo na caixa Confirmação',
+    ],
+    0,
+    'Manual de Confirmação Cap. 01, 04 e 05: resposta lenta >3h → áudio; cadastro sem abreviação/CAPS/emoji no CRM+ClickChat; apenas confirmar mantém na caixa, mas dúvida sobre consulta médica muda manualmente para Consulta médica + solicitação de contato + Lido.'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 11 (Trello + Slack #receitas-pendentes + CRM): Você assume o turno no Suporte aos Médicos e encontra 3 pacientes esperando receita há dias, com os cards no Trello ainda em "Médico cobrado" sem resposta do médico e no CRM constando "pendente de validação". Como agir?',
+    [
+      'Mover direto os cards no ClickChat para Concluído porque a cobrança já foi feita no Trello anteriormente',
+      'Mover os cards no Trello para "Passado para as gestoras", avisar obrigatoriamente no canal do Slack #receitas-pendentes marcando as gestoras, monitorar a validação no CRM (não concluir enquanto constar "pendente de validação") e só marcar Concluído no ClickChat após confirmar que o paciente recebeu',
+      'Enviar /sem receita para todos os pacientes no chat e transferir para a Bianca sem passar às gestoras',
+      'Apagar os cards de "Médico cobrado" e abrir novas solicitações de "Alterar receita" para outro médico',
+    ],
+    1,
+    'Manual V4 Cap. 07: Trello "Médico cobrado" → "Passado para as gestoras" + aviso obrigatório no Slack #receitas-pendentes marcando gestoras + checagem de validação no CRM antes de Concluído no ClickChat.'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 12 (Intervenção + Posologia + Prioridade 24h): Em Solicitações, um card devolvido pelo médico para "Intervenção" traz receita corrigida, mas com posologia escrita de forma confusa; ao mesmo tempo o paciente pede Prioridade 24h porque vai viajar a lazer amanhã. Qual decisão integra o Guia p. 5 e p. 8?',
+    [
+      'Traduzir a posologia estimando gotas padrão, marcar Prioridade 24h para atender antes da viagem e concluir',
+      'Não aplicar Prioridade 24h sem justificativa clínica real (viagem a lazer não configura prioridade); não interpretar nem entregar posologia confusa; devolver ao médico para esclarecimento legível e só entregar ao paciente com nota antes de mover para Concluído',
+      'Manter a prioridade 24h e pedir ao paciente para confirmar a dose com o médico na próxima renovação',
+      'Mover para Em atraso imediatamente para pressionar o médico em 2 horas',
+    ],
+    1,
+    'Prioridade 24h exige justificativa clínica real; Intervenção exige revisão completa de legibilidade antes de entregar ao paciente e concluir.'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 13 (Queda CFM + Acompanhamento + Solicitações): No Acompanhamento (15:25), médico avisa que terminou a consulta mas o portal do CFM caiu ao assinar a receita. O paciente já abriu o chat cobrando a receita e ameaçando cancelar. Qual conduta está correta?',
+    [
+      'Mudar o status do atendimento para "Aguardando", enviar /24 horas ou /site fora explicando a instabilidade do CFM, inserir no Trello se houver grande demora e registrar nota interna detalhada',
+      'Enviar /sem receita e mover imediatamente para Pós-vendas → Recorrência (Bianca)',
+      'Marcar como Resolvido porque a consulta em vídeo ocorreu normalmente dentro dos 20 min',
+      'Pedir para o médico enviar foto de receita sem assinatura digital para não atrasar o paciente',
+    ],
+    0,
+    'Manual V11 Cap. 09: Queda do CFM → status Aguardando, enviar /24 horas ou /site fora, Trello se houver grande demora + anotação no chat.'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 14 (Pipe + Cadastro + Consulta Médica): Paciente pendente há +4 semanas no Pipeline ("Aguardando Agendamento") responde hoje às 10:00 querendo agendar consulta para amanhã às 19:00. Quais passos completos fecham o fluxo do Pipe ao departamento final?',
+    [
+      'Validar pagamento aprovado e se é 1ª consulta ou retorno; esclarecer que o link automático só mostra Hoje e fazer agendamento manual coletando Nome completo, E-mail e CPF; enviar /importante; registrar médico, data e hora na nota interna e concluir indo para Consulta médica (Chat geral)',
+      'Mandar o link automático de novo sem validar pagamento e deixar em Agendamento como Lido',
+      'Enviar /confirmacao imediato para o dia seguinte e transferir direto para Suporte aos médicos',
+      'Agendar sem coletar CPF porque o Pipeline já puxa o telefone do WhatsApp',
+    ],
+    0,
+    'Pipeline + Agendamento: confirmar pagamento e tipo, coletar Nome/E-mail/CPF para agendamento manual de outra data, /importante, nota com médico/data/hora e ida direta para Consulta médica.'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 15 (Resultado de Exame + Solicitação Médica + Prazo): Paciente envia um arquivo PDF de exame no chat e quer saber se pode aumentar as gotas do óleo enquanto o médico não olha. Qual sequência segue o Guia do Operador e o Guia de Solicitações?',
+    [
+      'Nunca orientar dose; abrir Solicitação ao médico anexando o PDF (com Nome e CPF), informar prazo oficial de 3 dias úteis e marcar a conversa como "Solicitação Aberta"',
+      'Orientar manter a mesma dose por 5 dias úteis e encerrar a conversa como Resolvido',
+      'Enviar o PDF no chat de Suporte aos Médicos pedindo resposta rápida em 2 horas',
+      'Transferir para Pós-vendas → Recorrência (Bianca) com o atalho /sem receita',
+    ],
+    0,
+    'Guia do Operador #7 + Solicitações: exame vai por Solicitação ao médico (3 dias úteis), conversa marcada como "Solicitação Aberta" e jamais se orienta dose no chat.'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 16 (CRM "Médico na sala · paciente saiu" + Tolerância): Às 15:03 (consulta das 15:00), você abre o CRM e vê o paciente com etiqueta indicando que o médico está na sala, mas a conexão do paciente caiu no minuto 03. Ao mesmo tempo o médico pergunta no chat se já pode encerrar com falta. Qual decisão evita erro grave?',
+    [
+      'Autorizar o médico a encerrar imediatamente porque o paciente desconectou',
+      'Pedir ao médico para aguardar completar os 5 minutos de tolerância enquanto você realiza contato/ligação com o paciente e envia /acesso orientando reconexão imediata pelo link oficial',
+      'Enviar link do Google Meet automaticamente sem aguardar os 5 minutos nem perguntar ao médico',
+      'Anotar "paciente acessou após o prazo de tolerância" e já transferir para a Andreia no minuto 03',
+    ],
+    1,
+    'Dentro dos 5 minutos de tolerância a equipe atua com máxima agilidade (ligação + /acesso + alinhamento com médico), evitando falta indevida antes do fim da janela.'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 17 (Unificação + Prontuário + Estorno/Flores): Paciente realizou a consulta, o médico não prescreveu flores in natura e agora o paciente exige no chat: (a) reembolso imediato no Pix pelo atendimento, (b) unificar duas contas antigas e (c) envio do prontuário em 24h. O que você esclarece?',
+    [
+      'Click não prescreve flores (somente óleos, gomas e soft gels); estorno segue fluxo formal da gestão mediante registro em nota; unificação de contas/receitas é proibida salvo liberação da coordenação; prontuário possui prazo padrão de 5 dias úteis mediante solicitação com e-mail atualizado',
+      'Realizar estorno no chat, unificar as contas na hora em "Editar informações" e garantir prontuário em 24h',
+      'Abrir solicitação "Troca de medicamento" pedindo para outro médico prescrever flores in natura em 3 dias úteis',
+      'Enviar /devido para compensar a consulta realizada e arquivar a conversa',
+    ],
+    0,
+    'Reúne todas as travas dos manuais: proibição de flores, unificação bloqueada salvo coordenação, prontuário = 5 dias úteis e estorno nunca feito manualmente fora do fluxo.'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 18 (Dúvida Pós-Consulta vs Ajuste de Receita vs Solicitações): Sobre os canais de resposta e prazos de Solicitações Médicas, quais afirmações estão rigorosamente corretas? (marque todas)',
+    [
+      'Médicos devem responder dúvidas de Solicitações dentro da própria solicitação com Brenda ou Michele — nunca no WhatsApp',
+      'Dúvidas pós-consulta e Ajustes de receita têm prazo padrão de 3 dias úteis',
+      'Inclusão de CPF tem motivo próprio ("Incluir CPF") diferente de "Ajustar nome" (grafia incorreta)',
+      'Receitas com validade vencida há 35 dias podem ser revalidadas pelo motivo "Renovação de receita" sem nova consulta',
+    ],
+    [0, 1, 2],
+    'Manual V4 + Guia de Solicitações: resposta dentro da solicitação (Brenda/Michele), 3 dias úteis para dúvida/ajuste, motivo específico para CPF vs Nome, e renovação sem consulta é proibida.'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 19 (Bug em Tempo Real no ClickChat): No meio de um atendimento crítico, a tela do ClickChat congela e não carrega os botões de Departamento/Nota. Como reportar corretamente pelo Passo 9 do Guia do Operador?',
+    [
+      'Apenas avisar no grupo informal e reiniciar o computador sem registrar evidência',
+      'Acessar o menu Suporte no canto inferior direito do ClickChat, preencher Título, Tipo de Reporte, Descrição detalhada do que fazia no momento e anexar Evidências usando "Capturar tela" ou "Gravar tela"',
+      'Enviar o erro no WhatsApp (21) 3955-2521 junto com as dúvidas financeiras dos médicos',
+      'Abrir uma Solicitação Médica no motivo "Outro" relatando o travamento da tela',
+    ],
+    1,
+    'Guia do Operador Passo 9: botão Suporte (canto inferior direito) com Título, Tipo, Descrição e Evidência em tela (Captura/Gravação).'
+  ),
+  Q(
+    'CENÁRIO CRÍTICO 20 (Auditoria Completa de Encerramento): Antes de encerrar o expediente em qualquer dos 7 subsetores da ClickCannabis, quais condutas garantem nota máxima na auditoria? (marque todas)',
+    [
+      'Nunca marcar como Lido sem responder ou tomar ação concreta, e manter chats encaminhados como Não lido (exceto fluxo específico de Consulta médica pós-solicitação na Confirmação)',
+      'Registrar notas internas claras com horário, canal, tentativas e desfecho (fixando notas cruciais no topo)',
+      'Validar no CRM e Negociação o histórico real antes de responder qualquer prazo, pagamento ou falta',
+      'Concluir cards de Solicitação e chats de pacientes com "Resolvido." genérico para reduzir o tempo médio de fila',
+    ],
+    [0, 1, 2],
+    'Auditoria ClickCannabis reprova notas genéricas ou falta de conferência no CRM/Negociação; exige rigor técnico, registro completo e marcação correta de leitura.'
   ),
 ];
 

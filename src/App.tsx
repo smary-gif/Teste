@@ -106,9 +106,29 @@ export default function App() {
       saved.subsetoresVersion === OFFICIAL_SUBSETORES_VERSION &&
       Array.isArray(saved.subsetores) &&
       saved.subsetores.length > 0;
+    const baseFilters = Array.isArray(saved.filtroDepartamentos) && saved.filtroDepartamentos.length
+      ? saved.filtroDepartamentos.slice()
+      : DEFAULT_CONFIG.filtroDepartamentos.slice();
+    if (!baseFilters.includes('Reciclagem · Casos Difíceis')) {
+      baseFilters.push('Reciclagem · Casos Difíceis');
+    }
+    const legacy4Ids = new Set(['rot_cpf', 'rot_ra_protocolo', 'rot_split_nf', 'rot_cfm_24h']);
+    const savedRules = Array.isArray(saved.roteiroCustom) ? saved.roteiroCustom : null;
+    const mergedRoteiro = !savedRules
+      ? DEFAULT_CONFIG.roteiroCustom
+      : savedRules.length <= 4 && savedRules.every((r) => legacy4Ids.has(r.id))
+        ? [
+            ...savedRules,
+            ...(DEFAULT_CONFIG.roteiroCustom || []).filter(
+              (d) => !savedRules.some((r) => r.id === d.id)
+            ),
+          ]
+        : savedRules;
     return {
       ...DEFAULT_CONFIG,
       ...saved,
+      filtroDepartamentos: baseFilters,
+      roteiroCustom: mergedRoteiro,
       subsetores: keepSavedSubsetores ? saved.subsetores! : DEFAULT_CONFIG.subsetores,
       subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
       treinoOrdem: savedOrdem && savedOrdem.length ? savedOrdem : DEFAULT_CONFIG.treinoOrdem,
@@ -234,6 +254,9 @@ export default function App() {
   const [opsAccessOverrides, setOpsAccessOverrides] = useState<
     Record<string, 'unlocked' | 'locked'>
   >(() => loadStorage<Record<string, 'unlocked' | 'locked'>>('ct_ops_locks_v1', {}));
+  const [reciclagemAccessOverrides, setReciclagemAccessOverrides] = useState<
+    Record<string, 'unlocked' | 'locked'>
+  >(() => loadStorage<Record<string, 'unlocked' | 'locked'>>('ct_rec_locks_v1', {}));
 
   const handleUpdateVoiceProfile = useCallback((next: AiVoiceProfile | null) => {
     setVoiceProfile(next);
@@ -311,15 +334,40 @@ export default function App() {
           remoteCfg.subsetoresVersion === OFFICIAL_SUBSETORES_VERSION &&
           Array.isArray(remoteCfg.subsetores) &&
           remoteCfg.subsetores.length > 0;
-        setCfg((prev) => ({
-          ...prev,
-          ...remoteCfg,
-          subsetores: keepRemoteSubsetores ? remoteCfg.subsetores : DEFAULT_CONFIG.subsetores,
-          subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
-          treinoOrdem:
-            remoteOrdem && remoteOrdem.length ? remoteOrdem : prev.treinoOrdem,
-          templates: { ...prev.templates, ...(remoteCfg.templates || {}) },
-        }));
+        setCfg((prev) => {
+          const mergedFilters =
+            Array.isArray(remoteCfg.filtroDepartamentos) && remoteCfg.filtroDepartamentos.length
+              ? remoteCfg.filtroDepartamentos.slice()
+              : prev.filtroDepartamentos.slice();
+          if (!mergedFilters.includes('Reciclagem · Casos Difíceis')) {
+            mergedFilters.push('Reciclagem · Casos Difíceis');
+          }
+          const legacy4Ids = new Set(['rot_cpf', 'rot_ra_protocolo', 'rot_split_nf', 'rot_cfm_24h']);
+          const remoteRules = Array.isArray(remoteCfg.roteiroCustom)
+            ? remoteCfg.roteiroCustom
+            : null;
+          const mergedRemoteRoteiro = !remoteRules
+            ? prev.roteiroCustom
+            : remoteRules.length <= 4 && remoteRules.every((r) => legacy4Ids.has(r.id))
+              ? [
+                  ...remoteRules,
+                  ...(DEFAULT_CONFIG.roteiroCustom || []).filter(
+                    (d) => !remoteRules.some((r) => r.id === d.id)
+                  ),
+                ]
+              : remoteRules;
+          return {
+            ...prev,
+            ...remoteCfg,
+            filtroDepartamentos: mergedFilters,
+            roteiroCustom: mergedRemoteRoteiro,
+            subsetores: keepRemoteSubsetores ? remoteCfg.subsetores : DEFAULT_CONFIG.subsetores,
+            subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
+            treinoOrdem:
+              remoteOrdem && remoteOrdem.length ? remoteOrdem : prev.treinoOrdem,
+            templates: { ...prev.templates, ...(remoteCfg.templates || {}) },
+          };
+        });
       }
       if (data.teamSubsectors) {
         setTeamSubsectors(data.teamSubsectors);
@@ -343,6 +391,10 @@ export default function App() {
       if (data.opsAccessOverrides) {
         setOpsAccessOverrides(data.opsAccessOverrides);
         saveStorage('ct_ops_locks_v1', data.opsAccessOverrides);
+      }
+      if (data.reciclagemAccessOverrides) {
+        setReciclagemAccessOverrides(data.reciclagemAccessOverrides);
+        saveStorage('ct_rec_locks_v1', data.reciclagemAccessOverrides);
       }
       if (Array.isArray(data.customCollaborators) && data.customCollaborators.length) {
         const cleaned = data.customCollaborators.filter((n) => !isAdminCollaboratorName(n));
@@ -456,6 +508,33 @@ export default function App() {
     activeReciclagemStatus.examPassed,
     activeReciclagemStatus.status,
   ]);
+
+  const activeReciclagemUnlocked = useMemo(() => {
+    if (isAdmin) return true;
+    const key = canonicalPersonKey(activeCollaborator);
+    return reciclagemAccessOverrides[key] === 'unlocked';
+  }, [isAdmin, activeCollaborator, reciclagemAccessOverrides]);
+
+  const handleToggleReciclagemAccess = useCallback(
+    (personName: string, nextUnlocked: boolean) => {
+      const key = canonicalPersonKey(personName);
+      setReciclagemAccessOverrides((prev) => {
+        const next: Record<string, 'unlocked' | 'locked'> = {
+          ...prev,
+          [key]: nextUnlocked ? 'unlocked' : 'locked',
+        };
+        saveStorage('ct_rec_locks_v1', next);
+        void persistSharedContent({ reciclagemAccessOverrides: next });
+        return next;
+      });
+      showToast(
+        nextUnlocked
+          ? `Reciclagem (Veteranas) liberada para ${personName} pela Administração.`
+          : `Reciclagem (Veteranas) travada com cadeado para ${personName}.`
+      );
+    },
+    [persistSharedContent, showToast]
+  );
 
   const handleToggleOpsAccess = useCallback(
     (personName: string, nextUnlocked: boolean) => {
@@ -740,11 +819,32 @@ export default function App() {
     [activeCollaborator, persistSharedContent]
   );
 
-  const handleOpenQuickSim = useCallback((deptKeyArg?: string, patientIdArg?: string) => {
-    setQuickSim({ open: true, deptKey: deptKeyArg || 'geral', patientId: patientIdArg });
-  }, []);
+  const handleOpenQuickSim = useCallback(
+    (deptKeyArg?: string, patientIdArg?: string) => {
+      const targetHard =
+        deptKeyArg === 'reciclagem_hard' ||
+        String(patientIdArg || '').startsWith('reciclagem_hard');
+      if (targetHard && !activeReciclagemUnlocked) {
+        showToast(
+          'Os Simulados Difíceis (Reciclagem) estão bloqueados com cadeado. Aguarde a liberação pela Administração.'
+        );
+        return;
+      }
+      setQuickSim({ open: true, deptKey: deptKeyArg || 'geral', patientId: patientIdArg });
+    },
+    [activeReciclagemUnlocked, showToast]
+  );
 
   const handleLaunchPractice = (deptKeyArg?: string, patientIdArg?: string) => {
+    const targetHard =
+      deptKeyArg === 'reciclagem_hard' ||
+      String(patientIdArg || '').startsWith('reciclagem_hard');
+    if (targetHard && !activeReciclagemUnlocked) {
+      showToast(
+        'Os Simulados Difíceis (Reciclagem) estão bloqueados com cadeado. Aguarde a liberação pela Administração.'
+      );
+      return;
+    }
     if (patientIdArg) {
       const target = patients.find((p) => p.id === patientIdArg);
       if (target) {
@@ -815,6 +915,12 @@ export default function App() {
   const handleOpenPatientFromOutside = (patientId: string) => {
     const p = patients.find((x) => x.id === patientId);
     if (!p) return;
+    if (p.key === 'reciclagem_hard' && !activeReciclagemUnlocked) {
+      showToast(
+        'Os Simulados Difíceis (Reciclagem) estão bloqueados com cadeado. Aguarde a liberação pela Administração.'
+      );
+      return;
+    }
     setSelectedId(patientId);
     setListTab(ATEND_TAB[p.atend]);
     if (
@@ -1206,6 +1312,7 @@ export default function App() {
           });
         }}
         traineeUnlocked={activeTraineeUnlocked}
+        reciclagemUnlocked={activeReciclagemUnlocked}
         darkMode={darkMode}
         onToggleTheme={() => setDarkMode((d) => !d)}
         traineeName={activeCollaborator}
@@ -1288,23 +1395,32 @@ export default function App() {
 
                   <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[var(--accent)] inline-flex items-center gap-1.5">
+                        {!activeReciclagemUnlocked && (
+                          <Lock className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                        )}
                         Reciclagem (Veteranas)
                       </span>
                       <span className="font-mono-num text-xs font-bold text-[var(--ink)]">
-                        {activeReciclagemStatus.status}
+                        {activeReciclagemUnlocked ? activeReciclagemStatus.status : 'Bloqueado (ADM)'}
                       </span>
                     </div>
                     <p className="text-xs text-[var(--muted)]">
-                      Checklist: {activeReciclagemStatus.checklistDone}/{activeReciclagemStatus.checklistTotal} · Prova mín. 85%
+                      {activeReciclagemUnlocked
+                        ? `Checklist: ${activeReciclagemStatus.checklistDone}/${activeReciclagemStatus.checklistTotal} · Prova mín. 85%`
+                        : 'Liberado exclusivamente pela Administração para a colaboradora selecionada.'}
                     </p>
                     <button
                       type="button"
                       onClick={() => setView('reciclagem')}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold hover:border-[var(--accent)] whitespace-nowrap"
                     >
-                      <RefreshCw className="h-3.5 w-3.5 text-[var(--accent)]" />
-                      Ir para Reciclagem
+                      {activeReciclagemUnlocked ? (
+                        <RefreshCw className="h-3.5 w-3.5 text-[var(--accent)]" />
+                      ) : (
+                        <Lock className="h-3.5 w-3.5 text-amber-500" />
+                      )}
+                      {activeReciclagemUnlocked ? 'Ir para Reciclagem' : 'Ver cadeado Reciclagem'}
                     </button>
                   </div>
                 </div>
@@ -1349,27 +1465,76 @@ export default function App() {
               />
             ))}
 
-          {view === 'reciclagem' && (
-            <ReciclagemView
-              cfg={cfg}
-              collaborators={collaborators}
-              activeCollaborator={activeCollaborator}
-              onChangeCollaborator={handleChangeCollaborator}
-              reciclagemByPerson={reciclagemByPerson}
-              onUpdateReciclagem={(person, next) => {
-                setReciclagemByPerson((prev) => {
-                  const updated = { ...prev, [person]: next };
-                  saveStorage('ct_reciclagem_v1', updated);
-                  return updated;
-                });
-                void persistSharedContent({ reciclagemByPerson: { [person]: next } });
-              }}
-              isAdmin={isAdmin}
-              onOpenQuickSim={handleOpenQuickSim}
-              onGoView={handleSelectView}
-              onToast={showToast}
-            />
-          )}
+          {view === 'reciclagem' &&
+            (!activeReciclagemUnlocked ? (
+              <section className="max-w-[780px] mx-auto rounded-2xl border border-amber-500/40 bg-[var(--surface)] p-6 md:p-8 space-y-5 shadow-xs">
+                <div className="flex items-start gap-4">
+                  <div className="h-12 w-12 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-300 grid place-items-center shrink-0">
+                    <Lock className="h-6 w-6" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300">
+                      Reciclagem (Veteranas) protegida com cadeado · {activeCollaborator}
+                    </span>
+                    <h1 className="text-xl md:text-2xl font-bold text-[var(--ink)]">
+                      Acesso liberado exclusivamente pela Administração
+                    </h1>
+                    <p className="text-sm text-[var(--muted)] leading-relaxed">
+                      A aba <strong>Reciclagem (Veteranas)</strong> permanece bloqueada com cadeado
+                      até que a <strong>Administração</strong> (Stephanye/Smary, Andréia, Iris ou
+                      Kat) faça a liberação individual para o seu perfil. Enquanto isso, todas as
+                      aulas dos subsetores, a trilha e o simulador estão disponíveis normalmente.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[var(--line)]">
+                  <button
+                    type="button"
+                    onClick={() => setView('subsetores')}
+                    className="rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-2 text-xs font-semibold hover:brightness-105"
+                  >
+                    Passo a Passo Subsetores
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setView('trilha')}
+                    className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3.5 py-2 text-xs font-semibold hover:border-[var(--accent)]"
+                  >
+                    Ir para Trilha de Integração
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setView('simulacao')}
+                    className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3.5 py-2 text-xs font-semibold hover:border-[var(--accent)]"
+                  >
+                    Ir para Simulador de IA (Livre)
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <ReciclagemView
+                cfg={cfg}
+                collaborators={collaborators}
+                activeCollaborator={activeCollaborator}
+                onChangeCollaborator={handleChangeCollaborator}
+                reciclagemByPerson={reciclagemByPerson}
+                onUpdateReciclagem={(person, next) => {
+                  setReciclagemByPerson((prev) => {
+                    const updated = { ...prev, [person]: next };
+                    saveStorage('ct_reciclagem_v1', updated);
+                    return updated;
+                  });
+                  void persistSharedContent({ reciclagemByPerson: { [person]: next } });
+                }}
+                reciclagemAccessOverrides={reciclagemAccessOverrides}
+                onToggleReciclagemAccess={handleToggleReciclagemAccess}
+                isAdmin={isAdmin}
+                onOpenQuickSim={handleOpenQuickSim}
+                onGoView={handleSelectView}
+                onToast={showToast}
+              />
+            ))}
 
           {view === 'simulacao' && (
             <SimulatorView
@@ -1383,6 +1548,7 @@ export default function App() {
               listTab={listTab}
               setListTab={setListTab}
               aiConfigured={aiConfigured}
+              reciclagemUnlocked={activeReciclagemUnlocked}
               onResetSim={handleResetSim}
               onGoView={handleSelectView}
               onOpenSolModal={(pid, mode) => handleOpenSolModal(pid, mode)}
@@ -1598,6 +1764,7 @@ export default function App() {
         patients={patients}
         setPatients={setPatients}
         aiConfigured={aiConfigured}
+        reciclagemUnlocked={activeReciclagemUnlocked}
         activeCollaborator={activeCollaborator}
         summary={traineeSummary}
         onOpenFullSimulator={(dKey, pid) => handleLaunchPractice(dKey, pid)}
@@ -1822,6 +1989,8 @@ export default function App() {
         teamSubsectors={teamSubsectors}
         opsAccessOverrides={opsAccessOverrides}
         onToggleOpsAccess={handleToggleOpsAccess}
+        reciclagemAccessOverrides={reciclagemAccessOverrides}
+        onToggleReciclagemAccess={handleToggleReciclagemAccess}
         onRefreshSync={refreshSharedContent}
         onGoView={handleSelectView}
       />

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Flame,
   Lock,
   Plus,
   Printer,
@@ -16,20 +17,8 @@ import {
   Unlock,
   Users,
 } from 'lucide-react';
-import {
-  computeReciclagemStatus,
-  DEFAULT_LEADERSHIP,
-  EMPTY_RECICLAGEM_PROGRESS,
-  RECICLAGEM_CICLO_ATUAL,
-  RECICLAGEM_MAXT,
-  RECICLAGEM_MIN,
-  RECICLAGEM_MODULES,
-  RECICLAGEM_PRESET_PONTOS,
-  RECICLAGEM_QUESTION_POOL,
-  RECICLAGEM_TIME_SECONDS,
-  TENURE_LABELS,
-  TR_SUBS,
-} from '../data/defaults';
+import { canonicalPersonKey, computeReciclagemStatus, DEFAULT_LEADERSHIP, EMPTY_RECICLAGEM_PROGRESS, RECICLAGEM_CICLO_ATUAL, RECICLAGEM_MAXT, RECICLAGEM_MIN, RECICLAGEM_MODULES, RECICLAGEM_PRESET_PONTOS, RECICLAGEM_QUESTION_POOL, RECICLAGEM_TIME_SECONDS, SCENARIOS, TENURE_LABELS, TR_SUBS } from '../data/defaults';
+
 import type {
   AppView,
   PortalConfig,
@@ -50,8 +39,10 @@ interface ReciclagemViewProps {
   onChangeCollaborator: (name: string) => void;
   reciclagemByPerson: Record<string, ReciclagemPersonProgress>;
   onUpdateReciclagem: (name: string, next: ReciclagemPersonProgress) => void;
+  reciclagemAccessOverrides?: Record<string, 'unlocked' | 'locked'>;
+  onToggleReciclagemAccess?: (personName: string, nextUnlocked: boolean) => void;
   isAdmin: boolean;
-  onOpenQuickSim: (deptKey?: string) => void;
+  onOpenQuickSim: (deptKey?: string, patientId?: string) => void;
   onGoView: (view: AppView) => void;
   onToast: (msg: string) => void;
 }
@@ -83,7 +74,7 @@ function shuffleQuestion(raw: TraineeQuestionRaw): TraineeQuestionShuffled {
 
 function buildReciclagemExam(): TraineeQuestionShuffled[] {
   return shuffleArray(RECICLAGEM_QUESTION_POOL)
-    .slice(0, 15)
+    .slice(0, 18)
     .map(shuffleQuestion);
 }
 
@@ -103,6 +94,8 @@ export function ReciclagemView({
   onChangeCollaborator,
   reciclagemByPerson,
   onUpdateReciclagem,
+  reciclagemAccessOverrides = {},
+  onToggleReciclagemAccess,
   isAdmin,
   onOpenQuickSim,
   onGoView,
@@ -110,6 +103,8 @@ export function ReciclagemView({
 }: ReciclagemViewProps) {
   const leadership = cfg.lideranca || DEFAULT_LEADERSHIP;
   const trainerName = leadership.treinadora || cfg.madrinha.nome || 'Andréia';
+  const isCollaboratorRecUnlocked =
+    reciclagemAccessOverrides[canonicalPersonKey(activeCollaborator)] === 'unlocked';
 
   const current: ReciclagemPersonProgress =
     reciclagemByPerson[activeCollaborator] || EMPTY_RECICLAGEM_PROGRESS(activeCollaborator);
@@ -361,7 +356,7 @@ export function ReciclagemView({
               </h2>
               <p className="text-xs text-[var(--muted)] mt-0.5">
                 Conclua o checklist dos 4 módulos de atualização acima para liberar a avaliação
-                cronometrada de 15 questões (mínimo {RECICLAGEM_MIN}%).
+                cronometrada de 18 questões difíceis (25 min · mínimo {RECICLAGEM_MIN}%).
               </p>
             </div>
           </div>
@@ -421,11 +416,11 @@ export function ReciclagemView({
         <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-lg font-bold">
-              Prova de Calibração e Reciclagem · 15 questões avançadas
+              Prova de Calibração e Reciclagem · 18 questões difíceis
             </h2>
             <p className="text-xs text-[var(--muted)]">
               Candidata: <strong className="text-[var(--ink)]">{activeCollaborator}</strong> ·
-              Tempo: <strong className="text-[var(--ink)]">18 min</strong> · Nota mínima:{' '}
+              Tempo: <strong className="text-[var(--ink)]">25 min</strong> · Nota mínima:{' '}
               <strong className="text-[var(--ink)]">{RECICLAGEM_MIN}%</strong> · Tentativas usadas:{' '}
               <strong className="font-mono-num text-[var(--ink)]">
                 {current.examTries}/{RECICLAGEM_MAXT}
@@ -644,6 +639,31 @@ export function ReciclagemView({
             >
               Abrir Consultas
             </button>
+            {isAdmin && onToggleReciclagemAccess && (
+              <button
+                type="button"
+                onClick={() =>
+                  onToggleReciclagemAccess(activeCollaborator, !isCollaboratorRecUnlocked)
+                }
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 ${
+                  isCollaboratorRecUnlocked
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                }`}
+              >
+                {isCollaboratorRecUnlocked ? (
+                  <>
+                    <Unlock className="h-3.5 w-3.5" />
+                    Reciclagem liberada · Travar
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-3.5 w-3.5" />
+                    Liberar Reciclagem ({activeCollaborator.split(' ')[0]})
+                  </>
+                )}
+              </button>
+            )}
             {isAdmin && (
               <button
                 type="button"
@@ -868,6 +888,70 @@ export function ReciclagemView({
             })}
           </div>
 
+          {/* Simulações Difíceis · Casos Avançados de Reciclagem */}
+          <section className="no-print rounded-2xl border border-amber-500/35 bg-[var(--surface)] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300 grid place-items-center shrink-0">
+                  <Flame className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-[var(--ink)]">
+                    Simulações Difíceis · 10 Casos Críticos de Reciclagem
+                  </h2>
+                  <p className="text-xs text-[var(--muted)] mt-0.5">
+                    10 cenários de alta complexidade (Reclame Aqui, exceção &lt; 1h, Split NF R$ 45+5, pediátrico, associação + COA, negativa médica, queda pós-min 6, titularidade e queda do CFM).
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenQuickSim('reciclagem_hard', 'reciclagem_hard0')}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-2 text-xs font-semibold hover:brightness-105 whitespace-nowrap shrink-0"
+              >
+                <Bot className="h-3.5 w-3.5" />
+                Abrir fila difícil no Simulador
+              </button>
+            </div>
+
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {(SCENARIOS.reciclagem_hard || []).map((sc, idx) => (
+                <div
+                  key={sc.id || idx}
+                  className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded px-1.5 py-0.5 text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                        Caso {String(idx + 1).padStart(2, '0')} · Difícil
+                      </span>
+                      {sc.origem === 'Reclame Aqui' && (
+                        <span className="rounded px-1.5 py-0.5 text-[10px] font-bold bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30">
+                          Reclame Aqui
+                        </span>
+                      )}
+                    </div>
+                    <strong className="text-xs font-bold text-[var(--ink)] block leading-snug">
+                      {sc.tipo}
+                    </strong>
+                    <p className="text-[11px] text-[var(--muted)] leading-relaxed">
+                      {sc.desc.replace('CASO DIFÍCIL (Reciclagem): ', '')}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onOpenQuickSim('reciclagem_hard', `reciclagem_hard${idx}`)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)] px-3 py-1.5 text-xs font-semibold hover:brightness-95"
+                  >
+                    <Bot className="h-3.5 w-3.5" />
+                    Simular este caso
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+
           {renderExamSection()}
 
           {summary.status === 'Aprovada' && (
@@ -1065,11 +1149,11 @@ export function ReciclagemView({
                               type="button"
                               onClick={() => {
                                 onChangeCollaborator(name);
-                                onOpenQuickSim('reagendamento');
+                                onOpenQuickSim('reciclagem_hard', 'reciclagem_hard0');
                               }}
                               className="rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
                             >
-                              Simular
+                              Simular difícil
                             </button>
                           </div>
                         </td>

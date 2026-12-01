@@ -91,16 +91,16 @@ function shuffleQuestion(raw: TraineeQuestionRaw): TraineeQuestionShuffled {
 function buildQuizSet(stage: TraineeStageKey): TraineeQuestionShuffled[] {
   if (stage === 'final') {
     const pool = [
-      ...shuffleArray(TRAINEE_DAYS[0].pool).slice(0, 8),
-      ...shuffleArray(TRAINEE_DAYS[1].pool).slice(0, 8),
-      ...shuffleArray(TRAINEE_DAYS[2].pool).slice(0, 8),
-      ...shuffleArray(TRAINEE_INTEGRATED_POOL).slice(0, 6),
+      ...shuffleArray(TRAINEE_DAYS[0].pool).slice(0, 6),
+      ...shuffleArray(TRAINEE_DAYS[1].pool).slice(0, 6),
+      ...shuffleArray(TRAINEE_DAYS[2].pool).slice(0, 6),
+      ...shuffleArray(TRAINEE_INTEGRATED_POOL).slice(0, 12),
     ];
     return shuffleArray(pool).map(shuffleQuestion);
   }
   const dayIndex = Number(stage[1]) - 1;
   return shuffleArray(TRAINEE_DAYS[dayIndex].pool)
-    .slice(0, 10)
+    .slice(0, 12)
     .map(shuffleQuestion);
 }
 
@@ -400,7 +400,7 @@ export function TraineeView({
             <h2 className="text-lg font-bold">
               {k === 'final'
                 ? 'Prova Final Hard · 30 questões cronometradas'
-                : `Prova Hard do Dia · 10 questões cronometradas`}
+                : `Prova Hard do Dia · 12 questões cronometradas`}
             </h2>
             <p className="text-xs text-[var(--muted)] mt-0.5">
               Candidata: <strong className="text-[var(--ink)]">{activeCollaborator}</strong> · Nota
@@ -1187,10 +1187,10 @@ export function TraineeView({
                       </div>
                       <h3 className="text-base font-bold">{STAGE_NAMES[k]}</h3>
                       <p className="text-xs text-[var(--muted)]">
-                        {k === 'd1' && '10 questões · 12 min · mín. 85% (Chat, Agendamento, Reagendamento).'}
-                        {k === 'd2' && '10 questões · 12 min · mín. 85% (Confirmação, CRM, Médicos).'}
-                        {k === 'd3' && '10 questões · 12 min · mín. 85% (Solicitações, Turno, Auditoria).'}
-                        {k === 'final' && '30 questões integradas · 35 min · mín. 90%.'}
+                        {k === 'd1' && '12 questões · 15 min · mín. 85% (Chat, Pipe/Agendamento, Reagendamento).'}
+                        {k === 'd2' && '12 questões · 15 min · mín. 85% (Confirmação, CRM V11, Médicos V4).'}
+                        {k === 'd3' && '12 questões · 15 min · mín. 85% (Solicitações, Prazos, Auditoria).'}
+                        {k === 'final' && '30 questões integradas · 40 min · mín. 90%.'}
                       </p>
                     </div>
 
@@ -1227,13 +1227,13 @@ export function TraineeView({
               <li>
                 <strong className="text-[var(--ink)]">Provas diárias cronometradas e difíceis:</strong>{' '}
                 cada dia libera apenas após concluir as 3 práticas no Simulador e exige prova de{' '}
-                <strong className="text-[var(--ink)]">10 questões em 12 minutos</strong> com mínimo de{' '}
-                <strong className="text-[var(--ink)]">85%</strong> (máximo 1 erro).
+                <strong className="text-[var(--ink)]">12 questões de casos reais em 15 minutos</strong>{' '}
+                com mínimo de <strong className="text-[var(--ink)]">85%</strong> (máximo 1 erro).
               </li>
               <li>
-                <strong className="text-[var(--ink)]">Prova Final Hard:</strong> 30 questões (8 de
-                cada dia + 6 casos críticos operacionais), cronômetro de{' '}
-                <strong className="text-[var(--ink)]">35 minutos</strong>, nota mínima{' '}
+                <strong className="text-[var(--ink)]">Prova Final Hard:</strong> 30 questões (6 de
+                cada dia + 12 cenários críticos integrados), cronômetro de{' '}
+                <strong className="text-[var(--ink)]">40 minutos</strong>, nota mínima{' '}
                 <strong className="text-[var(--ink)]">90%</strong> e apenas{' '}
                 <strong className="text-[var(--ink)]">2 tentativas</strong>.
               </li>

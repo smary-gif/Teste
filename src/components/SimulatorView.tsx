@@ -63,7 +63,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { PHASE_TXT, SCRIPT_CONF } from '../data/defaults';
+import { PHASE_TXT, resolveScriptedReply } from '../data/defaults';
 import type {
   AppView,
   AtendStatus,
@@ -102,6 +102,7 @@ interface SimulatorViewProps {
   listTab: AtendTabKey;
   setListTab: (tab: AtendTabKey) => void;
   aiConfigured: boolean;
+  reciclagemUnlocked?: boolean;
   onResetSim: () => void;
   onGoView: (view: AppView) => void;
   onOpenSolModal: (patientId: string, mode: 'new' | 'edit') => void;
@@ -139,6 +140,7 @@ export function SimulatorView({
   listTab,
   setListTab,
   aiConfigured,
+  reciclagemUnlocked = true,
   onResetSim,
   onGoView,
   onOpenSolModal,
@@ -248,7 +250,24 @@ export function SimulatorView({
     setUseAiMode(aiConfigured);
   }, [aiConfigured]);
 
-  const allInDept = patients.filter(
+  const isHardReciclagem = (p: PatientCase) =>
+    p.key === 'reciclagem_hard' || p.nivel === 'Avançado (Reciclagem)';
+  const accessiblePatients = reciclagemUnlocked
+    ? patients
+    : patients.filter((p) => !isHardReciclagem(p));
+
+  useEffect(() => {
+    if (!reciclagemUnlocked) {
+      if (deptKey(deptFilter) === 'reciclagem_hard') {
+        setDeptFilter('Todos');
+      }
+      if (tagFilter === 'Reciclagem (Difícil)') {
+        setTagFilter('Todas');
+      }
+    }
+  }, [reciclagemUnlocked, deptFilter, tagFilter, setDeptFilter]);
+
+  const allInDept = accessiblePatients.filter(
     (p) => deptFilter === 'Todos' || deptKey(p.dept) === deptKey(deptFilter)
   );
   const baseByTab =
@@ -268,12 +287,15 @@ export function SimulatorView({
           return false;
         }
       }
+      if (tagFilter === 'Críticos (Trainee)' && !p.critico) return false;
+      if (tagFilter === 'Reclame Aqui' && p.origem !== 'Reclame Aqui') return false;
+      if (tagFilter === 'Reciclagem (Difícil)' && p.nivel !== 'Avançado (Reciclagem)') return false;
       if (tagFilter === 'Primeira vez' && p.tipo !== 'Primeira') return false;
       if (tagFilter === 'Recorrência' && p.tipo !== 'Recorrência') return false;
       if (tagFilter === 'Solicitação' && p.key !== 'solicitacoes') return false;
       if (tagFilter === 'Médicos' && !p.isMed) return false;
       if (quickIconFilter === 'unread' && !p.unread) return false;
-      if (quickIconFilter === 'star' && !p.sol?.urg && p.status !== 'Confirmada') return false;
+      if (quickIconFilter === 'star' && !p.sol?.urg && !p.critico && p.origem !== 'Reclame Aqui' && p.status !== 'Confirmada') return false;
       if (quickIconFilter === 'flag' && p.atend !== 'Aguardando') return false;
       if (quickIconFilter === 'today' && p.isMed) return false;
       return true;
@@ -282,7 +304,7 @@ export function SimulatorView({
 
   const selected = allowEmptyState
     ? null
-    : patients.find((p) => p.id === selectedId) || visibleList[0] || null;
+    : accessiblePatients.find((p) => p.id === selectedId) || visibleList[0] || null;
 
   useEffect(() => {
     if (selected && selected.unread) {
@@ -319,27 +341,8 @@ export function SimulatorView({
   const getScriptedReply = (
     p: PatientCase
   ): { text: string; nextIdx: Record<string, number>; isLast: boolean } => {
-    const idxMap = { ...(p.scriptIdx || {}) };
-    if (p.key === 'confirmacao' || (SCRIPT_CONF[p.sc.id || ''] && !p.sc.replies)) {
-      const sc = SCRIPT_CONF[p.sc.id || ''] || SCRIPT_CONF.tranquilo;
-      const key = p.fase;
-      const arr = sc[key]?.length ? sc[key] : sc.livre;
-      const next = (idxMap[key] ?? -1) + 1;
-      idxMap[key] = next;
-      return {
-        text: next < arr.length ? arr[next] : sc.livre[0] || 'Ok, obrigado!',
-        nextIdx: idxMap,
-        isLast: next >= arr.length - 1,
-      };
-    }
-    const arr = p.sc.replies || ['Ok, obrigado!'];
-    const next = (idxMap.r ?? -1) + 1;
-    idxMap.r = next;
-    return {
-      text: arr[Math.min(next, arr.length - 1)],
-      nextIdx: idxMap,
-      isLast: next >= arr.length - 1,
-    };
+    const lastOp = [...p.msgs].reverse().find((m) => m.from === 'op')?.text || '';
+    return resolveScriptedReply(p, lastOp, cfg.roteiroCustom || []);
   };
 
   const triggerPatientReply = async (targetCase: PatientCase, operatorClosed = false) => {
@@ -374,6 +377,8 @@ export function SimulatorView({
               hora: targetCase.hora,
               medico: targetCase.medico,
               scenarioDesc: targetCase.sc.desc,
+              origem: targetCase.origem,
+              nivel: targetCase.nivel,
             },
             history: targetCase.msgs.map((m) => ({ from: m.from, text: m.text })),
             phaseText: targetCase.key === 'confirmacao' ? PHASE_TXT[targetCase.fase] : '',
@@ -1042,8 +1047,8 @@ export function SimulatorView({
 
   const countForDeptOption = (opt: string) =>
     opt === 'Todos'
-      ? patients.length
-      : patients.filter((p) => deptKey(p.dept) === deptKey(opt)).length;
+      ? accessiblePatients.length
+      : accessiblePatients.filter((p) => deptKey(p.dept) === deptKey(opt)).length;
 
   const markedCoachDepts = new Set<string>();
   const nextConfirmEvent = selected ? CONFIRM_EVENTS[selected.ev] : undefined;
@@ -1058,19 +1063,19 @@ export function SimulatorView({
     return Math.max(1, count);
   };
 
-  const unreadCount = patients.reduce((acc, p) => acc + getPatientUnreadCount(p), 0);
+  const unreadCount = accessiblePatients.reduce((acc, p) => acc + getPatientUnreadCount(p), 0);
 
   const getChatStatusBadgeStyle = (atend: AtendStatus, idx: number) => {
     if (atend === 'Resolvido' || atend === 'Fechado') {
-      return 'bg-[#dcfce7] text-[#15803d] border border-[#bbf7d0]';
+      return 'bg-[#dcfce7] text-[#15803d] border border-[#bbf7d0] dark:bg-[#0d2e20] dark:text-[#34d399] dark:border-[#1b5e3f]';
     }
     if (atend === 'Aguardando') {
-      return 'bg-[#fef3c7] text-[#b45309] border border-[#fde68a]';
+      return 'bg-[#fef3c7] text-[#b45309] border border-[#fde68a] dark:bg-[#2b2009] dark:text-[#eab308] dark:border-[#664912]';
     }
     if (idx % 3 === 2 && atend === 'Aberto') {
       return 'bg-[var(--surface)] text-[var(--muted)] border border-[var(--line)]';
     }
-    return 'bg-[#e0f2fe] text-[#0369a1] border border-[#bae6fd]';
+    return 'bg-[#e0f2fe] text-[#0369a1] border border-[#bae6fd] dark:bg-[#092930] dark:text-[#22d3ee] dark:border-[#134e5a]';
   };
 
   const getChatStatusLabel = (atend: AtendStatus, idx: number) => {
@@ -1207,9 +1212,9 @@ export function SimulatorView({
 
   return (
     <div className="max-w-[1560px] mx-auto">
-      <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden shadow-xs flex flex-col">
+      <div className="clickchat-shell rounded-2xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden shadow-xs flex flex-col">
         {/* ClickChat Top Header Bar */}
-        <header className="px-4 py-2 border-b border-[var(--line)] bg-[var(--surface)] flex flex-wrap items-center justify-between gap-3">
+        <header className="px-4 py-2 border-b border-[var(--line)] bg-[var(--surface)] dark:bg-[#080a09] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 sm:gap-4 flex-wrap">
             <div className="flex items-center gap-2 pr-1">
               <div className="h-8 w-8 rounded-lg bg-[#0d3b22] text-white grid place-items-center font-black text-sm shadow-xs">
@@ -1442,6 +1447,7 @@ export function SimulatorView({
                         >
                           {cfg.filtroDepartamentos.map((opt) => {
                             const k = deptKey(opt);
+                            const isLockedDept = k === 'reciclagem_hard' && !reciclagemUnlocked;
                             const coachAttr = !markedCoachDepts.has(k) ? `dd-${k}` : undefined;
                             markedCoachDepts.add(k);
                             return (
@@ -1452,19 +1458,33 @@ export function SimulatorView({
                                 aria-selected={opt === deptFilter}
                                 data-coach={coachAttr}
                                 onClick={() => {
+                                  if (isLockedDept) {
+                                    setDdOpen(false);
+                                    onToast(
+                                      'Simulados Difíceis bloqueados com cadeado. Aguarde a liberação pela Administração.'
+                                    );
+                                    return;
+                                  }
                                   setDeptFilter(opt);
                                   setDdOpen(false);
                                   setAllowEmptyState(false);
                                 }}
                                 className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] text-left ${
-                                  opt === deptFilter
-                                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-bold'
-                                    : 'hover:bg-[var(--surface-2)]'
+                                  isLockedDept
+                                    ? 'opacity-70 bg-amber-500/5 text-[var(--muted)] hover:bg-amber-500/10'
+                                    : opt === deptFilter
+                                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-bold'
+                                      : 'hover:bg-[var(--surface-2)]'
                                 }`}
                               >
-                                <span className="truncate">{opt}</span>
-                                <span className="text-[var(--muted)] tabular-nums">
-                                  {countForDeptOption(opt)}
+                                <span className="truncate flex items-center gap-1.5">
+                                  {isLockedDept && (
+                                    <Lock className="h-3 w-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                                  )}
+                                  <span className="truncate">{opt}</span>
+                                </span>
+                                <span className="text-[var(--muted)] tabular-nums shrink-0">
+                                  {isLockedDept ? 'Bloqueado' : countForDeptOption(opt)}
                                 </span>
                               </button>
                             );
@@ -1566,22 +1586,48 @@ export function SimulatorView({
                   </button>
                   {openAccordion === 'tags' && (
                     <div className="px-3 pb-2 flex flex-wrap gap-1">
-                      {['Todas', 'Primeira vez', 'Recorrência', 'Solicitação', 'Médicos'].map(
-                        (tg) => (
-                          <button
-                            key={tg}
-                            type="button"
-                            onClick={() => setTagFilter(tg)}
-                            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold ${
-                              tagFilter === tg
-                                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                                : 'bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)]'
-                            }`}
-                          >
-                            <Tag className="h-2.5 w-2.5" />
-                            {tg}
-                          </button>
-                        )
+                      {[
+                        'Todas',
+                        'Críticos (Trainee)',
+                        'Reclame Aqui',
+                        'Reciclagem (Difícil)',
+                        'Primeira vez',
+                        'Recorrência',
+                        'Solicitação',
+                        'Médicos',
+                      ].map(
+                        (tg) => {
+                          const isLockedTag = tg === 'Reciclagem (Difícil)' && !reciclagemUnlocked;
+                          return (
+                            <button
+                              key={tg}
+                              type="button"
+                              onClick={() => {
+                                if (isLockedTag) {
+                                  onToast(
+                                    'Simulados Difíceis bloqueados com cadeado. Liberação exclusiva pela Administração.'
+                                  );
+                                  return;
+                                }
+                                setTagFilter(tg);
+                              }}
+                              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold ${
+                                isLockedTag
+                                  ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 opacity-80'
+                                  : tagFilter === tg
+                                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                                    : 'bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)]'
+                              }`}
+                            >
+                              {isLockedTag ? (
+                                <Lock className="h-2.5 w-2.5 shrink-0" />
+                              ) : (
+                                <Tag className="h-2.5 w-2.5" />
+                              )}
+                              {tg}
+                            </button>
+                          );
+                        }
                       )}
                     </div>
                   )}
@@ -1728,7 +1774,7 @@ export function SimulatorView({
                             }
                             className={`h-7 w-7 rounded-lg border grid place-items-center transition-colors ${
                               active
-                                ? 'border-[#16a34a] bg-[#f0fdf4] text-[#15803d] shadow-2xs'
+                                ? 'border-[#16a34a] bg-[#f0fdf4] text-[#15803d] dark:border-[#186e51] dark:bg-[#0d3b2b] dark:text-[#34d399] shadow-2xs'
                                 : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)]'
                             }`}
                           >
@@ -1930,15 +1976,17 @@ export function SimulatorView({
                         setHeaderAtendOpen(false);
                       }}
                       className={`w-full text-left px-3 py-2.5 flex items-start gap-2.5 transition-colors ${
-                        isSel ? 'bg-[var(--accent-soft)]/65' : 'hover:bg-[var(--surface-2)]'
+                        isSel
+                          ? 'bg-[var(--accent-soft)]/65 dark:bg-[#171d1a]'
+                          : 'hover:bg-[var(--surface-2)]'
                       }`}
                     >
                       <div className="relative shrink-0 mt-0.5">
                         <div
                           className={`h-9 w-9 rounded-full font-bold text-xs grid place-items-center ${
                             idx % 2 === 0
-                              ? 'bg-[#e8dcc8] text-[#6b4f26]'
-                              : 'bg-[#e2e8f0] text-[#1e293b]'
+                              ? 'bg-[#e8dcc8] text-[#6b4f26] dark:bg-[#3a2d1b] dark:text-[#d6a35e]'
+                              : 'bg-[#e2e8f0] text-[#1e293b] dark:bg-[#133b2d] dark:text-[#6ee7b7]'
                           }`}
                         >
                           {initials(p.nome)}
@@ -1957,6 +2005,30 @@ export function SimulatorView({
                             <strong className="text-xs font-semibold truncate text-[var(--ink)]">
                               {p.nome}
                             </strong>
+                            {p.origem === 'Reclame Aqui' && (
+                              <span
+                                title="Caso Reclame Aqui"
+                                className="rounded px-1.5 py-0.5 text-[9px] font-bold bg-rose-500/15 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300 border border-rose-500/30 shrink-0"
+                              >
+                                RA
+                              </span>
+                            )}
+                            {p.critico && p.origem !== 'Reclame Aqui' && (
+                              <span
+                                title="Caso Crítico (Trainee)"
+                                className="rounded px-1.5 py-0.5 text-[9px] font-bold bg-orange-500/15 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300 border border-orange-500/30 shrink-0"
+                              >
+                                Crítico
+                              </span>
+                            )}
+                            {p.nivel === 'Avançado (Reciclagem)' && (
+                              <span
+                                title="Simulação difícil de Reciclagem"
+                                className="rounded px-1.5 py-0.5 text-[9px] font-bold bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 border border-amber-500/30 shrink-0"
+                              >
+                                Difícil
+                              </span>
+                            )}
                             {p.sol?.urg && (
                               <Flag className="h-3 w-3 text-[#ea580c] shrink-0 fill-current" />
                             )}
@@ -1974,7 +2046,7 @@ export function SimulatorView({
                             {unreadNum > 0 && (
                               <span
                                 title={`${unreadNum} mensagem(ns) não lida(s)`}
-                                className="h-5 min-w-[20px] px-1.5 rounded-full border border-[#86efac] bg-[#f0fdf4] text-[#15803d] text-[11px] font-bold grid place-items-center tabular-nums"
+                                className="h-5 min-w-[20px] px-1.5 rounded-full border border-[#86efac] bg-[#f0fdf4] text-[#15803d] dark:border-[#1e784a] dark:bg-[#124d2f] dark:text-[#4ade80] text-[11px] font-bold grid place-items-center tabular-nums"
                               >
                                 {unreadNum}
                               </span>
@@ -2078,7 +2150,7 @@ export function SimulatorView({
                     ))}
 
                   {chatTopTab === 'contatos' &&
-                    patients.map((p) => (
+                    accessiblePatients.map((p) => (
                       <button
                         key={p.id}
                         type="button"
@@ -2153,7 +2225,7 @@ export function SimulatorView({
                 <div className="px-4 py-2.5 border-b border-[var(--line)] bg-[var(--surface)] flex flex-wrap items-center justify-between gap-2 shrink-0 relative">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="relative shrink-0">
-                      <div className="h-9 w-9 rounded-full bg-[#e2e8f0] text-[#1e293b] font-bold text-xs grid place-items-center">
+                      <div className="h-9 w-9 rounded-full bg-[#e2e8f0] text-[#1e293b] dark:bg-[#3a2d1b] dark:text-[#d6a35e] font-bold text-xs grid place-items-center">
                         {initials(selected.nome)}
                       </div>
                       <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-[#16a34a] border-2 border-[var(--surface)] grid place-items-center text-[7px] font-black text-white">
@@ -2183,6 +2255,21 @@ export function SimulatorView({
                           <StatusBadge tone={getConsultationTone(selected.status)}>
                             {selected.status}
                           </StatusBadge>
+                        )}
+                        {selected.origem === 'Reclame Aqui' && (
+                          <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold bg-rose-500/15 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300 border border-rose-500/30">
+                            Reclame Aqui
+                          </span>
+                        )}
+                        {selected.critico && selected.origem !== 'Reclame Aqui' && (
+                          <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold bg-orange-500/15 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300 border border-orange-500/30">
+                            Caso Crítico
+                          </span>
+                        )}
+                        {selected.nivel === 'Avançado (Reciclagem)' && (
+                          <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 border border-amber-500/30">
+                            Reciclagem · Difícil
+                          </span>
                         )}
                       </div>
                     </div>
@@ -2429,20 +2516,20 @@ export function SimulatorView({
                           key={m.id}
                           className={`mx-auto w-fit max-w-[90%] rounded-xl border px-3.5 py-2 text-[11px] shadow-2xs space-y-1 ${
                             isInternalNote
-                              ? 'bg-[#fefce8] border-[#eab308]/60 text-[#713f12]'
+                              ? 'bg-[#fefce8] border-[#eab308]/60 text-[#713f12] dark:bg-[#2a220e] dark:border-[#715518] dark:text-[#fde68a]'
                               : isScheduledEvt
-                                ? 'bg-[#f0fdf4] border-[#86efac] text-[#14532d]'
-                                : 'bg-white/95 border-[var(--line)] text-[var(--ink)]'
+                                ? 'bg-[#f0fdf4] border-[#86efac] text-[#14532d] dark:bg-[#0c261a] dark:border-[#1c593c] dark:text-[#bbf7d0]'
+                                : 'bg-white/95 border-[var(--line)] text-[var(--ink)] dark:bg-[#141816]/95 dark:border-[#242a27] dark:text-[#d1dbd5]'
                           }`}
                         >
                           {isInternalNote && (
-                            <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#a16207]">
+                            <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#a16207] dark:text-[#facc15]">
                               <FileText className="h-3 w-3" />
                               <span>Nota interna · Visível apenas para equipe</span>
                             </div>
                           )}
                           {isScheduledEvt && (
-                            <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#15803d]">
+                            <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#15803d] dark:text-[#4ade80]">
                               <Clock className="h-3 w-3" />
                               <span>Agendamento programado</span>
                             </div>
@@ -2452,10 +2539,10 @@ export function SimulatorView({
                             <span
                               className={`inline-flex items-center gap-1 font-medium ${
                                 isInternalNote
-                                  ? 'text-[#a16207]'
+                                  ? 'text-[#a16207] dark:text-[#facc15]'
                                   : isScheduledEvt
-                                    ? 'text-[#15803d]'
-                                    : 'text-[#2563eb]'
+                                    ? 'text-[#15803d] dark:text-[#4ade80]'
+                                    : 'text-[#2563eb] dark:text-[#6ee7b7]'
                               }`}
                             >
                               {isInternalNote ? (
@@ -2483,13 +2570,13 @@ export function SimulatorView({
                       return (
                         <div
                           key={m.id}
-                          className="ml-auto max-w-[min(82%,480px)] rounded-xl border border-[var(--line)] bg-white p-3.5 space-y-2 text-xs shadow-xs"
+                          className="ml-auto max-w-[min(82%,480px)] rounded-xl border border-[var(--line)] bg-white dark:border-[#186e51] dark:bg-[#0f543d] p-3.5 dark:p-2.5 space-y-2 text-xs shadow-xs"
                         >
-                          <div className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--ink)]">
+                          <div className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--ink)] dark:rounded-lg dark:border dark:border-[#152820] dark:bg-[#060908] dark:px-3 dark:py-2.5 dark:text-[#eef3f0]">
                             {m.text}
                           </div>
-                          <div className="flex items-center justify-between text-[11px] text-[var(--muted)] pt-0.5">
-                            <span className="inline-flex items-center gap-1 text-[#2563eb] font-medium">
+                          <div className="flex items-center justify-between text-[11px] text-[var(--muted)] dark:text-[#d1f4e0]/85 pt-0.5 px-0.5">
+                            <span className="inline-flex items-center gap-1 text-[#2563eb] dark:text-[#6ee7b7] font-medium">
                               <Monitor className="h-3 w-3" />
                               Sistema
                             </span>
@@ -2520,8 +2607,8 @@ export function SimulatorView({
                           <div
                             className={`rounded-xl px-3.5 py-2.5 text-[13px] whitespace-pre-wrap break-words shadow-xs leading-relaxed ${
                               isIn
-                                ? 'bg-[#0b4f2f] text-white rounded-tl-sm'
-                                : 'bg-white text-[var(--ink)] border border-[var(--line)] rounded-tr-sm'
+                                ? 'bg-[#0b4f2f] dark:bg-[#0f543d] dark:border dark:border-[#186e51] text-white rounded-tl-sm'
+                                : 'bg-white dark:bg-[#1a1e1c] text-[var(--ink)] dark:text-[#eef3f0] border border-[var(--line)] dark:border-[#272e2a] rounded-tr-sm'
                             }`}
                           >
                             <div>{m.text}</div>
@@ -2541,7 +2628,7 @@ export function SimulatorView({
                               setLikedMsgIds((prev) => ({ ...prev, [m.id]: !prev[m.id] }))
                             }
                             aria-label="Reagir com coração"
-                            className={`absolute -bottom-2 right-2 h-5 w-5 rounded-full bg-white border border-[var(--line)] shadow-xs grid place-items-center transition-opacity ${
+                            className={`absolute -bottom-2 right-2 h-5 w-5 rounded-full bg-white dark:bg-[#1a1f1c] border border-[var(--line)] shadow-xs grid place-items-center transition-opacity ${
                               isLiked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                             }`}
                           >
@@ -2557,7 +2644,7 @@ export function SimulatorView({
                   })}
 
                   {selected.typing && (
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-white/95 border border-[var(--line)] px-3 py-1 text-xs italic text-[var(--muted)] shadow-2xs">
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-white/95 dark:bg-[#181c1a]/95 border border-[var(--line)] px-3 py-1 text-xs italic text-[var(--muted)] shadow-2xs">
                       {selected.isMed ? selected.nome : selected.first} está digitando...
                     </div>
                   )}
@@ -2626,10 +2713,10 @@ export function SimulatorView({
                         {(scheduledMsgs[selected.id] || []).map((item) => (
                           <div
                             key={item.id}
-                            className="rounded-lg border border-[#86efac] bg-[#f0fdf4] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] text-[#14532d]"
+                            className="rounded-lg border border-[#86efac] bg-[#f0fdf4] dark:border-[#1c593c] dark:bg-[#0d261a] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] text-[#14532d] dark:text-[#bbf7d0]"
                           >
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <Clock className="h-3.5 w-3.5 text-[#16a34a] shrink-0" />
+                              <Clock className="h-3.5 w-3.5 text-[#16a34a] dark:text-[#4ade80] shrink-0" />
                               <span className="font-semibold font-mono-num shrink-0">
                                 {item.dateBr} {item.time}
                               </span>
@@ -2647,7 +2734,7 @@ export function SimulatorView({
                                 type="button"
                                 onClick={() => handleCancelScheduled(item.id)}
                                 title="Cancelar agendamento"
-                                className="h-5 w-5 rounded hover:bg-[#dcfce7] grid place-items-center text-[#15803d]"
+                                className="h-5 w-5 rounded hover:bg-[#dcfce7] dark:hover:bg-[#143d2a] grid place-items-center text-[#15803d] dark:text-[#4ade80]"
                               >
                                 <X className="h-3 w-3" />
                               </button>
@@ -2763,21 +2850,21 @@ export function SimulatorView({
                           onClick={() => setChannelMenuOpen((o) => !o)}
                           className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
                             composerChannel === 'Nota Interna'
-                              ? 'border-[#eab308] bg-[#fef9c3] text-[#854d0e]'
-                              : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)]'
+                              ? 'border-[#eab308] bg-[#fef9c3] text-[#854d0e] dark:border-[#854d0e] dark:bg-[#2a220e] dark:text-[#fde68a]'
+                              : 'border-[var(--line)] bg-[var(--surface)] dark:bg-[#141816] text-[var(--ink)] hover:border-[var(--accent)]'
                           }`}
                         >
                           {composerChannel === 'Nota Interna' ? (
-                            <FileText className="h-3.5 w-3.5 text-[#a16207]" />
+                            <FileText className="h-3.5 w-3.5 text-[#a16207] dark:text-[#facc15]" />
                           ) : (
-                            <MessageSquare className="h-3.5 w-3.5 text-[#16a34a]" />
+                            <MessageSquare className="h-3.5 w-3.5 text-[#16a34a] dark:text-[#4ade80]" />
                           )}
                           <span>{composerChannel}</span>
                           <ChevronDown className="h-3 w-3 text-[var(--muted)]" />
                         </button>
 
                         {composerChannel === 'Nota Interna' && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#a16207]">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#a16207] dark:text-[#facc15]">
                             <Lock className="h-3 w-3" />
                             Visível só para a equipe
                           </span>
@@ -2794,7 +2881,7 @@ export function SimulatorView({
                             }}
                             className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--surface-2)] flex items-center gap-2 font-medium"
                           >
-                            <MessageSquare className="h-3.5 w-3.5 text-[#16a34a]" />
+                            <MessageSquare className="h-3.5 w-3.5 text-[#16a34a] dark:text-[#4ade80]" />
                             Whatsapp
                           </button>
                           <button
@@ -2805,7 +2892,7 @@ export function SimulatorView({
                             }}
                             className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--surface-2)] flex items-center gap-2 font-medium"
                           >
-                            <FileText className="h-3.5 w-3.5 text-[#ca8a04]" />
+                            <FileText className="h-3.5 w-3.5 text-[#ca8a04] dark:text-[#facc15]" />
                             Nota Interna
                           </button>
                         </div>
@@ -2827,8 +2914,8 @@ export function SimulatorView({
                     <div
                       className={`rounded-xl border overflow-visible transition-colors ${
                         composerChannel === 'Nota Interna'
-                          ? 'border-[#eab308]/80 bg-[#fefce8] focus-within:border-[#ca8a04]'
-                          : 'border-[var(--line)] bg-white focus-within:border-[var(--accent)]'
+                          ? 'border-[#eab308]/80 bg-[#fefce8] focus-within:border-[#ca8a04] dark:border-[#854d0e]/80 dark:bg-[#221c0c] dark:focus-within:border-[#eab308]'
+                          : 'border-[var(--line)] bg-white focus-within:border-[var(--accent)] dark:bg-[#101412] dark:border-[#222825] dark:focus-within:border-[#1ea866]'
                       }`}
                     >
                       <textarea
@@ -2972,7 +3059,7 @@ export function SimulatorView({
                             }
                             className={`h-7 w-7 rounded-lg grid place-items-center transition-colors ${
                               composerChannel === 'Nota Interna'
-                                ? 'bg-[#f0fdf4] text-[#0e5a36] ring-1 ring-[#16a34a]/35'
+                                ? 'bg-[#f0fdf4] text-[#0e5a36] ring-1 ring-[#16a34a]/35 dark:bg-[#0d3b2b] dark:text-[#34d399] dark:ring-[#1ea866]/40'
                                 : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
                             }`}
                           >
@@ -2996,7 +3083,7 @@ export function SimulatorView({
                             title="Agendar mensagem"
                             className={`h-7 w-7 rounded-lg grid place-items-center transition-colors relative ${
                               scheduleMenuOpen || (scheduledMsgs[selected.id] || []).length > 0
-                                ? 'bg-[#f0fdf4] text-[#0e5a36] ring-1 ring-[#16a34a]/35'
+                                ? 'bg-[#f0fdf4] text-[#0e5a36] ring-1 ring-[#16a34a]/35 dark:bg-[#0d3b2b] dark:text-[#34d399] dark:ring-[#1ea866]/40'
                                 : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
                             }`}
                           >
@@ -3033,8 +3120,8 @@ export function SimulatorView({
                             }}
                             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                               composerChannel === 'Nota Interna'
-                                ? 'bg-[#fef08a] text-[#713f12] hover:bg-[#fde047]'
-                                : 'text-[#15803d] hover:bg-[#dcfce7]'
+                                ? 'bg-[#fef08a] text-[#713f12] hover:bg-[#fde047] dark:bg-[#854d0e] dark:text-[#fef08a] dark:hover:bg-[#a16207]'
+                                : 'text-[#15803d] hover:bg-[#dcfce7] dark:text-[#e2ece7] dark:hover:bg-[#19211d]'
                             }`}
                           >
                             <span>{composerChannel === 'Nota Interna' ? 'Salvar nota' : 'Enviar'}</span>
@@ -3049,13 +3136,13 @@ export function SimulatorView({
             ) : (
               <div className="flex-1 chat-doodle-bg relative flex flex-col items-center justify-center p-8 text-center">
                 <div className="flex items-center -space-x-3 mb-4">
-                  <div className="h-12 w-12 rounded-full border-2 border-white bg-[#d2f0da] text-[#146c3b] font-bold text-sm grid place-items-center shadow-sm">
+                  <div className="h-12 w-12 rounded-full border-2 border-white dark:border-[#0c0f0e] bg-[#d2f0da] text-[#146c3b] font-bold text-sm grid place-items-center shadow-sm">
                     AV
                   </div>
-                  <div className="h-14 w-14 rounded-full border-2 border-white bg-[#e8dcc8] text-[#6b4f26] font-bold text-base grid place-items-center shadow-md z-10">
+                  <div className="h-14 w-14 rounded-full border-2 border-white dark:border-[#0c0f0e] bg-[#e8dcc8] text-[#6b4f26] font-bold text-base grid place-items-center shadow-md z-10">
                     MP
                   </div>
-                  <div className="h-12 w-12 rounded-full border-2 border-white bg-[#dbe8fa] text-[#1f5fae] font-bold text-sm grid place-items-center shadow-sm">
+                  <div className="h-12 w-12 rounded-full border-2 border-white dark:border-[#0c0f0e] bg-[#dbe8fa] text-[#1f5fae] font-bold text-sm grid place-items-center shadow-sm">
                     GD
                   </div>
                 </div>
@@ -3212,7 +3299,7 @@ export function SimulatorView({
                           <div className="p-3.5 space-y-2.5">
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="relative h-10 w-10 rounded-full bg-[#d1fae5] text-[#15803d] font-bold text-xs grid place-items-center shrink-0">
+                                <div className="relative h-10 w-10 rounded-full bg-[#d1fae5] text-[#15803d] dark:bg-[#0d3b2b] dark:text-[#34d399] font-bold text-xs grid place-items-center shrink-0">
                                   {initials(selected.nome)}
                                   <span
                                     title="WhatsApp conectado"
@@ -3313,7 +3400,7 @@ export function SimulatorView({
                             {/* Tags Row (Neutral Gray Pill + Dropdown + Green Dashed + Button) */}
                             <div className="flex items-center flex-wrap gap-1.5 relative">
                               {primaryTag && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-[#f8fafc] px-2.5 py-0.5 text-[11px] font-medium text-[#334155] max-w-[165px]">
+                                <span className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-[#f8fafc] text-[#334155] dark:border-[#2a322d] dark:bg-[#171c19] dark:text-[#d5ded9] px-2.5 py-0.5 text-[11px] font-medium max-w-[165px]">
                                   <span className="truncate">{primaryTag}</span>
                                   <button
                                     type="button"
@@ -3324,7 +3411,7 @@ export function SimulatorView({
                                         [selected.id]: activeTags.filter((_, idx) => idx !== 0),
                                       }))
                                     }
-                                    className="text-[#64748b] hover:text-[#0f172a] shrink-0"
+                                    className="text-[#64748b] hover:text-[#0f172a] dark:text-[#8b9590] dark:hover:text-[#eef3f0] shrink-0"
                                   >
                                     <X className="h-3 w-3" />
                                   </button>
@@ -3336,7 +3423,7 @@ export function SimulatorView({
                                   <button
                                     type="button"
                                     onClick={() => setTagDropdownOpen((o) => !o)}
-                                    className="inline-flex items-center gap-0.5 rounded-full border border-[#cbd5e1] bg-[#f8fafc] px-2 py-0.5 text-[11px] font-semibold text-[#334155] hover:text-[var(--ink)]"
+                                    className="inline-flex items-center gap-0.5 rounded-full border border-[#cbd5e1] bg-[#f8fafc] text-[#334155] dark:border-[#2a322d] dark:bg-[#171c19] dark:text-[#d5ded9] px-2 py-0.5 text-[11px] font-semibold hover:text-[var(--ink)]"
                                   >
                                     <span>+{extraTags.length}</span>
                                     <ChevronDown className="h-3 w-3" />
@@ -3375,7 +3462,7 @@ export function SimulatorView({
                                 onClick={() => setTagInputOpen((o) => !o)}
                                 title="Adicionar tag"
                                 aria-label="Adicionar tag"
-                                className="h-6 w-6 rounded-full border border-dashed border-[#15803d] text-[#15803d] grid place-items-center hover:bg-[#dcfce7] transition-colors"
+                                className="h-6 w-6 rounded-full border border-dashed border-[#15803d] text-[#15803d] hover:bg-[#dcfce7] dark:border-[#1ea866] dark:text-[#34d399] dark:hover:bg-[#0d3b2b] grid place-items-center transition-colors"
                               >
                                 <Plus className="h-3.5 w-3.5" />
                               </button>
@@ -3674,15 +3761,15 @@ export function SimulatorView({
                                   selected.notas.map((n) => (
                                     <div
                                       key={n.id}
-                                      className="rounded-xl border border-[#fed7aa] bg-[#fff7ed] p-3 space-y-2 text-xs"
+                                      className="rounded-xl border border-[#fed7aa] bg-[#fff7ed] dark:border-[#5c3618] dark:bg-[#24180f] p-3 space-y-2 text-xs"
                                     >
                                       <div className="flex items-start justify-between gap-2">
                                         <div className="flex items-center gap-2 min-w-0">
-                                          <div className="h-7 w-7 rounded-full bg-[#fed7aa] text-[#9a3412] font-bold text-[10px] grid place-items-center shrink-0">
+                                          <div className="h-7 w-7 rounded-full bg-[#fed7aa] text-[#9a3412] dark:bg-[#4a2c15] dark:text-[#fdba74] font-bold text-[10px] grid place-items-center shrink-0">
                                             {initials(assignedAgent)}
                                           </div>
                                           <div className="min-w-0">
-                                            <strong className="text-[#c2410c] font-semibold block truncate">
+                                            <strong className="text-[#c2410c] dark:text-[#fb923c] font-semibold block truncate">
                                               {assignedAgent}
                                             </strong>
                                             <span className="text-[11px] text-[var(--muted)] block truncate">
@@ -3704,7 +3791,7 @@ export function SimulatorView({
                                       )}
 
                                       <div className="flex items-center justify-between text-[11px]">
-                                        <span className="inline-flex items-center gap-1 text-[#c2410c] font-medium">
+                                        <span className="inline-flex items-center gap-1 text-[#c2410c] dark:text-[#fb923c] font-medium">
                                           <Globe className="h-3 w-3" />
                                           <span>Público</span>
                                         </span>
@@ -3720,11 +3807,11 @@ export function SimulatorView({
                                   systemNotes.map((sn) => (
                                     <div
                                       key={sn.id}
-                                      className="rounded-xl border border-[#c7d2fe]/70 bg-[#f8fafc] p-3 space-y-2 text-xs"
+                                      className="rounded-xl border border-[#c7d2fe]/70 bg-[#f8fafc] dark:border-[#26333d] dark:bg-[#12171b] p-3 space-y-2 text-xs"
                                     >
                                       <div className="flex items-center justify-between gap-2">
                                         <div className="flex items-center gap-2 min-w-0">
-                                          <div className="h-7 w-7 rounded-full bg-[#e2e8f0] text-[#64748b] grid place-items-center shrink-0">
+                                          <div className="h-7 w-7 rounded-full bg-[#e2e8f0] text-[#64748b] dark:bg-[#1e262d] dark:text-[#94a3b8] grid place-items-center shrink-0">
                                             <Monitor className="h-3.5 w-3.5" />
                                           </div>
                                           <strong className="text-[var(--ink)] font-semibold truncate">
@@ -4206,7 +4293,7 @@ export function SimulatorView({
                                     <button
                                       type="button"
                                       onClick={() => onToast('Comprovante de pagamento aberto.')}
-                                      className="aspect-square rounded-xl border border-[var(--line)] overflow-hidden bg-white p-1.5 flex flex-col justify-between text-left hover:border-[#0e5a36]"
+                                      className="aspect-square rounded-xl border border-[var(--line)] overflow-hidden bg-white dark:bg-[#141816] p-1.5 flex flex-col justify-between text-left hover:border-[#0e5a36]"
                                     >
                                       <div className="h-4 w-full rounded-xs bg-[#0369a1] text-[7px] text-white font-bold px-1 flex items-center">
                                         PIX
@@ -4219,11 +4306,11 @@ export function SimulatorView({
                                     <button
                                       type="button"
                                       onClick={() => onToast('Comprovante bancário aberto.')}
-                                      className="aspect-square rounded-xl border border-[var(--line)] overflow-hidden bg-white p-1.5 flex flex-col justify-center gap-1 hover:border-[#0e5a36]"
+                                      className="aspect-square rounded-xl border border-[var(--line)] overflow-hidden bg-white dark:bg-[#141816] p-1.5 flex flex-col justify-center gap-1 hover:border-[#0e5a36]"
                                     >
-                                      <div className="h-2.5 w-full rounded-xs bg-[#e0e7ff]" />
-                                      <div className="h-1.5 w-3/4 rounded-xs bg-[#f1f5f9]" />
-                                      <div className="h-1.5 w-1/2 rounded-xs bg-[#f1f5f9]" />
+                                      <div className="h-2.5 w-full rounded-xs bg-[#e0e7ff] dark:bg-[#1e293b]" />
+                                      <div className="h-1.5 w-3/4 rounded-xs bg-[#f1f5f9] dark:bg-[#232a26]" />
+                                      <div className="h-1.5 w-1/2 rounded-xs bg-[#f1f5f9] dark:bg-[#232a26]" />
                                     </button>
 
                                     <button
@@ -4237,7 +4324,7 @@ export function SimulatorView({
                                     <button
                                       type="button"
                                       onClick={() => onToast('Foto da caixa TriStar entregue.')}
-                                      className="aspect-square rounded-xl border border-[#b48a5a]/40 bg-[#d6b388]/30 p-1.5 flex flex-col items-center justify-center text-[9px] font-bold text-[#6b4423] hover:border-[#0e5a36]"
+                                      className="aspect-square rounded-xl border border-[#b48a5a]/40 bg-[#d6b388]/30 p-1.5 flex flex-col items-center justify-center text-[9px] font-bold text-[#6b4423] dark:text-[#e6c39a] hover:border-[#0e5a36]"
                                     >
                                       <span>TriStar ★</span>
                                       <span className="text-[8px] font-normal">Entrega</span>
@@ -4246,12 +4333,12 @@ export function SimulatorView({
                                     <button
                                       type="button"
                                       onClick={() => onToast('Extrato de horários da agenda.')}
-                                      className="aspect-square rounded-xl border border-[var(--line)] bg-white p-1.5 flex flex-col justify-between hover:border-[#0e5a36]"
+                                      className="aspect-square rounded-xl border border-[var(--line)] bg-white dark:bg-[#141816] p-1.5 flex flex-col justify-between hover:border-[#0e5a36]"
                                     >
                                       {[1, 2, 3, 4].map((n) => (
                                         <div key={n} className="flex items-center gap-1">
-                                          <span className="h-1.5 w-1.5 rounded-xs bg-[#1e293b]" />
-                                          <span className="h-1 flex-1 bg-[#e2e8f0]" />
+                                          <span className="h-1.5 w-1.5 rounded-xs bg-[#1e293b] dark:bg-[#6ee7b7]" />
+                                          <span className="h-1 flex-1 bg-[#e2e8f0] dark:bg-[#232a26]" />
                                         </div>
                                       ))}
                                     </button>
@@ -4259,12 +4346,12 @@ export function SimulatorView({
                                     <button
                                       type="button"
                                       onClick={() => onToast('Receita / Orçamento ClickCannabis.')}
-                                      className="aspect-square rounded-xl border border-[var(--line)] bg-white p-1.5 flex flex-col justify-between hover:border-[#0e5a36]"
+                                      className="aspect-square rounded-xl border border-[var(--line)] bg-white dark:bg-[#141816] p-1.5 flex flex-col justify-between hover:border-[#0e5a36]"
                                     >
                                       <div className="h-3 w-full rounded-xs bg-[#14532d]" />
                                       <div className="space-y-0.5">
-                                        <div className="h-1 w-full bg-[#cbd5e1]" />
-                                        <div className="h-1 w-2/3 bg-[#cbd5e1]" />
+                                        <div className="h-1 w-full bg-[#cbd5e1] dark:bg-[#232a26]" />
+                                        <div className="h-1 w-2/3 bg-[#cbd5e1] dark:bg-[#232a26]" />
                                       </div>
                                     </button>
 
@@ -4365,24 +4452,24 @@ export function SimulatorView({
                           {crmSubView === 'home' && (
                             <div className="p-3.5 space-y-3.5">
                               {/* Illustration Banner */}
-                              <div className="rounded-2xl border border-[var(--line)]/60 bg-[#f8fafc] px-4 py-6 text-center space-y-2.5">
-                                <span className="inline-block rounded-lg bg-[#111827] text-white text-[10px] font-semibold px-2.5 py-1 shadow-xs">
+                              <div className="rounded-2xl border border-[var(--line)]/60 bg-[#f8fafc] dark:bg-[#121715] px-4 py-6 text-center space-y-2.5">
+                                <span className="inline-block rounded-lg bg-[#111827] dark:bg-[#1f2622] text-white text-[10px] font-semibold px-2.5 py-1 shadow-xs">
                                   Tudo do CRM aqui
                                 </span>
                                 <div className="flex items-center justify-center gap-2">
-                                  <span className="h-9 w-9 rounded-xl bg-white border border-[var(--line)]/60 grid place-items-center text-[var(--muted)]">
+                                  <span className="h-9 w-9 rounded-xl bg-white dark:bg-[#181f1b] border border-[var(--line)]/60 grid place-items-center text-[var(--muted)]">
                                     <Calendar className="h-4 w-4" />
                                   </span>
-                                  <span className="h-9 w-9 rounded-xl bg-white border border-[var(--line)]/60 grid place-items-center text-[var(--muted)]">
+                                  <span className="h-9 w-9 rounded-xl bg-white dark:bg-[#181f1b] border border-[var(--line)]/60 grid place-items-center text-[var(--muted)]">
                                     <ClipboardList className="h-4 w-4" />
                                   </span>
                                   <span className="h-12 w-12 rounded-2xl bg-[#15803d] text-white grid place-items-center shadow-md">
                                     <Sparkles className="h-5 w-5" />
                                   </span>
-                                  <span className="h-9 w-9 rounded-xl bg-white border border-[var(--line)]/60 grid place-items-center text-[var(--muted)]">
+                                  <span className="h-9 w-9 rounded-xl bg-white dark:bg-[#181f1b] border border-[var(--line)]/60 grid place-items-center text-[var(--muted)]">
                                     <Coins className="h-4 w-4" />
                                   </span>
-                                  <span className="h-9 w-9 rounded-xl bg-white border border-[var(--line)]/60 grid place-items-center text-[var(--muted)]">
+                                  <span className="h-9 w-9 rounded-xl bg-white dark:bg-[#181f1b] border border-[var(--line)]/60 grid place-items-center text-[var(--muted)]">
                                     <Star className="h-4 w-4" />
                                   </span>
                                 </div>
@@ -4405,7 +4492,7 @@ export function SimulatorView({
                               >
                                 <div className="flex items-center justify-between gap-2">
                                   <div className="flex items-center gap-2.5">
-                                    <span className="h-8 w-8 rounded-lg bg-[#ecfdf5] text-[#0e5a36] grid place-items-center">
+                                    <span className="h-8 w-8 rounded-lg bg-[#ecfdf5] text-[#0e5a36] dark:bg-[#0d3b2b] dark:text-[#34d399] grid place-items-center">
                                       <Coins className="h-4 w-4" />
                                     </span>
                                     <strong className="text-sm font-bold text-[var(--ink)]">
@@ -4427,7 +4514,7 @@ export function SimulatorView({
                               >
                                 <div className="flex items-center justify-between gap-2">
                                   <div className="flex items-center gap-2.5">
-                                    <span className="h-8 w-8 rounded-lg bg-[#ecfdf5] text-[#0e5a36] grid place-items-center">
+                                    <span className="h-8 w-8 rounded-lg bg-[#ecfdf5] text-[#0e5a36] dark:bg-[#0d3b2b] dark:text-[#34d399] grid place-items-center">
                                       <ClipboardList className="h-4 w-4" />
                                     </span>
                                     <strong className="text-sm font-bold text-[var(--ink)]">
@@ -4561,7 +4648,7 @@ export function SimulatorView({
                                             ? 'Em andamento'
                                             : selected.status || 'Em andamento',
                                         toneClass:
-                                          'bg-[#e0f2fe] text-[#0369a1] border border-[#bae6fd]',
+                                          'bg-[#e0f2fe] text-[#0369a1] border border-[#bae6fd] dark:bg-[#092930] dark:text-[#22d3ee] dark:border-[#134e5a]',
                                         medico: selected.isMed ? 'Marden Philipe Medeiros Silva' : selected.medico,
                                         dataHora: `${dateBr} às ${selected.hora}`,
                                         paid: selected.status === 'Confirmada',
@@ -4570,7 +4657,7 @@ export function SimulatorView({
                                         id: `283${String(10 + (numSeed % 89))}`,
                                         status: 'Realizada',
                                         toneClass:
-                                          'bg-[#dcfce7] text-[#15803d] border border-[#bbf7d0]',
+                                          'bg-[#dcfce7] text-[#15803d] border border-[#bbf7d0] dark:bg-[#0d2e20] dark:text-[#34d399] dark:border-[#1b5e3f]',
                                         medico: 'Douglas Antônio Bissani',
                                         dataHora: '29/09/2026 às 09:40',
                                         paid: true,
@@ -4776,8 +4863,8 @@ export function SimulatorView({
                                         <span
                                           className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                                             orc.status === 'Confirmado'
-                                              ? 'bg-[#dcfce7] text-[#15803d] border border-[#bbf7d0]'
-                                              : 'bg-[#fef3c7] text-[#b45309] border border-[#fde68a]'
+                                              ? 'bg-[#dcfce7] text-[#15803d] border border-[#bbf7d0] dark:bg-[#0d2e20] dark:text-[#34d399] dark:border-[#1b5e3f]'
+                                              : 'bg-[#fef3c7] text-[#b45309] border border-[#fde68a] dark:bg-[#2b2009] dark:text-[#eab308] dark:border-[#664912]'
                                           }`}
                                         >
                                           {orc.status}
@@ -4816,7 +4903,7 @@ export function SimulatorView({
                                         onClick={() =>
                                           setExpandedOrcId(isExp ? null : orc.id)
                                         }
-                                        className="w-full pt-1 text-center text-xs font-bold text-[#0e5a36] hover:underline inline-flex items-center justify-center gap-1"
+                                        className="w-full pt-1 text-center text-xs font-bold text-[#0e5a36] dark:text-[#34d399] hover:underline inline-flex items-center justify-center gap-1"
                                       >
                                         <span>{isExp ? 'Recolher detalhes' : 'Mais detalhes'}</span>
                                         <ExternalLink className="h-3 w-3" />
@@ -4860,7 +4947,7 @@ export function SimulatorView({
                     onClick={() => setRightCollapsed(false)}
                     title="Expandir painel lateral"
                     aria-label="Expandir painel lateral"
-                    className="h-8 w-8 rounded-lg border border-[#16a34a]/40 bg-[#f0fdf4] text-[#15803d] hover:bg-[#dcfce7] grid place-items-center transition-colors"
+                    className="h-8 w-8 rounded-lg border border-[#16a34a]/40 bg-[#f0fdf4] text-[#15803d] hover:bg-[#dcfce7] dark:border-[#175e45] dark:bg-[#0d3b2b] dark:text-[#34d399] grid place-items-center transition-colors"
                   >
                     <PanelRightOpen className="h-4 w-4" />
                   </button>
@@ -4892,7 +4979,7 @@ export function SimulatorView({
                       }}
                       className={`h-8 w-8 rounded-lg grid place-items-center transition-colors ${
                         isActive
-                          ? 'bg-[#0e5a36] text-white shadow-xs'
+                          ? 'bg-[#0e5a36] text-white dark:bg-[#0d3b2b] dark:text-[#34d399] dark:border dark:border-[#175e45] shadow-xs'
                           : 'border border-[var(--line)] text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
                       }`}
                     >
@@ -4915,7 +5002,7 @@ export function SimulatorView({
                   setRightRailTab('crm');
                   setCrmSubView('home');
                 }}
-                className="h-9 w-9 rounded-full bg-[#14532d] text-white shadow-md grid place-items-center hover:brightness-110 font-bold text-sm"
+                className="h-9 w-9 rounded-full bg-[#14532d] dark:bg-[#157347] text-white shadow-md grid place-items-center hover:brightness-110 font-bold text-sm"
               >
                 ✳
               </button>

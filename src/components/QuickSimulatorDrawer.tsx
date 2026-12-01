@@ -12,7 +12,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { PHASE_TXT, SCRIPT_CONF, TRAIN_DEPTS } from '../data/defaults';
+import { PHASE_TXT, resolveScriptedReply, TRAIN_DEPTS } from '../data/defaults';
 import type {
   PatientCase,
   PortalConfig,
@@ -44,6 +44,7 @@ interface QuickSimulatorDrawerProps {
   patients: PatientCase[];
   setPatients: React.Dispatch<React.SetStateAction<PatientCase[]>>;
   aiConfigured: boolean;
+  reciclagemUnlocked?: boolean;
   activeCollaborator: string;
   summary: TraineeSummary;
   onOpenFullSimulator: (deptKey: string, patientId: string) => void;
@@ -72,6 +73,7 @@ export function QuickSimulatorDrawer({
   patients,
   setPatients,
   aiConfigured,
+  reciclagemUnlocked = true,
   activeCollaborator,
   summary,
   onOpenFullSimulator,
@@ -99,10 +101,16 @@ export function QuickSimulatorDrawer({
     setUseAiMode(aiConfigured);
   }, [aiConfigured]);
 
+  const isHardPatient = (p: PatientCase) =>
+    p.key === 'reciclagem_hard' || p.nivel === 'Avançado (Reciclagem)';
+  const accessiblePatients = reciclagemUnlocked
+    ? patients
+    : patients.filter((p) => !isHardPatient(p));
+
   useEffect(() => {
     if (!open) return;
     if (initialPatientId) {
-      const target = patients.find((p) => p.id === initialPatientId);
+      const target = accessiblePatients.find((p) => p.id === initialPatientId);
       if (target) {
         setDeptKeyState(target.key);
         setPatientId(target.id);
@@ -110,20 +118,25 @@ export function QuickSimulatorDrawer({
         return;
       }
     }
-    const targetDept = initialDeptKey || deptKeyState || 'geral';
+    const requestedDept = initialDeptKey || deptKeyState || 'geral';
+    const targetDept =
+      requestedDept === 'reciclagem_hard' && !reciclagemUnlocked ? 'geral' : requestedDept;
     setDeptKeyState(targetDept);
-    const first = patients.find((p) => p.key === targetDept) || patients[0];
+    const first = accessiblePatients.find((p) => p.key === targetDept) || accessiblePatients[0];
     if (first) {
       setPatientId(first.id);
     }
     setEvalFeedback(null);
-  }, [open, initialDeptKey, initialPatientId]);
+  }, [open, initialDeptKey, initialPatientId, reciclagemUnlocked]);
 
-  const deptPatients = patients.filter((p) => p.key === deptKeyState);
+  const deptPatients =
+    deptKeyState === 'reciclagem_hard' && !reciclagemUnlocked
+      ? []
+      : accessiblePatients.filter((p) => p.key === deptKeyState);
   const selected =
-    patients.find((p) => p.id === patientId && p.key === deptKeyState) ||
+    deptPatients.find((p) => p.id === patientId) ||
     deptPatients[0] ||
-    patients[0] ||
+    (deptKeyState === 'reciclagem_hard' && !reciclagemUnlocked ? null : accessiblePatients[0]) ||
     null;
 
   useEffect(() => {
@@ -156,27 +169,8 @@ export function QuickSimulatorDrawer({
   const getScriptedReply = (
     p: PatientCase
   ): { text: string; nextIdx: Record<string, number>; isLast: boolean } => {
-    const idxMap = { ...(p.scriptIdx || {}) };
-    if (p.key === 'confirmacao' || (SCRIPT_CONF[p.sc.id || ''] && !p.sc.replies)) {
-      const sc = SCRIPT_CONF[p.sc.id || ''] || SCRIPT_CONF.tranquilo;
-      const key = p.fase;
-      const arr = sc[key]?.length ? sc[key] : sc.livre;
-      const next = (idxMap[key] ?? -1) + 1;
-      idxMap[key] = next;
-      return {
-        text: next < arr.length ? arr[next] : sc.livre[0] || 'Ok, obrigado!',
-        nextIdx: idxMap,
-        isLast: next >= arr.length - 1,
-      };
-    }
-    const arr = p.sc.replies || ['Ok, obrigado!'];
-    const next = (idxMap.r ?? -1) + 1;
-    idxMap.r = next;
-    return {
-      text: arr[Math.min(next, arr.length - 1)],
-      nextIdx: idxMap,
-      isLast: next >= arr.length - 1,
-    };
+    const lastOp = [...p.msgs].reverse().find((m) => m.from === 'op')?.text || '';
+    return resolveScriptedReply(p, lastOp, cfg.roteiroCustom || []);
   };
 
   const triggerPatientReply = async (targetCase: PatientCase, operatorClosed = false) => {
@@ -206,6 +200,8 @@ export function QuickSimulatorDrawer({
               hora: targetCase.hora,
               medico: targetCase.medico,
               scenarioDesc: targetCase.sc.desc,
+              origem: targetCase.origem,
+              nivel: targetCase.nivel,
             },
             history: targetCase.msgs.map((m) => ({ from: m.from, text: m.text })),
             phaseText: targetCase.key === 'confirmacao' ? PHASE_TXT[targetCase.fase] : '',
@@ -643,19 +639,28 @@ export function QuickSimulatorDrawer({
             value={deptKeyState}
             onChange={(e) => {
               const nextKey = e.target.value;
+              if (nextKey === 'reciclagem_hard' && !reciclagemUnlocked) {
+                onToast(
+                  'Simulados Difíceis bloqueados com cadeado. Aguarde a liberação pela Administração.'
+                );
+                return;
+              }
               setDeptKeyState(nextKey);
-              const first = patients.find((p) => p.key === nextKey);
+              const first = accessiblePatients.find((p) => p.key === nextKey);
               if (first) setPatientId(first.id);
               setEvalFeedback(null);
             }}
             aria-label="Subsetor do simulador rápido"
             className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)]"
           >
-            {TRAIN_DEPTS.map((d) => (
-              <option key={d.key} value={d.key}>
-                {d.nome}
-              </option>
-            ))}
+            {TRAIN_DEPTS.map((d) => {
+              const isLockedDept = d.key === 'reciclagem_hard' && !reciclagemUnlocked;
+              return (
+                <option key={d.key} value={d.key} disabled={isLockedDept}>
+                  {isLockedDept ? `🔒 ${d.nome} (Bloqueado)` : d.nome}
+                </option>
+              );
+            })}
           </select>
 
           <select
@@ -669,6 +674,11 @@ export function QuickSimulatorDrawer({
           >
             {deptPatients.map((p) => (
               <option key={p.id} value={p.id}>
+                {p.origem === 'Reclame Aqui'
+                  ? '[Reclame Aqui] '
+                  : p.critico
+                    ? '[Crítico] '
+                    : ''}
                 {p.nome} · {p.hora} ({p.atend})
               </option>
             ))}
@@ -722,7 +732,22 @@ export function QuickSimulatorDrawer({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                {selected.origem === 'Reclame Aqui' && (
+                  <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-rose-500/15 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300 border border-rose-500/30">
+                    Reclame Aqui
+                  </span>
+                )}
+                {selected.critico && selected.origem !== 'Reclame Aqui' && (
+                  <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-orange-500/15 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300 border border-orange-500/30">
+                    Caso Crítico
+                  </span>
+                )}
+                {selected.nivel === 'Avançado (Reciclagem)' && (
+                  <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 border border-amber-500/30">
+                    Difícil
+                  </span>
+                )}
                 <StatusBadge tone={getConsultationTone(selected.status)}>
                   {selected.status}
                 </StatusBadge>
@@ -1010,8 +1035,20 @@ export function QuickSimulatorDrawer({
             )}
           </>
         ) : (
-          <div className="p-8 text-center text-sm text-[var(--muted)]">
-            Nenhum atendimento disponível para simulação.
+          <div className="p-8 text-center text-sm text-[var(--muted)] space-y-2">
+            {deptKeyState === 'reciclagem_hard' && !reciclagemUnlocked ? (
+              <>
+                <Lock className="h-6 w-6 mx-auto text-amber-600" />
+                <p className="font-semibold text-[var(--ink)]">
+                  Simulados Difíceis bloqueados com cadeado
+                </p>
+                <p className="text-xs">
+                  Apenas a Administração pode liberar a Reciclagem e os casos difíceis para este perfil.
+                </p>
+              </>
+            ) : (
+              'Nenhum atendimento disponível para simulação.'
+            )}
           </div>
         )}
       </aside>

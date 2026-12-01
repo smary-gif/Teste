@@ -22,6 +22,7 @@ import {
   DEFAULT_LEADERSHIP,
   EQUIPE,
   OFFICIAL_SUBSETORES_VERSION,
+  TRAIN_DEPTS,
 } from '../data/defaults';
 import { OFFICIAL_VIDEO_VERSION, SUBSECTOR_VIDEOS } from '../data/subsectorVideos';
 import type {
@@ -29,6 +30,7 @@ import type {
   EditableVideoScene,
   EditableVideoScript,
   PortalConfig,
+  RoteiroRule,
 } from '../types';
 import { cloneData } from '../utils/helpers';
 import { VoiceConfigPanel } from './VoiceConfigPanel';
@@ -360,6 +362,14 @@ export function AdminView({
       cmd: a.cmd.trim().startsWith('/') ? a.cmd.trim() : `/${a.cmd.trim()}`,
       texto: a.texto,
     }));
+    cleaned.roteiroCustom = (cleaned.roteiroCustom || [])
+      .map((r) => ({
+        id: r.id || `rot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        setor: (r.setor || 'todos').trim(),
+        gatilho: r.gatilho.trim(),
+        resposta: r.resposta.trim(),
+      }))
+      .filter((r) => r.gatilho && r.resposta);
     if (!cleaned.filtroDepartamentos.includes('Todos')) {
       cleaned.filtroDepartamentos.unshift('Todos');
     }
@@ -431,7 +441,7 @@ export function AdminView({
           [
             { key: 'geral', label: 'Geral, Liderança & Equipe', icon: Users },
             { key: 'deptos', label: 'Departamentos, Guia 4.1–4.4 & Subsetores', icon: FolderUp },
-            { key: 'templates', label: 'Templates & Atalhos', icon: CheckCircle2 },
+            { key: 'templates', label: 'Templates, Atalhos & Roteiro Padrão', icon: CheckCircle2 },
             { key: 'videos', label: 'Vídeos & Áudios (Para todas)', icon: Video },
           ] as const
         ).map((item) => {
@@ -976,98 +986,220 @@ export function AdminView({
         </div>
       )}
 
-      {/* TAB 3: TEMPLATES & ATALHOS */}
+      {/* TAB 3: TEMPLATES, ATALHOS & ROTEIRO PADRÃO */}
       {tab === 'templates' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
-            <h2 className="text-base font-bold">Templates Meta / Automáticos</h2>
-            {(
-              [
-                ['agendamento', 'Template de Agendamento'],
-                ['lembrete7h', 'Lembrete das 07:00'],
-                ['lembrete2h', 'Lembrete 2 horas antes'],
-                ['acesso', 'Envio de link de acesso (10min antes)'],
-              ] as const
-            ).map(([field, label]) => (
-              <label key={field} className="block space-y-1 text-xs font-semibold text-[var(--muted)]">
-                <span>{label}</span>
-                <textarea
-                  rows={4}
-                  value={draft.templates[field]}
-                  onChange={(e) =>
-                    updateDraft((d) => ({
-                      ...d,
-                      templates: { ...d.templates, [field]: e.target.value },
-                    }))
-                  }
-                  className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] font-normal"
-                />
-              </label>
-            ))}
-          </section>
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
+              <h2 className="text-base font-bold">Templates Meta / Automáticos</h2>
+              {(
+                [
+                  ['agendamento', 'Template de Agendamento'],
+                  ['lembrete7h', 'Lembrete das 07:00'],
+                  ['lembrete2h', 'Lembrete 2 horas antes'],
+                  ['acesso', 'Envio de link de acesso (10min antes)'],
+                ] as const
+              ).map(([field, label]) => (
+                <label key={field} className="block space-y-1 text-xs font-semibold text-[var(--muted)]">
+                  <span>{label}</span>
+                  <textarea
+                    rows={4}
+                    value={draft.templates[field]}
+                    onChange={(e) =>
+                      updateDraft((d) => ({
+                        ...d,
+                        templates: { ...d.templates, [field]: e.target.value },
+                      }))
+                    }
+                    className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] font-normal"
+                  />
+                </label>
+              ))}
+            </section>
 
-          <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
-            <h2 className="text-base font-bold">Atalhos de mensagem</h2>
-            <p className="text-xs text-[var(--muted)]">
-              Use {'{$first_name}'} para inserir o primeiro nome do paciente.
-            </p>
-            <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
-              {draft.atalhos.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-2.5 space-y-2"
-                >
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={item.cmd}
+            <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
+              <h2 className="text-base font-bold">Atalhos de mensagem</h2>
+              <p className="text-xs text-[var(--muted)]">
+                Use {'{$first_name}'} para inserir o primeiro nome do paciente.
+              </p>
+              <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
+                {draft.atalhos.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-2.5 space-y-2"
+                  >
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={item.cmd}
+                        onChange={(e) =>
+                          updateDraft((d) => {
+                            d.atalhos[idx].cmd = e.target.value;
+                            return d;
+                          })
+                        }
+                        className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs font-mono-num"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateDraft((d) => {
+                            d.atalhos.splice(idx, 1);
+                            return d;
+                          })
+                        }
+                        className="text-xs font-semibold text-[var(--danger)] px-2"
+                      >
+                        Remover
+                      </button>
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={item.texto}
                       onChange={(e) =>
                         updateDraft((d) => {
-                          d.atalhos[idx].cmd = e.target.value;
+                          d.atalhos[idx].texto = e.target.value;
                           return d;
                         })
                       }
-                      className="flex-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs font-mono-num"
+                      className="w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-xs"
                     />
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  updateDraft((d) => {
+                    d.atalhos.push({ cmd: '/novo', texto: '' });
+                    return d;
+                  })
+                }
+                className="rounded-xl border border-[var(--line)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--accent)]"
+              >
+                Adicionar atalho
+              </button>
+            </section>
+          </div>
+
+          <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold">
+                  Alimentar Roteiro Padrão (Respostas Simuladas por Palavra-Chave)
+                </h2>
+                <p className="text-xs text-[var(--muted)] mt-0.5">
+                  Quando o simulador estiver no modo <strong>Roteiro Padrão</strong>, o paciente
+                  verifica estes gatilhos na mensagem da colaboradora antes de seguir a fala padrão.
+                  Use <code className="font-mono-num">{'{$nome}'}</code>,{' '}
+                  <code className="font-mono-num">{'{$first_name}'}</code>,{' '}
+                  <code className="font-mono-num">{'{$email}'}</code> ou{' '}
+                  <code className="font-mono-num">{'{medico}'}</code> e separe palavras-chave com{' '}
+                  <code className="font-mono-num">;</code>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  updateDraft((d) => {
+                    const nextRule: RoteiroRule = {
+                      id: `rot_${Date.now()}`,
+                      setor: 'todos',
+                      gatilho: 'palavra1; palavra2',
+                      resposta: '',
+                    };
+                    return {
+                      ...d,
+                      roteiroCustom: [...(d.roteiroCustom || []), nextRule],
+                    };
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] px-3 py-1.5 text-xs font-semibold hover:brightness-95 shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Nova regra no Roteiro
+              </button>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-3">
+              {(draft.roteiroCustom || []).map((rule, idx) => (
+                <div
+                  key={rule.id || idx}
+                  className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <select
+                      value={rule.setor}
+                      onChange={(e) =>
+                        updateDraft((d) => {
+                          const list = d.roteiroCustom ? [...d.roteiroCustom] : [];
+                          list[idx] = { ...list[idx], setor: e.target.value };
+                          return { ...d, roteiroCustom: list };
+                        })
+                      }
+                      aria-label="Setor da regra de roteiro"
+                      className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold"
+                    >
+                      <option value="todos">Todos os setores</option>
+                      <option value="critico">Somente casos Críticos (Trainee)</option>
+                      <option value="reclame_aqui">Somente casos Reclame Aqui</option>
+                      {TRAIN_DEPTS.map((dept) => (
+                        <option key={dept.key} value={dept.key}>
+                          {dept.nome}
+                        </option>
+                      ))}
+                    </select>
+
                     <button
                       type="button"
                       onClick={() =>
-                        updateDraft((d) => {
-                          d.atalhos.splice(idx, 1);
-                          return d;
-                        })
+                        updateDraft((d) => ({
+                          ...d,
+                          roteiroCustom: (d.roteiroCustom || []).filter((_, i) => i !== idx),
+                        }))
                       }
                       className="text-xs font-semibold text-[var(--danger)] px-2"
                     >
                       Remover
                     </button>
                   </div>
-                  <textarea
-                    rows={3}
-                    value={item.texto}
-                    onChange={(e) =>
-                      updateDraft((d) => {
-                        d.atalhos[idx].texto = e.target.value;
-                        return d;
-                      })
-                    }
-                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-xs"
-                  />
+
+                  <label className="block space-y-1 text-[11px] font-semibold text-[var(--muted)]">
+                    <span>Se a atendente escrever (separe gatilhos por ;)</span>
+                    <input
+                      type="text"
+                      value={rule.gatilho}
+                      placeholder="Ex.: cpf; comprovante; rastreio; /devido"
+                      onChange={(e) =>
+                        updateDraft((d) => {
+                          const list = d.roteiroCustom ? [...d.roteiroCustom] : [];
+                          list[idx] = { ...list[idx], gatilho: e.target.value };
+                          return { ...d, roteiroCustom: list };
+                        })
+                      }
+                      className="w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--ink)] font-normal"
+                    />
+                  </label>
+
+                  <label className="block space-y-1 text-[11px] font-semibold text-[var(--muted)]">
+                    <span>Resposta do paciente / médico simulado</span>
+                    <textarea
+                      rows={2}
+                      value={rule.resposta}
+                      placeholder="Escreva como o paciente deve reagir a essa fala..."
+                      onChange={(e) =>
+                        updateDraft((d) => {
+                          const list = d.roteiroCustom ? [...d.roteiroCustom] : [];
+                          list[idx] = { ...list[idx], resposta: e.target.value };
+                          return { ...d, roteiroCustom: list };
+                        })
+                      }
+                      className="w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--ink)] font-normal"
+                    />
+                  </label>
                 </div>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                updateDraft((d) => {
-                  d.atalhos.push({ cmd: '/novo', texto: '' });
-                  return d;
-                })
-              }
-              className="rounded-xl border border-[var(--line)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--accent)]"
-            >
-              Adicionar atalho
-            </button>
           </section>
         </div>
       )}

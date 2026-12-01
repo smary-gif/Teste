@@ -49,6 +49,8 @@ interface AdminMonitorModalProps {
   teamSubsectors: Record<string, string>;
   opsAccessOverrides: Record<string, 'unlocked' | 'locked'>;
   onToggleOpsAccess: (personName: string, nextUnlocked: boolean) => void;
+  reciclagemAccessOverrides?: Record<string, 'unlocked' | 'locked'>;
+  onToggleReciclagemAccess?: (personName: string, nextUnlocked: boolean) => void;
   onRefreshSync: () => Promise<void>;
   onGoView: (view: AppView) => void;
 }
@@ -74,6 +76,8 @@ export function AdminMonitorModal({
   teamSubsectors,
   opsAccessOverrides,
   onToggleOpsAccess,
+  reciclagemAccessOverrides = {},
+  onToggleReciclagemAccess,
   onRefreshSync,
   onGoView,
 }: AdminMonitorModalProps) {
@@ -106,6 +110,9 @@ export function AdminMonitorModal({
     return { unlocked: false, reason: 'Aguardando trilha ou reciclagem' };
   };
 
+  const isReciclagemUnlockedFor = (personName: string) =>
+    reciclagemAccessOverrides[canonicalPersonKey(personName)] === 'unlocked';
+
   const filteredList = useMemo(() => {
     const q = norm(search.trim());
     if (!q) return collaborators;
@@ -128,6 +135,7 @@ export function AdminMonitorModal({
   const selectedRec = computeReciclagemStatus(selectedRecRaw);
   const selectedCrono = cronoRecords[selectedName];
   const selectedLock = getTraineeLockStatus(selectedName);
+  const selectedRecUnlocked = isReciclagemUnlockedFor(selectedName);
   const selectedSub = getSubsector(selectedName);
 
   const cronoEntries = selectedCrono ? Object.entries(selectedCrono.subs || {}) : [];
@@ -243,6 +251,7 @@ export function AdminMonitorModal({
                 const sub = getSubsector(name);
                 const isSel = name === selectedName;
                 const lockInfo = getTraineeLockStatus(name);
+                const recUnlocked = isReciclagemUnlockedFor(name);
                 const { avg } = getAllGrades(name);
 
                 return (
@@ -275,20 +284,36 @@ export function AdminMonitorModal({
                         </span>
                       </div>
                     </div>
-                    <span
-                      title={lockInfo.reason}
-                      className={`mt-0.5 shrink-0 ${
-                        lockInfo.unlocked
-                          ? 'text-[var(--accent)]'
-                          : 'text-amber-600 dark:text-amber-300'
-                      }`}
-                    >
-                      {lockInfo.unlocked ? (
-                        <Unlock className="h-3.5 w-3.5" />
-                      ) : (
-                        <Lock className="h-3.5 w-3.5" />
-                      )}
-                    </span>
+                    <div className="flex items-center gap-1 mt-0.5 shrink-0">
+                      <span
+                        title={`Trainee: ${lockInfo.reason}`}
+                        className={
+                          lockInfo.unlocked
+                            ? 'text-[var(--accent)]'
+                            : 'text-amber-600 dark:text-amber-300'
+                        }
+                      >
+                        {lockInfo.unlocked ? (
+                          <Unlock className="h-3.5 w-3.5" />
+                        ) : (
+                          <Lock className="h-3.5 w-3.5" />
+                        )}
+                      </span>
+                      <span
+                        title={
+                          recUnlocked
+                            ? 'Reciclagem liberada pela ADM'
+                            : 'Reciclagem bloqueada com cadeado'
+                        }
+                        className={`text-[9px] font-bold px-1 py-0.5 rounded border ${
+                          recUnlocked
+                            ? 'border-[var(--accent)]/40 text-[var(--accent)] bg-[var(--accent-soft)]/50'
+                            : 'border-amber-500/35 text-amber-600 dark:text-amber-300'
+                        }`}
+                      >
+                        R
+                      </span>
+                    </div>
                   </button>
                 );
               })}
@@ -315,6 +340,9 @@ export function AdminMonitorModal({
                     <StatusBadge tone={selectedLock.unlocked ? 'ok' : 'warn'}>
                       {selectedLock.unlocked ? 'Trainee Liberado' : 'Trainee com Cadeado'}
                     </StatusBadge>
+                    <StatusBadge tone={selectedRecUnlocked ? 'ok' : 'warn'}>
+                      {selectedRecUnlocked ? 'Reciclagem Liberada' : 'Reciclagem com Cadeado'}
+                    </StatusBadge>
                     {selectedGrades.avg !== null && (
                       <StatusBadge tone={selectedGrades.avg >= 70 ? 'ok' : 'warn'}>
                         Média geral: {selectedGrades.avg}% ({selectedGrades.vals.length}{' '}
@@ -337,7 +365,7 @@ export function AdminMonitorModal({
                   {selectedLock.unlocked ? (
                     <>
                       <Lock className="h-3.5 w-3.5 text-amber-600" />
-                      Travar cadeado
+                      Travar Trainee
                     </>
                   ) : (
                     <>
@@ -346,6 +374,25 @@ export function AdminMonitorModal({
                     </>
                   )}
                 </button>
+                {onToggleReciclagemAccess && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleReciclagemAccess(selectedName, !selectedRecUnlocked)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                  >
+                    {selectedRecUnlocked ? (
+                      <>
+                        <Lock className="h-3.5 w-3.5 text-amber-600" />
+                        Travar Reciclagem + Difíceis
+                      </>
+                    ) : (
+                      <>
+                        <Unlock className="h-3.5 w-3.5 text-[var(--accent)]" />
+                        Liberar Reciclagem + Difíceis
+                      </>
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -458,22 +505,27 @@ export function AdminMonitorModal({
 
               {/* Reciclagem */}
               <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <strong className="flex items-center gap-1.5 text-[var(--ink)]">
                     <RefreshCw className="h-4 w-4 text-[var(--accent)]" />
                     Reciclagem (Veteranas)
                   </strong>
-                  <StatusBadge
-                    tone={
-                      selectedRec.status === 'Aprovada'
-                        ? 'ok'
-                        : selectedRec.status === 'Em reciclagem'
-                          ? 'info'
-                          : 'neutral'
-                    }
-                  >
-                    {selectedRec.status}
-                  </StatusBadge>
+                  <div className="flex items-center gap-1.5">
+                    <StatusBadge tone={selectedRecUnlocked ? 'ok' : 'warn'}>
+                      {selectedRecUnlocked ? 'Liberada ADM' : 'Com cadeado'}
+                    </StatusBadge>
+                    <StatusBadge
+                      tone={
+                        selectedRec.status === 'Aprovada'
+                          ? 'ok'
+                          : selectedRec.status === 'Em reciclagem'
+                            ? 'info'
+                            : 'neutral'
+                      }
+                    >
+                      {selectedRec.status}
+                    </StatusBadge>
+                  </div>
                 </div>
                 <div className="flex items-center justify-between font-mono-num text-[11px]">
                   <span className="text-[var(--muted)]">
@@ -484,13 +536,34 @@ export function AdminMonitorModal({
                     {RECICLAGEM_MIN}%)
                   </span>
                 </div>
-                <p className="text-[11px] text-[var(--muted)]">
-                  Tentativas: <strong className="text-[var(--ink)]">{selectedRecRaw.examTries}</strong> ·
-                  Calibrações abertas:{' '}
-                  <strong className="text-[var(--ink)]">
-                    {selectedRecRaw.calibracoes.filter((c) => !c.resolvido).length}
-                  </strong>
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] text-[var(--muted)]">
+                    Tentativas: <strong className="text-[var(--ink)]">{selectedRecRaw.examTries}</strong> ·
+                    Calibrações abertas:{' '}
+                    <strong className="text-[var(--ink)]">
+                      {selectedRecRaw.calibracoes.filter((c) => !c.resolvido).length}
+                    </strong>
+                  </p>
+                  {onToggleReciclagemAccess && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleReciclagemAccess(selectedName, !selectedRecUnlocked)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold hover:border-[var(--accent)]"
+                    >
+                      {selectedRecUnlocked ? (
+                        <>
+                          <Lock className="h-3 w-3 text-amber-600" />
+                          Travar cadeado
+                        </>
+                      ) : (
+                        <>
+                          <Unlock className="h-3 w-3 text-[var(--accent)]" />
+                          Liberar para {selectedName.split(' ')[0]}
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Trilha */}

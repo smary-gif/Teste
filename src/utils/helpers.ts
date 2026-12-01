@@ -59,6 +59,7 @@ export function initials(name: string): string {
 export function deptKey(name: string): string {
   const s = norm(name);
   if (s === 'todos') return 'todos';
+  if (s.includes('reciclagem')) return 'reciclagem_hard';
   if (s.includes('pos-venda') || s.includes('pos venda')) return s;
   if (s.includes('confirma')) return 'confirmacao';
   if (s.includes('andamento') || s.includes('aguardando') || s === 'consulta medica') return 'andamento';

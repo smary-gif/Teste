@@ -33,6 +33,7 @@ interface SidebarProps {
   onSelectAdminLabel?: (label: string) => void;
   onToggleRole: () => void;
   traineeUnlocked: boolean;
+  reciclagemUnlocked?: boolean;
   darkMode: boolean;
   onToggleTheme: () => void;
   traineeName: string;
@@ -51,6 +52,7 @@ interface NavItemDef {
   section?: string;
   adminOnly?: boolean;
   requiresTraineeUnlock?: boolean;
+  requiresReciclagemUnlock?: boolean;
 }
 
 const NAV_ITEMS: NavItemDef[] = [
@@ -65,6 +67,7 @@ const NAV_ITEMS: NavItemDef[] = [
     id: 'reciclagem',
     label: 'Reciclagem (Veteranas)',
     icon: <RefreshCw className="h-4 w-4 shrink-0" />,
+    requiresReciclagemUnlock: true,
   },
   {
     id: 'subsetores',
@@ -136,6 +139,7 @@ export function Sidebar({
   onSelectAdminLabel,
   onToggleRole,
   traineeUnlocked,
+  reciclagemUnlocked = false,
   darkMode,
   onToggleTheme,
   googleUser,
@@ -157,7 +161,11 @@ export function Sidebar({
       <div className="flex md:flex-col gap-1 md:mt-2 flex-1">
         {NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin).map((item) => {
           const active = currentView === item.id;
-          const isLocked = Boolean(item.requiresTraineeUnlock && !traineeUnlocked && !isAdmin);
+          const isTraineeLocked = Boolean(item.requiresTraineeUnlock && !traineeUnlocked && !isAdmin);
+          const isRecLocked = Boolean(
+            item.requiresReciclagemUnlock && !reciclagemUnlocked && !isAdmin
+          );
+          const isLocked = isTraineeLocked || isRecLocked;
           return (
             <React.Fragment key={item.id}>
               {item.section && (
@@ -170,9 +178,11 @@ export function Sidebar({
                 onClick={() => onSelectView(item.id)}
                 data-coach={`nav-${item.id}`}
                 title={
-                  isLocked
-                    ? `${item.label} bloqueado com cadeado — conclua a Trilha de Integração ou a Reciclagem para desbloquear`
-                    : undefined
+                  isRecLocked
+                    ? `${item.label} bloqueada com cadeado — liberação exclusiva pela Administração`
+                    : isTraineeLocked
+                      ? `${item.label} bloqueado com cadeado — conclua a Trilha de Integração ou a Reciclagem para desbloquear`
+                      : undefined
                 }
                 className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors text-left ${
                   active

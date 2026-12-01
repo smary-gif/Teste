@@ -39,6 +39,13 @@ export interface ShortcutItem {
   texto: string;
 }
 
+export interface RoteiroRule {
+  id: string;
+  setor: string;
+  gatilho: string;
+  resposta: string;
+}
+
 export interface SubsectorGuide {
   tour: string;
   nome: string;
@@ -85,6 +92,7 @@ export interface PortalConfig {
   pacientesSimulados: number;
   treinoInicio: string;
   treinoOrdem: string[];
+  roteiroCustom?: RoteiroRule[];
 }
 
 export interface ChatMessage {
@@ -107,6 +115,9 @@ export interface InternalNote {
 export interface PatientScenario {
   id?: string;
   tipo?: string;
+  origem?: 'WhatsApp' | 'Reclame Aqui';
+  nivel?: 'Trainee' | 'Avançado (Reciclagem)';
+  critico?: boolean;
   desc: string;
   first?: string;
   replies?: string[];
@@ -162,6 +173,9 @@ export interface PatientCase {
   hora: string;
   data: string;
   tipo: string;
+  origem?: 'WhatsApp' | 'Reclame Aqui';
+  nivel?: 'Trainee' | 'Avançado (Reciclagem)';
+  critico?: boolean;
   isMed?: boolean;
   status: string;
   crm: CrmStatus | null;
@@ -401,6 +415,7 @@ export interface SharedPortalContent {
   sharedVoiceProfile?: AiVoiceProfile | null;
   teamSubsectors?: Record<string, string>;
   opsAccessOverrides?: Record<string, 'unlocked' | 'locked'>;
+  reciclagemAccessOverrides?: Record<string, 'unlocked' | 'locked'>;
   traineeByPerson?: Record<string, TraineeProgressStore>;
   reciclagemByPerson?: Record<string, ReciclagemPersonProgress>;
   trilhaData?: Record<string, TrilhaStore>;

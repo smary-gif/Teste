@@ -312,6 +312,7 @@ async function startServer() {
       for (const field of [
         'teamSubsectors',
         'opsAccessOverrides',
+        'reciclagemAccessOverrides',
         'traineeByPerson',
         'reciclagemByPerson',
         'trilhaData',
@@ -410,6 +411,8 @@ async function startServer() {
         hora: string;
         medico: string;
         scenarioDesc: string;
+        origem?: string;
+        nivel?: string;
       };
       history?: Array<{ from: string; text: string }>;
       phaseText?: string;
@@ -433,7 +436,16 @@ async function startServer() {
 
     const role = patient.isMed
       ? 'Você interpreta um(a) MÉDICO(A) FICTÍCIO(A) que atende por telemedicina e fala com a equipe de suporte da clínica pelo chat.'
-      : 'Você interpreta um PACIENTE FICTÍCIO de uma clínica de telemedicina, conversando pelo WhatsApp com a equipe de atendimento.';
+      : patient.origem === 'Reclame Aqui'
+        ? 'Você interpreta um PACIENTE FICTÍCIO exigente com reclamação aberta ou iminente no Reclame Aqui, cobrando solução concreta, prazos reais e postura firme no atendimento pelo WhatsApp.'
+        : 'Você interpreta um PACIENTE FICTÍCIO de uma clínica de telemedicina, conversando pelo WhatsApp com a equipe de atendimento.';
+
+    const extraBehavioral =
+      patient.nivel === 'Avançado (Reciclagem)'
+        ? '\nNível do caso: DIFÍCIL (Reciclagem de veteranas) — questione regras de prazo, exceções, Split NF ou solicitações até a atendente explicar o protocolo oficial completo com clareza.'
+        : patient.origem === 'Reclame Aqui'
+          ? '\nCanal/Origem: RECLAME AQUI — seja direto e firme; só acalme e aceite quando a atendente demonstrar que checou o histórico/sistema, explicou a regra com empatia e registrou encaminhamento real.'
+          : '';
 
     const prompt = `${role} Isto é um treinamento corporativo de atendentes (do nível básico ao avançado). Escreva SOMENTE a próxima mensagem ${
       patient.isMed ? 'do(a) médico(a)' : 'do paciente'
@@ -447,7 +459,7 @@ Nome: ${patient.nome}.${
           : ` Consulta hoje (${patient.data}) às ${patient.hora} com ${patient.medico}.`
     }
 Setor do atendimento: ${patient.dept}.
-Perfil e situação: ${patient.scenarioDesc}${phaseText ? `\nMomento atual: ${phaseText}` : ''}
+Perfil e situação: ${patient.scenarioDesc}${extraBehavioral}${phaseText ? `\nMomento atual: ${phaseText}` : ''}
 
 Conversa até agora:
 ${convo}
