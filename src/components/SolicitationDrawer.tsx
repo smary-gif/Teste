@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Paperclip, X } from 'lucide-react';
-import { MEDS, SOL_TIPOS } from '../data/defaults';
+import { Check, ChevronDown, Eye, Paperclip, Search, Sparkles, X } from 'lucide-react';
+import { MEDS, OBSERVACAO_SOLICITACAO_EXEMPLOS, SOL_TIPOS } from '../data/defaults';
 import type { PatientCase, SolAttachment } from '../types';
 import { sanitizeRichHtml, stripHtmlCount } from '../utils/helpers';
+import { PrescriptionViewerModal } from './PrescriptionViewerModal';
 
 export interface SolFormState {
   mode: 'new' | 'edit';
@@ -20,6 +21,7 @@ interface SolicitationDrawerProps {
   patients: PatientCase[];
   onClose: () => void;
   onSave: (form: SolFormState) => void;
+  onForwardToChat?: (patientId: string, text: string, label: string) => void;
   onToast: (msg: string) => void;
 }
 
@@ -28,10 +30,14 @@ export function SolicitationDrawer({
   patients,
   onClose,
   onSave,
+  onForwardToChat,
   onToast,
 }: SolicitationDrawerProps) {
   const [form, setForm] = useState<SolFormState>(initialForm);
   const [tab, setTab] = useState<'det' | 'anx'>('det');
+  const [previewRecipeOpen, setPreviewRecipeOpen] = useState(false);
+  const [motivoOpen, setMotivoOpen] = useState(false);
+  const [motivoSearch, setMotivoSearch] = useState('');
   const obsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -53,13 +59,30 @@ export function SolicitationDrawer({
   const currentPatient = form.pid ? patients.find((p) => p.id === form.pid) : undefined;
 
   const receitasList = currentPatient
-    ? [0, 1].map(
-        (j) =>
-          `Receita #REC-${3100 + currentPatient.k * 2 + j} · ${String(
-            ((currentPatient.k + j * 5) % 27) + 1
-          ).padStart(2, '0')}/10/2026 · Produto prescrito (item fictício)`
-      )
+    ? [
+        `Receita #REC-${3100 + currentPatient.k * 2} · Mevo Saúde · cbdMD Tincture 200mg + Gummy Vibe`,
+        `Receita #REC-${3100 + currentPatient.k * 2 + 1} · ${String(
+          ((currentPatient.k + 5) % 27) + 1
+        ).padStart(2, '0')}/10/2026 · Óleo Full Spectrum 3000mg (30ml)`,
+      ]
     : [];
+
+  const applyObsTemplate = (exemplo: (typeof OBSERVACAO_SOLICITACAO_EXEMPLOS)[number]) => {
+    const html = exemplo.texto
+      .split('\n')
+      .map((line) => (line.trim() ? `<div>${line}</div>` : '<div><br></div>'))
+      .join('');
+    const clean = sanitizeRichHtml(html);
+    if (obsRef.current) {
+      obsRef.current.innerHTML = clean;
+    }
+    setForm((f) => ({
+      ...f,
+      motivo: f.motivo || exemplo.motivo,
+      obs: clean,
+    }));
+    onToast(`Modelo "${exemplo.label}" inserido nas observações.`);
+  };
 
   const obsChars = stripHtmlCount(form.obs);
   const missingField = !form.motivo
@@ -177,23 +200,96 @@ export function SolicitationDrawer({
                 </p>
               </div>
 
-              <label className="block space-y-1 text-xs font-semibold text-[var(--muted)]">
-                <span>
+              <div className="space-y-1 text-xs font-semibold text-[var(--muted)] relative">
+                <span className="block">
                   Motivo da solicitação <span className="text-[var(--danger)]">*</span>
                 </span>
-                <select
-                  value={form.motivo}
-                  onChange={(e) => setForm((f) => ({ ...f, motivo: e.target.value }))}
-                  className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)] font-normal"
+                <button
+                  type="button"
+                  onClick={() => setMotivoOpen((v) => !v)}
+                  className={`w-full rounded-xl border bg-[var(--surface)] px-3 py-2 text-sm font-normal flex items-center justify-between gap-2 text-left transition-colors ${
+                    motivoOpen
+                      ? 'border-sky-500 ring-2 ring-sky-500/20'
+                      : 'border-[var(--line)] hover:border-[var(--accent)]'
+                  }`}
                 >
-                  <option value="">Selecione o motivo da solicitação</option>
-                  {SOL_TIPOS.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <span className={form.motivo ? 'text-[var(--ink)]' : 'text-[var(--muted)]'}>
+                    {form.motivo || 'Selecione o motivo da solicitação'}
+                  </span>
+                  <ChevronDown className="h-4 w-4 text-[var(--muted)] shrink-0" />
+                </button>
+
+                {motivoOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-20"
+                      onClick={() => setMotivoOpen(false)}
+                    />
+                    <div className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl p-2 space-y-2">
+                      <label className="relative block">
+                        <Search className="h-3.5 w-3.5 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={motivoSearch}
+                          onChange={(e) => setMotivoSearch(e.target.value)}
+                          placeholder="Buscar motivo"
+                          autoFocus
+                          className="w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] pl-8 pr-3 py-2 text-xs font-normal text-[var(--ink)] focus:outline-none focus:border-sky-500"
+                        />
+                      </label>
+
+                      <div className="max-h-56 overflow-y-auto divide-y divide-transparent space-y-0.5 pr-1">
+                        {(() => {
+                          const baseOptions =
+                            form.motivo && !SOL_TIPOS.includes(form.motivo)
+                              ? [form.motivo, ...SOL_TIPOS]
+                              : SOL_TIPOS;
+                          const filtered = baseOptions.filter((t) =>
+                            t.toLowerCase().includes(motivoSearch.trim().toLowerCase())
+                          );
+                          if (!filtered.length) {
+                            return (
+                              <p className="px-3 py-3 text-center text-xs font-normal text-[var(--muted)]">
+                                Nenhum motivo encontrado.
+                              </p>
+                            );
+                          }
+                          return filtered.map((t) => {
+                            const selectedMotivo = form.motivo === t;
+                            return (
+                              <button
+                                key={t}
+                                type="button"
+                                onClick={() => {
+                                  setForm((f) => ({ ...f, motivo: t }));
+                                  setMotivoOpen(false);
+                                  setMotivoSearch('');
+                                }}
+                                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-normal transition-colors ${
+                                  selectedMotivo
+                                    ? 'bg-[var(--accent-soft)] text-[var(--ink)] font-semibold'
+                                    : 'text-[var(--ink)] hover:bg-[var(--surface-2)]'
+                                }`}
+                              >
+                                <span
+                                  className={`h-4 w-4 rounded border grid place-items-center shrink-0 ${
+                                    selectedMotivo
+                                      ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                      : 'border-[var(--line)] bg-[var(--surface)]'
+                                  }`}
+                                >
+                                  {selectedMotivo && <Check className="h-3 w-3" />}
+                                </span>
+                                <span>{t}</span>
+                              </button>
+                            );
+                          });
+                        })()}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
 
               <label className="block space-y-1 text-xs font-semibold text-[var(--muted)]">
                 <span>
@@ -286,21 +382,61 @@ export function SolicitationDrawer({
                     </option>
                   ))}
                 </select>
-                <button
-                  type="button"
-                  onClick={() => setTab('anx')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
-                >
-                  Anexar arquivo externo
-                  <ChevronDown className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={!currentPatient}
+                    onClick={() => setPreviewRecipeOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent)] hover:brightness-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    Visualizar receita
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('anx')}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
+                  >
+                    Anexar arquivo externo
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
 
-              <div className="pt-3 border-t border-[var(--line)] space-y-1.5">
-                <strong className="text-xs block">
-                  Observações <span className="text-[var(--danger)]">*</span>
-                </strong>
-                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] focus-within:border-[var(--accent)]">
+              <div className="pt-3 border-t border-[var(--line)] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="text-xs block">
+                    Observações <span className="text-[var(--danger)]">*</span>
+                  </strong>
+                  <span className="text-[10px] text-[var(--muted)] inline-flex items-center gap-1">
+                    <Sparkles className="h-3 w-3 text-[var(--accent)]" />
+                    Modelos prontos para o médico
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {OBSERVACAO_SOLICITACAO_EXEMPLOS.map((ex, idx) => (
+                    <button
+                      key={ex.label}
+                      type="button"
+                      onClick={() => applyObsTemplate(ex)}
+                      className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
+                        idx === 0
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-95'
+                          : 'border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink)] hover:border-[var(--accent)]'
+                      }`}
+                    >
+                      {ex.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] focus-within:border-[var(--accent)] relative">
+                  {obsChars === 0 && (
+                    <div className="pointer-events-none absolute inset-x-2.5 top-2.5 text-xs text-[var(--muted)]/75 leading-relaxed whitespace-pre-line">
+                      Exemplo: Boa tarde, Dr.! Tudo bem?{'\n\n'}O paciente solicita a inclusão do CPF, por gentileza?{'\n\n'}Obrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!
+                    </div>
+                  )}
                   <div
                     ref={obsRef}
                     contentEditable
@@ -314,7 +450,7 @@ export function SolicitationDrawer({
                         obs: sanitizeRichHtml(obsRef.current?.innerHTML || ''),
                       }))
                     }
-                    className="min-h-[120px] p-2.5 text-sm outline-none break-words"
+                    className="min-h-[135px] p-2.5 text-sm outline-none break-words relative z-10"
                   />
                   <div className="flex gap-1 p-1.5 border-t border-[var(--line)]">
                     {[
@@ -417,6 +553,15 @@ export function SolicitationDrawer({
                           {a.nome} · {a.kb} KB
                         </span>
                         <span className="text-[11px] text-[var(--muted)]">{a.kind}</span>
+                        {a.kind === 'Receita' && currentPatient && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewRecipeOpen(true)}
+                            className="rounded-md border border-[var(--accent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                          >
+                            Ver
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() =>
@@ -461,6 +606,28 @@ export function SolicitationDrawer({
           </button>
         </div>
       </aside>
+
+      {previewRecipeOpen && currentPatient && (
+        <PrescriptionViewerModal
+          patient={currentPatient}
+          target={{
+            num: `#REC-${3100 + currentPatient.k * 2}`,
+            medico: form.medico || currentPatient.medico,
+            data: currentPatient.data.replaceAll('-', '/'),
+            tipo: currentPatient.tipo,
+          }}
+          onClose={() => setPreviewRecipeOpen(false)}
+          onToast={onToast}
+          onForwardToChat={
+            onForwardToChat
+              ? (text, label) => {
+                  onForwardToChat(currentPatient.id, text, label);
+                  setPreviewRecipeOpen(false);
+                }
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 }

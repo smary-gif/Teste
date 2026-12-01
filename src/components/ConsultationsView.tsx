@@ -55,6 +55,11 @@ import {
   InvoiceModal,
   ReagendarModal,
 } from './ConsultationModals';
+import {
+  ConsultationDetailsModal,
+  resolveConsultationClinicalMeta,
+} from './ConsultationDetailsModal';
+import { PrescriptionViewerModal } from './PrescriptionViewerModal';
 import { getConsultationTone, StatusBadge } from './StatusBadge';
 
 export type ConsultMenuKey =
@@ -283,6 +288,10 @@ export function ConsultationsView({
   const [crmTab, setCrmTab] = useState<'ativos' | 'arquivados'>('ativos');
   const [crmSearch, setCrmSearch] = useState('');
   const [crmSortDesc, setCrmSortDesc] = useState(true);
+  const [pipelinePopId, setPipelinePopId] = useState<string | null>(null);
+  const [recipeModalRow, setRecipeModalRow] = useState<ConsultationRow | null>(null);
+  const [detailModalRow, setDetailModalRow] = useState<ConsultationRow | null>(null);
+  const pipelineScrollRef = useRef<HTMLDivElement>(null);
   const [mapRegionFilter, setMapRegionFilter] = useState<string>('Todas');
   const [estornoTab, setEstornoTab] = useState<'consulta' | 'orcamento'>('consulta');
   const [estornoSearch, setEstornoSearch] = useState('');
@@ -2108,7 +2117,7 @@ export function ConsultationsView({
             );
           })()}
 
-          {/* CRM PIPELINE SUBVIEW (matches Screenshot 3) */}
+          {/* CRM PIPELINE SUBVIEW (matches Screenshot 9) */}
           {activeMenu === 'crm_pipeline' && (() => {
             const diagnoses = ['Ansiedade', 'Epilepsia', 'Insônia', 'Dores', 'Bipolaridade', 'Alcoolismo'];
             const columns = [
@@ -2145,8 +2154,18 @@ export function ConsultationsView({
               {
                 key: 'consulta_iniciada',
                 title: 'Consulta Iniciada',
-                tag: '#1',
+                tag: '#10',
                 rows: rows.filter((r) => r.status === 'Realizada'),
+              },
+              {
+                key: 'consulta_sem_receita',
+                title: 'Consulta sem receita',
+                tag: '#11',
+                rows: rows.filter(
+                  (r) =>
+                    (r.status === 'Realizada' || r.status === 'Pendente') &&
+                    !getEffectiveAnamnese(r)
+                ),
               },
             ];
             const qCrm = norm(crmSearch.trim());
@@ -2203,6 +2222,30 @@ export function ConsultationsView({
                     >
                       {crmSortDesc ? '↓ Decrescente' : '↑ Crescente'}
                     </button>
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          pipelineScrollRef.current?.scrollBy({ left: -320, behavior: 'smooth' })
+                        }
+                        aria-label="Passar colunas para a esquerda"
+                        title="Passar colunas para a esquerda"
+                        className="h-8 w-8 rounded-lg border border-[var(--line)] bg-[var(--surface)] grid place-items-center hover:border-[var(--accent)]"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          pipelineScrollRef.current?.scrollBy({ left: 320, behavior: 'smooth' })
+                        }
+                        aria-label="Passar colunas para a direita"
+                        title="Passar colunas para a direita"
+                        className="h-8 w-8 rounded-lg border border-[var(--line)] bg-[var(--surface)] grid place-items-center hover:border-[var(--accent)]"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => onGoView('crm')}
@@ -2213,8 +2256,8 @@ export function ConsultationsView({
                   </div>
                 </div>
 
-                <div className="overflow-x-auto pb-2">
-                  <div className="grid grid-cols-6 gap-3 min-w-[1140px]">
+                <div ref={pipelineScrollRef} className="overflow-x-auto pb-2 scroll-smooth">
+                  <div className="flex gap-3 min-w-max">
                     {columns.map((col, colIdx) => {
                       let colRows = col.rows.filter(
                         (r) =>
@@ -2224,7 +2267,7 @@ export function ConsultationsView({
                           norm(r.medico).includes(qCrm)
                       );
                       if (crmTab === 'arquivados') {
-                        colRows = colIdx === 4 || colIdx === 5 ? colRows : [];
+                        colRows = colIdx >= 4 ? colRows : [];
                       }
                       if (!crmSortDesc) {
                         colRows = [...colRows].reverse();
@@ -2232,7 +2275,7 @@ export function ConsultationsView({
                       return (
                         <div
                           key={col.key}
-                          className="rounded-2xl border border-[var(--line)] bg-[var(--surface-2)] p-2.5 flex flex-col gap-2 min-h-[420px]"
+                          className="w-[248px] shrink-0 rounded-2xl border border-[var(--line)] bg-[var(--surface-2)] p-2.5 flex flex-col gap-2 min-h-[440px]"
                         >
                           <div className="px-1 py-1">
                             <strong className="text-[13px] block text-[var(--ink)]">
@@ -2247,10 +2290,11 @@ export function ConsultationsView({
                           <div className="space-y-2 overflow-y-auto max-h-[520px] pr-0.5">
                             {colRows.slice(0, 8).map((r, rIdx) => {
                               const diag = diagnoses[(colIdx + rIdx) % diagnoses.length];
+                              const popKey = `${col.key}_${r.id}`;
                               return (
                                 <div
                                   key={r.id}
-                                  className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5 space-y-1.5 shadow-xs hover:border-[var(--accent)] transition-colors"
+                                  className="relative rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5 space-y-1.5 shadow-xs hover:border-[var(--accent)] transition-colors"
                                 >
                                   <div className="flex items-center justify-between gap-1">
                                     <span className="inline-block rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-semibold">
@@ -2263,17 +2307,68 @@ export function ConsultationsView({
                                       <button
                                         type="button"
                                         onClick={() =>
-                                          r.pid
-                                            ? onAccessChat(r.pid)
-                                            : setActiveModal({ type: 'historico', rowId: r.id })
+                                          setPipelinePopId((prev) =>
+                                            prev === popKey ? null : popKey
+                                          )
                                         }
-                                        aria-label="Abrir atendimento"
-                                        className="text-[var(--muted)] hover:text-[var(--ink)]"
+                                        aria-label="Opções do card"
+                                        className="text-[var(--muted)] hover:text-[var(--ink)] p-0.5 rounded hover:bg-[var(--surface-2)]"
                                       >
                                         <MoreVertical className="h-3.5 w-3.5" />
                                       </button>
                                     </div>
                                   </div>
+
+                                  {pipelinePopId === popKey && (
+                                    <>
+                                      <div
+                                        className="fixed inset-0 z-20"
+                                        onClick={() => setPipelinePopId(null)}
+                                      />
+                                      <div className="absolute right-2 top-8 z-30 w-48 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 text-xs space-y-0.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setPipelinePopId(null);
+                                            if (r.pid) {
+                                              onAccessChat(r.pid);
+                                            } else {
+                                              onToast(
+                                                'Paciente sem chat ativo vinculado — abra no Simulador.'
+                                              );
+                                            }
+                                          }}
+                                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)] font-semibold text-left"
+                                        >
+                                          <MessageSquare className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                          Chat do paciente
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setPipelinePopId(null);
+                                            setRecipeModalRow(r);
+                                          }}
+                                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)] text-left"
+                                        >
+                                          <FileText className="h-3.5 w-3.5 text-[var(--accent)]" />
+                                          Ver / encaminhar receita
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setPipelinePopId(null);
+                                            setActiveModal({ type: 'historico', rowId: r.id });
+                                          }}
+                                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)] text-left"
+                                        >
+                                          <History className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                          Ver histórico
+                                        </button>
+                                      </div>
+                                    </>
+                                  )}
+
                                   <div className="flex items-center justify-between gap-2">
                                     <button
                                       type="button"
@@ -2286,7 +2381,7 @@ export function ConsultationsView({
                                       {r.hora}
                                     </span>
                                   </div>
-                                  <p className="text-[11px] font-mono-num text-[var(--muted)]">
+                                  <p className="text-[11px] font-mono-num text-[var(--muted)] truncate">
                                     {r.medico}
                                   </p>
                                 </div>
@@ -3453,6 +3548,11 @@ export function ConsultationsView({
                         const isTarget = r.id === 'rconfirmacao6';
                         const anamOk = getEffectiveAnamnese(r);
                         const tipoInfo = getTipoDisplay(r.tipo);
+                        const clinicalMeta = resolveConsultationClinicalMeta({
+                          num: r.proc,
+                          status: r.status,
+                          tipo: r.tipo,
+                        });
                         return (
                           <tr key={r.id} className="hover:bg-[var(--surface-2)]/70">
                             <td className="px-3 py-2.5">
@@ -3632,6 +3732,41 @@ export function ConsultationsView({
                                       Ver anamnese
                                     </button>
 
+                                    {activeMenu === 'todas' && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setRowMenuId(null);
+                                            setDetailModalRow(r);
+                                          }}
+                                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)] font-semibold"
+                                        >
+                                          <FileText className="h-3.5 w-3.5 text-[var(--accent)]" />
+                                          Detalhes da consulta
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          disabled={!clinicalMeta.hasReceita}
+                                          onClick={() => {
+                                            setRowMenuId(null);
+                                            setRecipeModalRow(r);
+                                          }}
+                                          className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg ${
+                                            clinicalMeta.hasReceita
+                                              ? 'hover:bg-[var(--accent-soft)] font-semibold'
+                                              : 'text-[var(--muted)] opacity-55 cursor-not-allowed'
+                                          }`}
+                                        >
+                                          <FileText className="h-3.5 w-3.5 text-[var(--accent)]" />
+                                          {clinicalMeta.hasReceita
+                                            ? 'Ver / encaminhar receita'
+                                            : 'Sem receita emitida'}
+                                        </button>
+                                      </>
+                                    )}
+
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -3745,7 +3880,10 @@ export function ConsultationsView({
                       })
                     ) : (
                       <tr>
-                        <td colSpan={8} className="p-6 text-center text-[var(--muted)]">
+                        <td
+                          colSpan={8}
+                          className="p-6 text-center text-[var(--muted)]"
+                        >
                           Nenhuma consulta encontrada com os filtros atuais.
                         </td>
                       </tr>
@@ -3943,6 +4081,57 @@ export function ConsultationsView({
             setActiveModal(null);
             onToast(`Consulta de ${modalRow.nome} cancelada.`);
           }}
+        />
+      )}
+
+      {detailModalRow && (
+        <ConsultationDetailsModal
+          num={detailModalRow.proc}
+          data={detailModalRow.dataBr}
+          hora={detailModalRow.hora}
+          medico={detailModalRow.medico}
+          paciente={detailModalRow.nome}
+          status={detailModalRow.status}
+          tipo={detailModalRow.tipo}
+          onClose={() => setDetailModalRow(null)}
+          onOpenPrescription={() => {
+            const targetRow = detailModalRow;
+            setDetailModalRow(null);
+            setRecipeModalRow(targetRow);
+          }}
+          onOpenAnamnese={() => {
+            const targetId = detailModalRow.id;
+            setDetailModalRow(null);
+            setProntuarioId(targetId);
+            selectMenu('anamnese');
+          }}
+        />
+      )}
+
+      {recipeModalRow && (
+        <PrescriptionViewerModal
+          patient={{
+            id: recipeModalRow.pid ?? undefined,
+            nome: recipeModalRow.nome,
+            first: recipeModalRow.nome.split(' ')[0] || recipeModalRow.nome,
+            proc: recipeModalRow.proc,
+            k: Number(recipeModalRow.proc.replace(/\D/g, '').slice(-3)) || 7,
+          }}
+          target={{
+            num: recipeModalRow.proc,
+            medico: recipeModalRow.medico,
+            data: recipeModalRow.dataBr,
+            tipo: recipeModalRow.tipo,
+          }}
+          onClose={() => setRecipeModalRow(null)}
+          onToast={onToast}
+          onForwardToChat={
+            recipeModalRow.pid && onForwardToChat
+              ? (text, label) => {
+                  onForwardToChat(recipeModalRow.pid!, text, label, false);
+                }
+              : undefined
+          }
         />
       )}
     </div>

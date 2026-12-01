@@ -1781,6 +1781,7 @@ export default function App() {
           patients={patients}
           onClose={() => setSolDrawerForm(null)}
           onSave={handleSaveSolicitation}
+          onForwardToChat={(pid, text, label) => handleForwardToChat(pid, text, label, false)}
           onToast={showToast}
         />
       )}
@@ -1797,6 +1798,10 @@ export default function App() {
             onOpenChat={(pid) => {
               setCrmNegPatientId(null);
               handleOpenPatientFromOutside(pid);
+            }}
+            onOpenSolicitation={(pid, mode) => {
+              setCrmNegPatientId(null);
+              handleOpenSolModal(pid, mode);
             }}
             onReschedule={(payload) => {
               const dataDash = payload.dataBr.replaceAll('/', '-');

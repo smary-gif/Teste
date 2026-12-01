@@ -89,6 +89,10 @@ import {
 } from '../utils/helpers';
 import { buildConsultationLinks } from './ConsultationModals';
 import { NegotiationModal } from './NegotiationModal';
+import {
+  PrescriptionViewerModal,
+  type PrescriptionPreviewTarget,
+} from './PrescriptionViewerModal';
 import { getAtendTone, getConsultationTone, StatusBadge } from './StatusBadge';
 
 interface SimulatorViewProps {
@@ -160,6 +164,8 @@ export function SimulatorView({
   const [noteText, setNoteText] = useState('');
   const [pendingAudio, setPendingAudio] = useState<{ url: string; name: string } | null>(null);
   const [negOpen, setNegOpen] = useState(false);
+  const [recipePreviewTarget, setRecipePreviewTarget] =
+    useState<PrescriptionPreviewTarget | null>(null);
   const [useAiMode, setUseAiMode] = useState<boolean>(aiConfigured);
   const [evaluating, setEvaluating] = useState(false);
   const [evalFeedback, setEvalFeedback] = useState<string | null>(null);
@@ -4383,16 +4389,19 @@ export function SimulatorView({
                                 {
                                   title: `Receita Médica · ${selected.first}.pdf`,
                                   meta: `Assinada por ${selected.medico}`,
+                                  isRecipe: true,
                                   msg: `Olá, ${selected.first}! Segue sua receita médica emitida por ${selected.medico}:\n${currentLinks.consulta}`,
                                 },
                                 {
                                   title: `NFS-e Médico (${currentLinks.nfMedicoNumero}).pdf`,
                                   meta: 'Valor: R$ 45,00',
+                                  isRecipe: false,
                                   msg: `NFS-e Médico (${currentLinks.nfMedicoNumero} · R$ 45,00): ${currentLinks.nfMedicoLink}`,
                                 },
                                 {
                                   title: `NFS-e ClickCannabis (${currentLinks.nfClickNumero}).pdf`,
                                   meta: 'Valor: R$ 5,00',
+                                  isRecipe: false,
                                   msg: `NFS-e ClickCannabis (${currentLinks.nfClickNumero} · R$ 5,00): ${currentLinks.nfClickLink}`,
                                 },
                               ].map((doc) => (
@@ -4409,14 +4418,34 @@ export function SimulatorView({
                                       </span>
                                     </div>
                                   </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleForwardResource(doc.msg, doc.title)}
-                                    title="Enviar documento no chat"
-                                    className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold hover:border-[#0e5a36] shrink-0"
-                                  >
-                                    Enviar
-                                  </button>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    {doc.isRecipe && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setRecipePreviewTarget({
+                                            num: selected.proc,
+                                            medico: selected.medico,
+                                            data: selected.data.replaceAll('-', '/'),
+                                            tipo: selected.tipo,
+                                          })
+                                        }
+                                        title="Visualizar receita digital"
+                                        className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold hover:border-[#0e5a36] inline-flex items-center gap-1"
+                                      >
+                                        <Eye className="h-3 w-3 text-[#0e5a36]" />
+                                        Ver
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleForwardResource(doc.msg, doc.title)}
+                                      title="Enviar documento no chat"
+                                      className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold hover:border-[#0e5a36]"
+                                    >
+                                      Enviar
+                                    </button>
+                                  </div>
                                 </div>
                               ))}
                             </div>
@@ -4707,14 +4736,31 @@ export function SimulatorView({
                                           />
                                         </div>
 
-                                        <button
-                                          type="button"
-                                          onClick={() => setNegOpen(true)}
-                                          className="w-full pt-1 text-center text-xs font-bold text-[#0e5a36] hover:underline inline-flex items-center justify-center gap-1"
-                                        >
-                                          <span>Mais detalhes</span>
-                                          <ExternalLink className="h-3 w-3" />
-                                        </button>
+                                        <div className="pt-1 flex items-center justify-between gap-2">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setRecipePreviewTarget({
+                                                num: `#${c.id}`,
+                                                medico: c.medico,
+                                                data: c.dataHora.split(' às ')[0] || dateBr,
+                                                tipo: selected.tipo,
+                                              })
+                                            }
+                                            className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold hover:border-[#0e5a36] inline-flex items-center gap-1"
+                                          >
+                                            <FileText className="h-3 w-3 text-[#0e5a36]" />
+                                            Ver receita
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => setNegOpen(true)}
+                                            className="text-xs font-bold text-[#0e5a36] hover:underline inline-flex items-center gap-1"
+                                          >
+                                            <span>Mais detalhes</span>
+                                            <ExternalLink className="h-3 w-3" />
+                                          </button>
+                                        </div>
                                       </div>
                                     ))}
                                   </>
@@ -5017,6 +5063,10 @@ export function SimulatorView({
           onClose={() => setNegOpen(false)}
           onToast={onToast}
           onStartCall={onStartCall}
+          onOpenSolicitation={(pid, mode) => {
+            setNegOpen(false);
+            onOpenSolModal(pid, mode);
+          }}
           onReschedule={handleRescheduleSelected}
           onChangeDoctor={handleChangeDoctorSelected}
           onChangeStatus={handleChangeConsultationStatus}
@@ -5024,6 +5074,20 @@ export function SimulatorView({
           onForwardToChat={(text, label) => {
             handleForwardResource(text, label);
             setNegOpen(false);
+          }}
+        />
+      )}
+
+      {recipePreviewTarget && selected && (
+        <PrescriptionViewerModal
+          patient={selected}
+          target={recipePreviewTarget}
+          onClose={() => setRecipePreviewTarget(null)}
+          onToast={onToast}
+          onForwardToChat={(text, label) => handleForwardResource(text, label)}
+          onOpenSolicitation={() => {
+            setRecipePreviewTarget(null);
+            onOpenSolModal(selected.id, selected.sol ? 'edit' : 'new');
           }}
         />
       )}

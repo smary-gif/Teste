@@ -60,12 +60,57 @@ const LAST_NAMES = [
 const TIPOS_CONSULTA = ['Primeira consulta', 'Recorrência'];
 
 export const SOL_TIPOS = [
+  'Ajustar nome',
+  'Alteração Cadastral',
+  'Aumentar quantidade',
   'Dúvida',
-  'Traduzir receita',
+  'Emissão/Alteração para Nota Fiscal',
+  'Encaminhamento',
+  'Exames',
+  'Incluir CPF',
+  'Incluir medicamento',
   'Posologia e orientações',
+  'Princípio ativo',
+  'Receita incompleta',
+  'Receita incorreta',
   'Renovação de receita',
-  'Alterar receita',
-  'Laudo ou documento',
+  'Traduzir receita',
+  'Trocar fabricante',
+  'Trocar medicamento',
+  'Trocar para associação',
+  'Unificar receita',
+  'Outro',
+];
+
+export const OBSERVACAO_SOLICITACAO_EXEMPLOS: Array<{
+  label: string;
+  motivo: string;
+  texto: string;
+}> = [
+  {
+    label: 'Incluir CPF (Exemplo oficial)',
+    motivo: 'Incluir CPF',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita a inclusão do CPF, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Ajustar nome completo',
+    motivo: 'Ajustar nome',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita a correção do nome completo na receita conforme documento oficial, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Dúvida de posologia / dosagem',
+    motivo: 'Posologia e orientações',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente entrou em contato com dúvida sobre a progressão de gotas/posologia prescrita. Poderia nos orientar para repassarmos corretamente?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Tradução / ajuste de receita',
+    motivo: 'Traduzir receita',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita a tradução/reemissão da receita em português para conferência do tratamento, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
 ];
 
 export const DEFAULT_LEADERSHIP = {
@@ -2154,19 +2199,23 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
         };
         const st = stMap[i];
         if (st) {
+          const isCpfExample = /cpf|alterar/i.test(p.tipo) || (d.key === 'solicitacoes' && i === 6);
           p.sol = {
-            tipo: p.tipo,
+            tipo: isCpfExample && d.key === 'solicitacoes' && i === 6 ? 'Incluir CPF' : p.tipo,
             medico: p.medico,
             st,
             urg: Boolean(p.critico) || i === 1 || i === 4 || i === 7 || i === 8 || p.origem === 'Reclame Aqui',
-            receita: '',
-            obs:
-              p.origem === 'Reclame Aqui'
+            receita: `Receita #REC-${3100 + k * 2} · Mevo Saúde · cbdMD Tincture 200mg + Gummy Vibe`,
+            obs: isCpfExample
+              ? '<div>Boa tarde, Dr.! Tudo bem?</div><div><br></div><div>O paciente solicita a inclusão do CPF, por gentileza?</div><div><br></div><div>Obrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!</div>'
+              : p.origem === 'Reclame Aqui'
                 ? '<div><strong>URGENTE · Reclame Aqui:</strong> Paciente aguarda retorno imediato.</div>'
                 : p.critico
                   ? '<div><strong>CASO CRÍTICO:</strong> Verificar regras do manual e histórico antes de responder.</div>'
-                  : '<div>Paciente aguarda retorno do médico.</div>',
-            anexos: [],
+                  : '<div>Boa tarde, Dr.! Tudo bem? O paciente solicita avaliação do pedido em anexo, por gentileza. Obrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!</div>',
+            anexos: [
+              { kind: 'Receita', nome: `Receita_${b.first}_Mevo.pdf`, kb: 342 },
+            ],
             h: ['Solicitação criada'],
           };
           p.msgs.push({

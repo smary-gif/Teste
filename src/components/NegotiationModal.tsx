@@ -7,26 +7,35 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Columns3,
   Copy,
+  CreditCard,
   Eye,
   FileText,
   Filter,
+  FolderOpen,
+  IdCard,
+  LayoutDashboard,
   Link2,
   MoreVertical,
   Package,
+  Paperclip,
   Phone,
+  Plus,
   Receipt,
   RefreshCw,
   Send,
+  Share2,
   SquarePen,
   Stethoscope,
+  Upload,
   UserCog,
   Users,
   X,
   XCircle,
 } from 'lucide-react';
 import { MEDS } from '../data/defaults';
-import type { PatientCase } from '../types';
+import type { PatientCase, SolStatus } from '../types';
 import { getTodayMeta, initials } from '../utils/helpers';
 import {
   buildConsultationLinks,
@@ -34,17 +43,32 @@ import {
   formatDateKeyToBr,
   getDoctorSlotsForDate,
 } from './ConsultationModals';
+import {
+  ConsultationDetailsModal,
+  resolveConsultationClinicalMeta,
+} from './ConsultationDetailsModal';
+import { PrescriptionViewerModal } from './PrescriptionViewerModal';
 import { getConsultationTone, StatusBadge } from './StatusBadge';
 
-type NegTab = 'anamnese' | 'entregas' | 'consultas' | 'links' | 'financeiro';
+type NegTab =
+  | 'overview'
+  | 'consultas'
+  | 'pagamentos'
+  | 'documentacao'
+  | 'carteirinha'
+  | 'solicitacoes'
+  | 'entregas'
+  | 'anamnese'
+  | 'links';
 
 interface NegotiationModalProps {
   patient: PatientCase;
-  initialTab?: 'consultas' | 'entregas';
+  initialTab?: NegTab;
   onClose: () => void;
   onToast: (msg: string) => void;
   onStartCall?: (patient: PatientCase) => void;
   onOpenChat?: (patientId: string) => void;
+  onOpenSolicitation?: (patientId: string, mode: 'new' | 'edit') => void;
   onReschedule?: (payload: {
     dateKey: string;
     dataBr: string;
@@ -76,6 +100,7 @@ export function NegotiationModal({
   onToast,
   onStartCall,
   onOpenChat,
+  onOpenSolicitation,
   onReschedule,
   onChangeDoctor,
   onChangeStatus,
@@ -89,15 +114,41 @@ export function NegotiationModal({
   const [pipelineStage, setPipelineStage] = useState(() => `${patient.dept} · Em atendimento`);
   const [showMoreProfile, setShowMoreProfile] = useState(false);
 
+  // Additional states matching the 9 real CRM tabs
+  const [consultSubMode, setConsultSubMode] = useState<'consultas' | 'historico'>('consultas');
+  const [consultStatusFilter, setConsultStatusFilter] = useState<
+    'todas' | 'aguardando' | 'agendadas' | 'realizadas' | 'nao_realizadas'
+  >('todas');
+  const [pagamentosSubTab, setPagamentosSubTab] = useState<'consultas' | 'orcamentos'>('consultas');
+  const [docSubTab, setDocSubTab] = useState<'documentos' | 'links' | 'dialogos'>('documentos');
+  const [docFilter, setDocFilter] = useState<'todos' | 'arquivados' | 'invalidos'>('todos');
+  const [previewDocTitle, setPreviewDocTitle] = useState<string | null>(null);
+  const [entregaFilter, setEntregaFilter] = useState<
+    'todas' | 'aguardando' | 'em_andamento' | 'entregues'
+  >('todas');
+  const [overviewOpenSec, setOverviewOpenSec] = useState<string | null>('Deal');
+  const [carteirinhaDetailsOpen, setCarteirinhaDetailsOpen] = useState(false);
+  const [solSearch, setSolSearch] = useState('');
+
   // Active sub-mode inside Consultas pane
   const [subPanel, setSubPanel] = useState<
-    null | 'reagendar' | 'medico' | 'status' | 'nota' | 'cancelar' | 'receita'
+    null | 'reagendar' | 'medico' | 'status' | 'nota' | 'cancelar'
   >(null);
   const [receitaTarget, setReceitaTarget] = useState<{
     num: string;
     medico: string;
     data: string;
     tipo: string;
+  } | null>(null);
+  const [detailTarget, setDetailTarget] = useState<{
+    num: string;
+    data: string;
+    hora: string;
+    tipo: string;
+    medico: string;
+    status: string;
+    obs: string;
+    hasReceita: boolean;
   } | null>(null);
 
   const { todayKey } = getTodayMeta();
@@ -133,18 +184,35 @@ export function NegotiationModal({
     {
       num: `#${284500 + patient.k}`,
       data: patient.data.replaceAll('-', '/'),
+      hora: patient.hora,
+      agendadoEm: `${patient.data.replaceAll('-', '/')} às ${String(
+        Math.max(8, (Number(patient.hora.split(':')[0]) || 14) - 3)
+      ).padStart(2, '0')}:${String((patient.k * 13) % 60).padStart(2, '0')}`,
       tipo: patient.tipo || 'Consulta Médica',
       medico: patient.medico,
       status: activeStatusDisplay,
       obs: `Consulta agendada para ${patient.data.replaceAll('-', '/')} às ${patient.hora}.`,
       isActive: true,
     },
-    ...patient.hist.consultas.map((c) => ({
-      ...c,
-      status: 'Consulta realizada',
-      isActive: false,
-    })),
-  ];
+    ...patient.hist.consultas.map((c, histIdx) => {
+      const hora = histIdx % 2 === 0 ? '15:40' : '16:40';
+      return {
+        ...c,
+        hora,
+        agendadoEm: `${c.data} às ${histIdx % 2 === 0 ? '10:18' : '11:42'}`,
+        status: 'Consulta realizada',
+        isActive: false,
+      };
+    }),
+  ].map((c, idx) => ({
+    ...c,
+    clinicalMeta: resolveConsultationClinicalMeta({
+      num: c.num,
+      status: c.status,
+      tipo: c.tipo,
+      seed: patient.k + idx,
+    }),
+  }));
 
   const handleForwardLink = (kind: 'consulta' | 'convidado') => {
     const url = kind === 'consulta' ? links.consulta : links.convidado;
@@ -180,12 +248,32 @@ export function NegotiationModal({
   };
 
   const iconTabs: Array<{ key: NegTab; label: string; icon: typeof Stethoscope }> = [
-    { key: 'anamnese', label: 'Anamnese', icon: FileText },
-    { key: 'entregas', label: 'Entregas', icon: Package },
+    { key: 'overview', label: 'Overview', icon: LayoutDashboard },
     { key: 'consultas', label: 'Consultas', icon: Stethoscope },
+    { key: 'pagamentos', label: 'Pagamentos', icon: CreditCard },
+    { key: 'documentacao', label: 'Documentos', icon: FolderOpen },
+    { key: 'carteirinha', label: 'Carteirinha', icon: IdCard },
+    { key: 'solicitacoes', label: 'Solicitações', icon: Columns3 },
+    { key: 'entregas', label: 'Entregas', icon: Package },
+    { key: 'anamnese', label: 'Anamnese', icon: FileText },
     { key: 'links', label: 'Links', icon: Eye },
-    { key: 'financeiro', label: 'Nota fiscal', icon: Receipt },
   ];
+
+  const activeTabIndex = Math.max(
+    0,
+    iconTabs.findIndex((t) => t.key === tab)
+  );
+  const windowSize = 4;
+  const maxStart = Math.max(0, iconTabs.length - windowSize);
+  const windowStart = Math.min(maxStart, Math.max(0, activeTabIndex - 1));
+  const visibleTabs = iconTabs.slice(windowStart, windowStart + windowSize);
+
+  const stepTab = (dir: -1 | 1) => {
+    const nextIdx = (activeTabIndex + dir + iconTabs.length) % iconTabs.length;
+    setTab(iconTabs[nextIdx].key);
+    setSubPanel(null);
+    setCardMenuIdx(null);
+  };
 
   const isConfirmedAlready = patient.status === 'Confirmada';
 
@@ -342,45 +430,69 @@ export function NegotiationModal({
               )}
             </div>
 
-            {/* 5-Icon Tab Strip matching screenshot */}
-            <div className="flex items-center justify-between gap-1 pt-1" role="tablist">
-              <ChevronLeft className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
-              <div className="flex items-center gap-1">
-                {iconTabs.map((item) => {
-                  const Icon = item.icon;
-                  const active = tab === item.key;
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      title={item.label}
-                      data-coach={
-                        item.key === 'consultas'
-                          ? 'neg-tab-consultas'
-                          : item.key === 'entregas'
-                            ? 'neg-tab-entregas'
-                            : undefined
-                      }
-                      onClick={() => {
-                        setTab(item.key);
-                        setSubPanel(null);
-                        setCardMenuIdx(null);
-                      }}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
-                        active
-                          ? 'bg-[var(--accent-soft)] text-[var(--ink)] border border-[var(--accent)]/40'
-                          : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
-                      }`}
-                    >
-                      <Icon className={`h-4 w-4 ${active ? 'text-[var(--accent)]' : ''}`} />
-                      {active && <span>{item.label}</span>}
-                    </button>
-                  );
-                })}
+            {/* Interactive Arrow Tab Carousel matching ClickCannabis CRM screenshots */}
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between gap-1" role="tablist">
+                <button
+                  type="button"
+                  onClick={() => stepTab(-1)}
+                  title="Passar seta para esquerda"
+                  aria-label="Aba anterior do CRM"
+                  className="h-7 w-7 rounded-lg border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] shrink-0 transition-colors"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <div className="flex items-center gap-1 overflow-hidden">
+                  {visibleTabs.map((item) => {
+                    const Icon = item.icon;
+                    const active = tab === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        title={item.label}
+                        data-coach={
+                          item.key === 'consultas'
+                            ? 'neg-tab-consultas'
+                            : item.key === 'entregas'
+                              ? 'neg-tab-entregas'
+                              : undefined
+                        }
+                        onClick={() => {
+                          setTab(item.key);
+                          setSubPanel(null);
+                          setCardMenuIdx(null);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-[var(--accent-soft)] text-[var(--ink)] border border-[var(--accent)]/40'
+                            : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[var(--accent)]' : ''}`} />
+                        {active && <span className="truncate max-w-[82px]">{item.label}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => stepTab(1)}
+                  title="Passar seta para direita"
+                  aria-label="Próxima aba do CRM"
+                  className="h-7 w-7 rounded-lg border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] shrink-0 transition-colors"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
               </div>
-              <ChevronRight className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
+              <div className="flex items-center justify-between text-[10px] text-[var(--muted)] px-1">
+                <span>Use as setas &lt; &gt; para navegar</span>
+                <span className="font-mono-num">
+                  {activeTabIndex + 1}/{iconTabs.length}
+                </span>
+              </div>
             </div>
 
             <button
@@ -764,406 +876,1201 @@ export function NegotiationModal({
               </div>
             )}
 
-            {tab === 'consultas' && subPanel === 'receita' && receitaTarget && (
-              <div className="rounded-2xl border border-[var(--accent)] bg-[var(--surface)] p-5 space-y-4 text-xs shadow-sm">
-                <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--line)]">
+            {/* CONSULTAS TAB */}
+            {tab === 'consultas' && !subPanel && (() => {
+              const filteredConsultas = consultas.filter((c) => {
+                if (consultSubMode === 'historico' && c.isActive) return false;
+                if (consultStatusFilter === 'aguardando') return /aguardando|pendente/i.test(c.status);
+                if (consultStatusFilter === 'agendadas') return /confirmada|reagendada/i.test(c.status);
+                if (consultStatusFilter === 'realizadas') return /realizada/i.test(c.status);
+                if (consultStatusFilter === 'nao_realizadas') return /cancelada|faltou|não realizada/i.test(c.status);
+                return true;
+              });
+
+              return (
+                <>
+                  {/* Header matching image_5ff72ea4.png */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-lg font-bold">Consultas</h3>
+                      <p className="text-[11px] text-[var(--muted)]">
+                        Gerencie todas as consultas deste paciente
+                      </p>
+                    </div>
+                    {!patient.isMed && onReschedule && (
+                      <button
+                        type="button"
+                        onClick={() => setSubPanel('reagendar')}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-2 text-xs font-semibold hover:brightness-105"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Nova Consulta
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <div className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--surface)] p-0.5">
+                      {(
+                        [
+                          ['consultas', 'Consultas'],
+                          ['historico', 'Histórico'],
+                        ] as const
+                      ).map(([k, lbl]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setConsultSubMode(k)}
+                          className={`px-3 py-1 rounded-lg font-semibold transition-colors ${
+                            consultSubMode === k
+                              ? 'bg-[var(--surface-2)] text-[var(--ink)] shadow-2xs'
+                              : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="inline-flex flex-wrap rounded-xl border border-[var(--line)] bg-[var(--surface)] p-0.5">
+                      {(
+                        [
+                          ['todas', 'Todas'],
+                          ['aguardando', 'Aguardando'],
+                          ['agendadas', 'Agendadas'],
+                          ['realizadas', 'Realizadas'],
+                          ['nao_realizadas', 'Não realizadas'],
+                        ] as const
+                      ).map(([k, lbl]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setConsultStatusFilter(k)}
+                          className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${
+                            consultStatusFilter === k
+                              ? 'bg-[var(--surface-2)] text-[var(--ink)] font-semibold'
+                              : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {filteredConsultas.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] p-6 text-center text-xs text-[var(--muted)]">
+                      Nenhuma consulta encontrada neste filtro.
+                    </div>
+                  ) : (
+                    filteredConsultas.map((c, idx) => (
+                      <div
+                        key={`${c.num}-${c.isActive ? 'active' : 'hist'}-${idx}`}
+                        className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3 relative"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-base font-bold">Consulta Médica - {c.num}</h3>
+                          <div className="flex items-center gap-2">
+                            {consultSubMode === 'consultas' && consultStatusFilter === 'todas' && (
+                              <StatusBadge tone={c.clinicalMeta.hasReceita ? 'ok' : 'warn'}>
+                                {c.clinicalMeta.hasReceita ? 'Com receita' : 'Sem receita'}
+                              </StatusBadge>
+                            )}
+                            <StatusBadge
+                              tone={
+                                c.status === 'Aguardando consulta'
+                                  ? 'warn'
+                                  : getConsultationTone(c.status)
+                              }
+                            >
+                              {c.status}
+                            </StatusBadge>
+                            <StatusBadge tone="info">
+                              {c.tipo === 'Consulta Médica' ? 'Recorrência' : c.tipo}
+                            </StatusBadge>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2 text-xs">
+                          <div>
+                            <span className="text-[var(--muted)] block text-[11px]">
+                              Médico Responsável
+                            </span>
+                            <strong className="text-sm">{c.medico}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[var(--muted)] block text-[11px]">Paciente</span>
+                            <span className="font-medium text-sm">{patient.nome}</span>
+                          </div>
+                          {consultSubMode === 'consultas' &&
+                            consultStatusFilter === 'todas' &&
+                            !c.clinicalMeta.hasReceita && (
+                              <div className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)]/70 px-3 py-2 text-[11px]">
+                                <strong className="text-[var(--ink)] block">
+                                  Motivo sem prescrição
+                                </strong>
+                                <span className="text-[var(--muted)]">
+                                  {c.clinicalMeta.motivoSemReceita}
+                                </span>
+                              </div>
+                            )}
+                        </div>
+
+                        <div className="text-center pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedIdx(expandedIdx === idx ? null : idx)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
+                          >
+                            Mais informações
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 transition-transform ${
+                                expandedIdx === idx ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+                        </div>
+
+                        {expandedIdx === idx && (
+                          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 text-xs font-mono-num flex flex-wrap gap-x-6 gap-y-2">
+                            <div>
+                              <span className="text-[var(--muted)] block text-[11px] font-sans">
+                                Horário da consulta
+                              </span>
+                              <strong className="text-[var(--ink)]">
+                                {c.data} às {c.hora}
+                              </strong>
+                            </div>
+                            <div>
+                              <span className="text-[var(--muted)] block text-[11px] font-sans">
+                                Horário em que foi agendado
+                              </span>
+                              <strong className="text-[var(--ink)]">{c.agendadoEm}</strong>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Bottom card action bar */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--line)]">
+                          {c.isActive ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (onStartCall) {
+                                    onStartCall(patient);
+                                  } else {
+                                    copyToClipboard(
+                                      patient.tel,
+                                      onToast,
+                                      `Ligação iniciada / número ${patient.tel} copiado.`
+                                    );
+                                    onAddNote?.(`Tentativa de ligação para ${patient.tel}`, 'Nota');
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                              >
+                                <Phone className="h-3.5 w-3.5" />
+                                Ligar
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!c.clinicalMeta.hasReceita}
+                                onClick={() =>
+                                  setReceitaTarget({
+                                    num: c.num,
+                                    medico: c.medico,
+                                    data: c.data,
+                                    tipo: c.tipo,
+                                  })
+                                }
+                                title={
+                                  c.clinicalMeta.hasReceita
+                                    ? 'Visualizar e encaminhar receita médica'
+                                    : c.clinicalMeta.motivoSemReceita
+                                }
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                                  c.clinicalMeta.hasReceita
+                                    ? 'border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)]'
+                                    : 'border-[var(--line)] text-[var(--muted)] opacity-55 cursor-not-allowed'
+                                }`}
+                              >
+                                <FileText className="h-3.5 w-3.5" />
+                                {c.clinicalMeta.hasReceita ? 'Ver receita' : 'Sem receita'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDetailTarget({
+                                    num: c.num,
+                                    data: c.data,
+                                    hora: c.hora,
+                                    tipo: c.tipo,
+                                    medico: c.medico,
+                                    status: c.status,
+                                    obs: c.obs,
+                                    hasReceita: c.clinicalMeta.hasReceita,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--accent)]"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                                Ver Detalhes
+                              </button>
+                              {!patient.isMed && onReschedule && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSubPanel('reagendar')}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 text-xs font-semibold hover:brightness-105"
+                                >
+                                  <Calendar className="h-3.5 w-3.5" />
+                                  Reagendar Consulta
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={!c.clinicalMeta.hasReceita}
+                                onClick={() =>
+                                  setReceitaTarget({
+                                    num: c.num,
+                                    medico: c.medico,
+                                    data: c.data,
+                                    tipo: c.tipo,
+                                  })
+                                }
+                                title={
+                                  c.clinicalMeta.hasReceita
+                                    ? 'Visualizar e encaminhar receita médica'
+                                    : c.clinicalMeta.motivoSemReceita
+                                }
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                                  c.clinicalMeta.hasReceita
+                                    ? 'border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)]'
+                                    : 'border-[var(--line)] text-[var(--muted)] opacity-55 cursor-not-allowed'
+                                }`}
+                              >
+                                <FileText className="h-3.5 w-3.5" />
+                                {c.clinicalMeta.hasReceita ? 'Ver receita' : 'Sem receita'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setTab('anamnese')}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                              >
+                                <FileText className="h-3.5 w-3.5" />
+                                Acessar anamnese
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDetailTarget({
+                                    num: c.num,
+                                    data: c.data,
+                                    hora: c.hora,
+                                    tipo: c.tipo,
+                                    medico: c.medico,
+                                    status: c.status,
+                                    obs: c.obs,
+                                    hasReceita: c.clinicalMeta.hasReceita,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 text-xs font-semibold"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                                Ver detalhes da consulta
+                              </button>
+                            </div>
+                          )}
+
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={() => setCardMenuIdx(cardMenuIdx === idx ? null : idx)}
+                              aria-label={`Mais ações da consulta ${c.num}`}
+                              className="h-8 w-8 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                            >
+                              <MoreVertical className="h-4 w-4" />
+                            </button>
+
+                            {cardMenuIdx === idx && (
+                              <>
+                                <div
+                                  className="fixed inset-0 z-20"
+                                  onClick={() => setCardMenuIdx(null)}
+                                />
+                                <div className="absolute right-0 bottom-full mb-1.5 z-30 w-[250px] rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl p-1.5 text-xs space-y-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCardMenuIdx(null);
+                                      setDetailTarget({
+                                        num: c.num,
+                                        data: c.data,
+                                        hora: c.hora,
+                                        tipo: c.tipo,
+                                        medico: c.medico,
+                                        status: c.status,
+                                        obs: c.obs,
+                                        hasReceita: c.clinicalMeta.hasReceita,
+                                      });
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)] font-semibold"
+                                  >
+                                    <Eye className="h-3.5 w-3.5 text-[var(--accent)]" />
+                                    Detalhes da consulta
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={!c.clinicalMeta.hasReceita}
+                                    onClick={() => {
+                                      setCardMenuIdx(null);
+                                      setReceitaTarget({
+                                        num: c.num,
+                                        medico: c.medico,
+                                        data: c.data,
+                                        tipo: c.tipo,
+                                      });
+                                    }}
+                                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left ${
+                                      c.clinicalMeta.hasReceita
+                                        ? 'hover:bg-[var(--surface-2)] font-semibold text-[var(--accent)]'
+                                        : 'text-[var(--muted)] opacity-55 cursor-not-allowed'
+                                    }`}
+                                  >
+                                    <FileText className="h-3.5 w-3.5" />
+                                    {c.clinicalMeta.hasReceita
+                                      ? 'Visualizar e encaminhar receita'
+                                      : 'Sem receita emitida'}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={isConfirmedAlready}
+                                    onClick={() => {
+                                      setCardMenuIdx(null);
+                                      onChangeStatus?.('Confirmada', true);
+                                    }}
+                                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left ${
+                                      isConfirmedAlready
+                                        ? 'text-[var(--muted)] opacity-55 cursor-not-allowed'
+                                        : 'hover:bg-[var(--surface-2)] font-medium'
+                                    }`}
+                                  >
+                                    <Check className="h-3.5 w-3.5" />
+                                    Confirmar agendamento
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCardMenuIdx(null);
+                                      setSubPanel('medico');
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)]"
+                                  >
+                                    <UserCog className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                    Alterar Médico
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCardMenuIdx(null);
+                                      handleForwardAnamnese('primeira');
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)]"
+                                  >
+                                    <Filter className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                    Enviar primeira anamnese
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCardMenuIdx(null);
+                                      handleForwardAnamnese('recorrencia');
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)]"
+                                  >
+                                    <Filter className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                    Enviar anamnese de recorrência
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCardMenuIdx(null);
+                                      copyToClipboard(
+                                        links.anamnese,
+                                        onToast,
+                                        `Link da anamnese copiado: ${links.anamnese}`
+                                      );
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)]"
+                                  >
+                                    <Copy className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                    Copiar link da anamnese
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCardMenuIdx(null);
+                                      setSubPanel('nota');
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)]"
+                                  >
+                                    <SquarePen className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                    Adicionar nota
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCardMenuIdx(null);
+                                      setSubPanel('status');
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)]"
+                                  >
+                                    <RefreshCw className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                    Alterar status da presença
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCardMenuIdx(null);
+                                      setSubPanel('reagendar');
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left font-semibold text-[#c47a1c] dark:text-[#f0b354] bg-[#fbecd2]/55 dark:bg-[#3a2a10]/55 hover:brightness-95"
+                                  >
+                                    <RefreshCw className="h-3.5 w-3.5" />
+                                    Reagendar Consulta
+                                  </button>
+
+                                  <div className="my-1 border-t border-[var(--line)]" />
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCardMenuIdx(null);
+                                      setSubPanel('cancelar');
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left font-semibold text-[var(--danger)] hover:bg-[var(--danger-soft)]"
+                                  >
+                                    <XCircle className="h-3.5 w-3.5" />
+                                    Cancelar consulta
+                                  </button>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </>
+              );
+            })()}
+
+            {/* OVERVIEW TAB (matching image_65fce319.png & image_9a3fa9d1.png) */}
+            {tab === 'overview' && (() => {
+              const refCode = `J6A${String(100 + patient.k).slice(-3)}`;
+              const sections = [
+                { key: 'Deal', count: 14 + (patient.k % 15), detail: `Pipeline: ${pipelineStage}` },
+                { key: 'Consulta', count: consultas.length, detail: `Última: ${consultas[0].data} · ${consultas[0].medico}` },
+                { key: 'Pagamentos', count: 2 + (patient.k % 3), detail: `Split R$ 50,00 (R$ 45 Médico + R$ 5 Click)` },
+                { key: 'Entrega', count: patient.hist.entregas.length || 1, detail: patient.hist.entregas[0]?.status || 'Pedido entregue ao destinatário' },
+                { key: 'Solicitações', count: patient.sol ? 1 : 0, detail: patient.sol ? `${patient.sol.tipo} (${patient.sol.st})` : 'Nenhuma solicitação aberta' },
+              ];
+              return (
+                <div className="space-y-4 text-xs">
+                  <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className="text-sm font-bold">Atualizações</strong>
+                      <span className="text-[11px] text-[var(--muted)]">Histórico completo do cadastro</span>
+                    </div>
+                    <div className="divide-y divide-[var(--line)]">
+                      {sections.map((sec) => {
+                        const open = overviewOpenSec === sec.key;
+                        return (
+                          <div key={sec.key} className="py-2">
+                            <button
+                              type="button"
+                              onClick={() => setOverviewOpenSec(open ? null : sec.key)}
+                              className="w-full flex items-center justify-between text-left py-1 hover:text-[var(--accent)]"
+                            >
+                              <span className="inline-flex items-center gap-1.5 font-semibold">
+                                <ChevronDown
+                                  className={`h-3.5 w-3.5 transition-transform ${
+                                    open ? 'rotate-0' : '-rotate-90'
+                                  }`}
+                                />
+                                {sec.key} ({sec.count})
+                              </span>
+                            </button>
+                            {open && (
+                              <p className="pl-5 pt-1 text-[11px] text-[var(--muted)]">{sec.detail}</p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className="text-sm font-bold">Notas ({patient.notas.length})</strong>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTab('consultas');
+                          setSubPanel('nota');
+                        }}
+                        className="rounded-lg border border-[var(--line)] px-3 py-1.5 font-semibold hover:border-[var(--accent)]"
+                      >
+                        Nova nota
+                      </button>
+                    </div>
+                    {patient.notas.length ? (
+                      <div className="space-y-2">
+                        {patient.notas.map((n) => (
+                          <div key={n.id} className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3">
+                            <div className="flex items-center justify-between text-[11px] text-[var(--muted)]">
+                              <strong className="text-[var(--accent)]">{n.tipo}</strong>
+                              <span className="font-mono-num">{n.t}</span>
+                            </div>
+                            <p className="mt-1">{n.text}</p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="py-5 text-center text-[var(--muted)] space-y-1">
+                        <strong className="block text-[var(--ink)]">Nenhuma anotação aqui</strong>
+                        <span>O paciente não recebeu nenhuma anotação até o momento.</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className="text-sm font-bold">Indicações</strong>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onForwardToChat?.(
+                            `Olá, ${patient.first}! Compartilhe seu código de indicação ClickCannabis (${refCode}) com amigos e familiares.`,
+                            'Código de indicação'
+                          )
+                        }
+                        className="rounded-lg border border-[var(--line)] px-3 py-1.5 font-semibold hover:border-[var(--accent)]"
+                      >
+                        Disparar mensagem
+                      </button>
+                    </div>
+                    <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 flex items-center justify-between gap-3">
+                      <div>
+                        <strong className="block">Código de indicação</strong>
+                        <span className="text-[11px] text-[var(--muted)]">
+                          Este é o código de indicação do paciente
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyToClipboard(refCode, onToast, `Código de indicação ${refCode} copiado.`)
+                        }
+                        className="inline-flex items-center gap-1.5 font-mono-num font-bold text-sm hover:text-[var(--accent)]"
+                      >
+                        {refCode}
+                        <Copy className="h-3.5 w-3.5 text-[var(--muted)]" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* PAGAMENTOS TAB (matching image_3de91ce2.png + Split NF) */}
+            {tab === 'pagamentos' && (
+              <div className="space-y-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
-                      Receita Médica Digital
-                    </span>
-                    <h3 className="text-base font-bold mt-0.5">
-                      Prescrição · Consulta {receitaTarget.num}
-                    </h3>
+                    <h3 className="text-lg font-bold">Pagamentos</h3>
                     <p className="text-[11px] text-[var(--muted)]">
-                      Emitida em {receitaTarget.data} · {receitaTarget.medico}
+                      Gerencie todos os pagamentos e Notas Fiscais deste paciente
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setSubPanel(null)}
-                    className="rounded-lg border border-[var(--line)] px-3 py-1.5 font-semibold hover:border-[var(--accent)]"
-                  >
-                    Voltar às consultas
-                  </button>
-                </div>
-
-                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <strong className="text-sm">
-                      Óleo Full Spectrum CBD 3000mg / THC &lt;0,3% (Frasco 30ml)
-                    </strong>
-                    <StatusBadge tone="ok">Assinada digitalmente</StatusBadge>
-                  </div>
-                  <p>
-                    <span className="text-[var(--muted)]">Paciente:</span>{' '}
-                    <strong>{patient.nome}</strong> ({patient.proc})
-                  </p>
-                  <p>
-                    <span className="text-[var(--muted)]">Posologia prescrita:</span> Uso sublingual
-                    — iniciar com 3 gotas à noite por 7 dias, evoluindo conforme acompanhamento médico
-                    para 5 gotas manhã e noite.
-                  </p>
-                  <p className="font-mono-num text-[11px] text-[var(--muted)]">
-                    Validade: 6 meses · Código de verificação ICP-Brasil: CC-{284500 + patient.k}-RX
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
                     onClick={() =>
-                      copyToClipboard(
-                        `Receita ${receitaTarget.num} · ${patient.nome} · Óleo Full Spectrum CBD 3000mg (30ml) · ${receitaTarget.medico} · ${receitaTarget.data}`,
-                        onToast,
-                        'Dados da receita copiados.'
+                      onForwardToChat?.(
+                        `Olá, ${patient.first}! Segue o link/Pix para pagamento da consulta (R$ 50,00): pix@clickcannabis.com.br`,
+                        'Cobrança consulta'
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 font-semibold hover:border-[var(--accent)]"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-2 font-semibold"
                   >
-                    <Copy className="h-3.5 w-3.5 text-[var(--accent)]" />
-                    Copiar resumo da receita
+                    Novo Pagamento
                   </button>
+                </div>
+
+                <div className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--surface)] p-0.5">
+                  {(
+                    [
+                      ['consultas', 'Consultas'],
+                      ['orcamentos', 'Orçamentos'],
+                    ] as const
+                  ).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setPagamentosSubTab(k)}
+                      className={`px-3 py-1.5 rounded-lg font-semibold ${
+                        pagamentosSubTab === k
+                          ? 'bg-[var(--surface-2)] text-[var(--ink)]'
+                          : 'text-[var(--muted)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+
+                {pagamentosSubTab === 'consultas' ? (
+                  <>
+                    <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-base font-bold">Consulta Médica - #{37600 + patient.k}</h4>
+                        <StatusBadge tone="ok">Pagamento confirmado</StatusBadge>
+                      </div>
+                      <span className="inline-block text-[11px] font-semibold text-violet-600 dark:text-violet-300">
+                        {patient.tipo === 'Primeira' ? 'Novo Lead' : 'Recorrência'}
+                      </span>
+                      <div className="space-y-1">
+                        <span className="text-[11px] text-[var(--muted)] block">Valor total</span>
+                        <strong className="text-base font-bold font-mono-num block">R$ 50,00</strong>
+                      </div>
+                      <div className="space-y-0.5">
+                        <span className="text-[11px] text-[var(--muted)] block">Paciente</span>
+                        <span className="font-medium">{patient.nome}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--line)]">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onStartCall
+                              ? onStartCall(patient)
+                              : copyToClipboard(patient.tel, onToast, `Telefone ${patient.tel} copiado.`)
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 font-semibold hover:border-[var(--accent)]"
+                        >
+                          <Phone className="h-3.5 w-3.5" />
+                          Ligar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTab('consultas')}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 font-semibold"
+                        >
+                          Ver consulta →
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <div>
+                          <h4 className="text-sm font-bold">Notas Fiscais · Split R$ 45,00 Médico + R$ 5,00 Click</h4>
+                          <p className="text-[11px] text-[var(--muted)]">
+                            Dados obrigatórios: Nome completo, CPF, E-mail, Endereço completo e CEP.
+                          </p>
+                        </div>
+                        <StatusBadge tone="ok">2 NFS-e · R$ 50,00</StatusBadge>
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 space-y-1.5">
+                          <div className="flex justify-between">
+                            <span className="text-[11px] text-[var(--muted)]">Médico emite</span>
+                            <strong className="font-mono-num text-[var(--accent)]">R$ 45,00</strong>
+                          </div>
+                          <p className="font-mono-num font-bold">{links.nfMedicoNumero}</p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              copyToClipboard(
+                                links.nfMedicoLink,
+                                onToast,
+                                `NF do Médico (${links.nfMedicoNumero}) copiada.`
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
+                          >
+                            <Copy className="h-3 w-3" />
+                            Copiar NF Médico
+                          </button>
+                        </div>
+                        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 space-y-1.5">
+                          <div className="flex justify-between">
+                            <span className="text-[11px] text-[var(--muted)]">ClickCannabis emite</span>
+                            <strong className="font-mono-num text-[var(--accent)]">R$ 5,00</strong>
+                          </div>
+                          <p className="font-mono-num font-bold">{links.nfClickNumero}</p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              copyToClipboard(
+                                links.nfClickLink,
+                                onToast,
+                                `NF da ClickCannabis (${links.nfClickNumero}) copiada.`
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
+                          >
+                            <Copy className="h-3 w-3" />
+                            Copiar NF Click
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={handleForwardInvoice}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-2 font-semibold"
+                        >
+                          <Send className="h-3.5 w-3.5" />
+                          Encaminhar Nota(s) no chat
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-sm font-bold">Orçamento Tratamento · #{160200 + patient.k}</h4>
+                      <StatusBadge tone="ok">Confirmado · R$ 1.180,00</StatusBadge>
+                    </div>
+                    <p className="text-[var(--muted)]">
+                      3x cbdMD Tincture CBD Full Spectrum 200mg + 3x cbdMD Delta 9 Gummy Vibe (Mevo Saúde).
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onForwardToChat?.(
+                          `Olá, ${patient.first}! Segue o orçamento atualizado do seu tratamento (#${160200 + patient.k}) no valor de R$ 1.180,00 referente à sua receita médica.`,
+                          'Orçamento'
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-2 font-semibold"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      Encaminhar orçamento no chat
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* DOCUMENTAÇÃO TAB (matching image_dbf164d3.png) */}
+            {tab === 'documentacao' && (() => {
+              const attachments = [
+                {
+                  title: `Receita - ${patient.nome}`,
+                  meta: `${patient.data.replaceAll('-', '/')} · PDF · 0.34MB · Receita Mevo`,
+                  status: 'Validado',
+                  isRecipe: true,
+                },
+                {
+                  title: `Anvisa - ${patient.nome}`,
+                  meta: `13/09/2025 · PDF · 0.14MB · Anvisa`,
+                  status: 'Validado',
+                  isRecipe: false,
+                },
+                {
+                  title: `Comp CPF - ${patient.nome}`,
+                  meta: `13/09/2025 · PDF · 0.08MB · Situação Cadastral`,
+                  status: 'Validado',
+                  isRecipe: false,
+                },
+                {
+                  title: `Comp Resi - ${patient.nome}`,
+                  meta: `13/09/2025 · PDF · 0.08MB · Comprovante de residência`,
+                  status: 'Validado',
+                  isRecipe: false,
+                },
+              ];
+              return (
+                <div className="space-y-4 text-xs">
+                  <div>
+                    <h3 className="text-lg font-bold">Documentação</h3>
+                    <p className="text-[11px] text-[var(--muted)]">
+                      Gerencie toda documentação do paciente
+                    </p>
+                  </div>
+
+                  <div className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--surface)] p-0.5">
+                    {(
+                      [
+                        ['documentos', 'Documentos'],
+                        ['links', 'Gestão de links'],
+                        ['dialogos', 'Diálogos'],
+                      ] as const
+                    ).map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setDocSubTab(k)}
+                        className={`px-3 py-1.5 rounded-lg font-semibold ${
+                          docSubTab === k
+                            ? 'bg-[var(--surface-2)] text-[var(--ink)]'
+                            : 'text-[var(--muted)]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+
+                  {docSubTab === 'documentos' && (
+                    <>
+                      <label className="block rounded-2xl border-2 border-dashed border-[var(--line)] bg-[var(--surface)] p-6 text-center space-y-2 cursor-pointer hover:border-[var(--accent)] transition-colors">
+                        <Upload className="h-5 w-5 mx-auto text-[var(--muted)]" />
+                        <strong className="block">Adicione o título do file upload aqui</strong>
+                        <span className="block text-[11px] text-[var(--muted)]">
+                          Defina os tipos de arquivo aqui, exemplo .jpg, .jpeg, .png ou .pdf
+                        </span>
+                        <span className="inline-block rounded-lg border border-[var(--line)] px-3 py-1.5 font-semibold">
+                          Selecionar um arquivo
+                        </span>
+                        <input
+                          type="file"
+                          className="hidden"
+                          accept=".pdf,.png,.jpg,.jpeg"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) onToast(`Documento "${f.name}" anexado ao cadastro.`);
+                          }}
+                        />
+                      </label>
+
+                      <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <strong className="text-sm block">Anexos</strong>
+                            <span className="text-[11px] text-[var(--muted)]">
+                              {attachments.length} Anexos
+                            </span>
+                          </div>
+                          <div className="inline-flex rounded-lg border border-[var(--line)] p-0.5">
+                            {(['todos', 'arquivados', 'invalidos'] as const).map((f) => (
+                              <button
+                                key={f}
+                                type="button"
+                                onClick={() => setDocFilter(f)}
+                                className={`px-2.5 py-1 rounded-md capitalize ${
+                                  docFilter === f
+                                    ? 'bg-[var(--surface-2)] font-semibold'
+                                    : 'text-[var(--muted)]'
+                                }`}
+                              >
+                                {f === 'invalidos' ? 'Inválidos' : f}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {docFilter === 'todos' ? (
+                          <div className="space-y-2">
+                            {attachments.map((doc) => (
+                              <div
+                                key={doc.title}
+                                className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 flex flex-wrap items-center justify-between gap-2"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <strong className="truncate">{doc.title}</strong>
+                                    <StatusBadge tone="ok">{doc.status}</StatusBadge>
+                                  </div>
+                                  <span className="text-[11px] text-[var(--muted)] block">
+                                    {doc.meta}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (doc.isRecipe) {
+                                        setReceitaTarget({
+                                          num: `#${284500 + patient.k}`,
+                                          medico: patient.medico,
+                                          data: patient.data.replaceAll('-', '/'),
+                                          tipo: patient.tipo,
+                                        });
+                                      } else {
+                                        setPreviewDocTitle(doc.title);
+                                      }
+                                    }}
+                                    className="font-semibold text-[var(--accent)] hover:underline"
+                                  >
+                                    Ver documento
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onForwardToChat?.(
+                                        `Olá, ${patient.first}! Segue a cópia do documento (${doc.title}) disponível em seu cadastro ClickCannabis.`,
+                                        doc.title
+                                      )
+                                    }
+                                    className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
+                                  >
+                                    Encaminhar
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-center text-[var(--muted)] py-4">
+                            Nenhum documento nesta aba.
+                          </p>
+                        )}
+
+                        {previewDocTitle && (
+                          <div className="rounded-xl border border-[var(--accent)] bg-[var(--surface-2)] p-3 flex items-center justify-between gap-2">
+                            <span>
+                              Visualizando anexo validado: <strong>{previewDocTitle}</strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setPreviewDocTitle(null)}
+                              className="text-[var(--muted)] hover:text-[var(--ink)] font-semibold"
+                            >
+                              Fechar
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+
+                  {docSubTab === 'links' && (
+                    <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 space-y-2">
+                      <p className="font-semibold">Link único de upload de documentos</p>
+                      <p className="font-mono-num text-[var(--muted)] break-all">
+                        https://app.clickcannabis.com/documentos/{patient.proc.replace('#', '')}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onForwardToChat?.(
+                            `Olá, ${patient.first}! Para enviar seus documentos (RG/CPF e comprovante de residência), acesse o link seguro:\nhttps://app.clickcannabis.com/documentos/${patient.proc.replace('#', '')}`,
+                            'Link de documentação'
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 font-semibold"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        Encaminhar link de envio no chat
+                      </button>
+                    </div>
+                  )}
+
+                  {docSubTab === 'dialogos' && (
+                    <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 space-y-2">
+                      <p className="font-semibold">Diálogos vinculados à documentação</p>
+                      <p className="text-[var(--muted)]">
+                        Solicitação automática Anvisa + Cobrança de CPF validado em cadastro.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* CARTEIRINHA TAB (matching image_e8f99d84.png) */}
+            {tab === 'carteirinha' && (
+              <div className="space-y-4 text-xs">
+                <div>
+                  <h3 className="text-lg font-bold">Carteirinha</h3>
+                  <p className="text-[11px] text-[var(--muted)]">
+                    Gerencie a carteirinha deste paciente
+                  </p>
+                </div>
+
+                <div className="rounded-2xl bg-[#1a4d24] text-white p-5 max-w-[360px] space-y-8 shadow-md">
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-10 rounded-full bg-white text-[#1a4d24] font-bold grid place-items-center text-xs shrink-0">
+                      {initials(patient.nome)}
+                    </div>
+                    <div>
+                      <strong className="text-base block leading-tight">{patient.nome}</strong>
+                      <span className="text-[11px] text-emerald-100">Válida até 09/2027</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setCarteirinhaDetailsOpen((v) => !v)}
+                      className="inline-flex items-center gap-1 font-semibold hover:underline"
+                    >
+                      Ver detalhes <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="text-sm font-bold opacity-90">ClickCannabis</span>
+                  </div>
+                </div>
+
+                {carteirinhaDetailsOpen && (
+                  <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 space-y-1">
+                    <p>
+                      <span className="text-[var(--muted)]">Titular:</span>{' '}
+                      <strong>{patient.nome}</strong>
+                    </p>
+                    <p>
+                      <span className="text-[var(--muted)]">Protocolo:</span>{' '}
+                      <strong className="font-mono-num">{patient.proc}</strong>
+                    </p>
+                    <p>
+                      <span className="text-[var(--muted)]">Médico prescritor:</span>{' '}
+                      <strong>{patient.medico}</strong>
+                    </p>
+                  </div>
+                )}
+
+                <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <strong className="block">Compartilhar carteirinha</strong>
+                    <span className="text-[11px] text-[var(--muted)]">
+                      Envie um documento PDF da carteirinha para o paciente.
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
-                      const text = `Olá, ${patient.first}! Segue a 2ª via da sua receita emitida na consulta ${receitaTarget.num} (${receitaTarget.data}) com ${receitaTarget.medico}:\n• Produto: Óleo Full Spectrum CBD 3000mg (30ml)\n• Código digital: CC-${284500 + patient.k}-RX`;
-                      onForwardToChat?.(text, '2ª via de receita');
-                      setSubPanel(null);
+                      const msg = `Olá, ${patient.first}! Segue a 2ª via da sua Carteirinha de Paciente ClickCannabis (Válida até 09/2027 · Protocolo ${patient.proc}):\nhttps://app.clickcannabis.com/carteirinha/${patient.proc.replace('#', '')}`;
+                      copyToClipboard(
+                        `https://app.clickcannabis.com/carteirinha/${patient.proc.replace('#', '')}`,
+                        onToast,
+                        'Link da carteirinha copiado.'
+                      );
+                      onForwardToChat?.(msg, 'Carteirinha do paciente');
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-2 font-semibold"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 font-semibold hover:border-[var(--accent)]"
                   >
-                    <Send className="h-3.5 w-3.5" />
-                    Reenviar receita no chat
+                    <Share2 className="h-3.5 w-3.5 text-[var(--accent)]" />
+                    Compartilhar
                   </button>
                 </div>
               </div>
             )}
 
-            {/* CONSULTAS TAB */}
-            {tab === 'consultas' && !subPanel && (
-              <>
-                {consultas.map((c, idx) => (
-                  <div
-                    key={`${c.num}-${c.isActive ? 'active' : 'hist'}-${idx}`}
-                    className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3 relative"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-base font-bold">Consulta Médica - {c.num}</h3>
-                      <div className="flex items-center gap-2">
-                        <StatusBadge
-                          tone={
-                            c.status === 'Aguardando consulta'
-                              ? 'warn'
-                              : getConsultationTone(c.status)
-                          }
-                        >
-                          {c.status}
-                        </StatusBadge>
-                        <StatusBadge tone="info">
-                          {c.tipo === 'Consulta Médica' ? 'Recorrência' : c.tipo}
-                        </StatusBadge>
-                      </div>
+            {/* SOLICITAÇÕES TAB INSIDE PATIENT CRM (matching image_9983f9d2.png) */}
+            {tab === 'solicitacoes' && (() => {
+              const cols: Array<{ key: SolStatus; title: string; tone: 'bad' | 'info' | 'teal' | 'warn' | 'ok' }> = [
+                { key: 'pendente', title: 'Pendente', tone: 'bad' },
+                { key: 'intervencao', title: 'Intervenção', tone: 'info' },
+                { key: 'medico', title: 'Solicitado ao médico', tone: 'teal' },
+                { key: 'atraso', title: 'Em atraso', tone: 'warn' },
+                { key: 'concluido', title: 'Concluído', tone: 'ok' },
+              ];
+              const matchQuery =
+                !solSearch.trim() ||
+                (patient.sol &&
+                  `${patient.sol.tipo} ${patient.sol.medico} ${patient.sol.obs}`
+                    .toLowerCase()
+                    .includes(solSearch.trim().toLowerCase()));
+
+              return (
+                <div className="space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-lg font-bold">Solicitações</h3>
+                      <p className="text-[11px] text-[var(--muted)]">
+                        Acompanhe as solicitações aos médicos deste paciente
+                      </p>
                     </div>
-
-                    <div className="space-y-2 text-xs">
-                      <div>
-                        <span className="text-[var(--muted)] block text-[11px]">
-                          Médico Responsável
-                        </span>
-                        <strong className="text-sm">{c.medico}</strong>
-                      </div>
-                      <div>
-                        <span className="text-[var(--muted)] block text-[11px]">Paciente</span>
-                        <span className="font-medium text-sm">{patient.nome}</span>
-                      </div>
-                    </div>
-
-                    <div className="text-center pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedIdx(expandedIdx === idx ? null : idx)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
-                      >
-                        Mais informações
-                        <ChevronDown
-                          className={`h-3.5 w-3.5 transition-transform ${
-                            expandedIdx === idx ? 'rotate-180' : ''
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    {expandedIdx === idx && (
-                      <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 text-xs space-y-2">
-                        <div className="flex flex-wrap gap-4 font-mono-num">
-                          <span>
-                            <strong className="text-[var(--muted)]">Data:</strong> {c.data}
-                          </span>
-                          {c.isActive && (
-                            <span>
-                              <strong className="text-[var(--muted)]">Horário:</strong>{' '}
-                              {patient.hora}
-                            </span>
-                          )}
-                          <span>
-                            <strong className="text-[var(--muted)]">Modalidade:</strong> {c.tipo}
-                          </span>
-                        </div>
-                        <p className="text-[var(--muted)]">{c.obs}</p>
-                        {c.isActive && !patient.isMed && (
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => handleForwardLink('consulta')}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
-                            >
-                              <Link2 className="h-3 w-3 text-[var(--accent)]" />
-                              Encaminhar link de consulta
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleForwardLink('convidado')}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
-                            >
-                              <Users className="h-3 w-3 text-[var(--accent)]" />
-                              Encaminhar link de convidado
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleForwardInvoice}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
-                            >
-                              <Receipt className="h-3 w-3 text-[var(--accent)]" />
-                              Encaminhar Nota Fiscal
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Bottom card action bar matching image_7588aef2.png */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--line)]">
-                      {c.isActive ? (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (onStartCall) {
-                                onStartCall(patient);
-                              } else {
-                                copyToClipboard(
-                                  patient.tel,
-                                  onToast,
-                                  `Ligação iniciada / número ${patient.tel} copiado.`
-                                );
-                                onAddNote?.(`Tentativa de ligação para ${patient.tel}`, 'Nota');
-                              }
-                            }}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
-                          >
-                            <Phone className="h-3.5 w-3.5" />
-                            Ligar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setExpandedIdx(expandedIdx === idx ? null : idx)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            Ver Detalhes
-                          </button>
-                          {!patient.isMed && onReschedule && (
-                            <button
-                              type="button"
-                              onClick={() => setSubPanel('reagendar')}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 text-xs font-semibold hover:brightness-105"
-                            >
-                              <Calendar className="h-3.5 w-3.5" />
-                              Reagendar Consulta
-                            </button>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setReceitaTarget({
-                                num: c.num,
-                                medico: c.medico,
-                                data: c.data,
-                                tipo: c.tipo,
-                              });
-                              setSubPanel('receita');
-                            }}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
-                          >
-                            <FileText className="h-3.5 w-3.5" />
-                            Ver receita
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setTab('anamnese')}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
-                          >
-                            <FileText className="h-3.5 w-3.5" />
-                            Acessar anamnese
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setExpandedIdx(expandedIdx === idx ? null : idx)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 text-xs font-semibold"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            Ver detalhes da consulta
-                          </button>
-                        </div>
-                      )}
-
-                      <div className="relative">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={solSearch}
+                        onChange={(e) => setSolSearch(e.target.value)}
+                        placeholder="Pesquisar solicitações"
+                        className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs focus:outline-none focus:border-[var(--accent)]"
+                      />
+                      {onOpenSolicitation && (
                         <button
                           type="button"
-                          onClick={() => setCardMenuIdx(cardMenuIdx === idx ? null : idx)}
-                          aria-label={`Mais ações da consulta ${c.num}`}
-                          className="h-8 w-8 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                          onClick={() =>
+                            onOpenSolicitation(patient.id, patient.sol ? 'edit' : 'new')
+                          }
+                          className="rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 font-semibold whitespace-nowrap"
                         >
-                          <MoreVertical className="h-4 w-4" />
+                          {patient.sol ? 'Editar solicitação' : 'Nova solicitação'}
                         </button>
-
-                        {cardMenuIdx === idx && (
-                          <>
-                            <div
-                              className="fixed inset-0 z-20"
-                              onClick={() => setCardMenuIdx(null)}
-                            />
-                            <div className="absolute right-0 bottom-full mb-1.5 z-30 w-[250px] rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl p-1.5 text-xs space-y-0.5">
-                              <button
-                                type="button"
-                                disabled={isConfirmedAlready}
-                                onClick={() => {
-                                  setCardMenuIdx(null);
-                                  onChangeStatus?.('Confirmada', true);
-                                }}
-                                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left ${
-                                  isConfirmedAlready
-                                    ? 'text-[var(--muted)] opacity-55 cursor-not-allowed'
-                                    : 'hover:bg-[var(--surface-2)] font-medium'
-                                }`}
-                              >
-                                <Check className="h-3.5 w-3.5" />
-                                Confirmar agendamento
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCardMenuIdx(null);
-                                  setSubPanel('medico');
-                                }}
-                                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)]"
-                              >
-                                <UserCog className="h-3.5 w-3.5 text-[var(--muted)]" />
-                                Alterar Médico
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCardMenuIdx(null);
-                                  handleForwardAnamnese('primeira');
-                                }}
-                                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)]"
-                              >
-                                <Filter className="h-3.5 w-3.5 text-[var(--muted)]" />
-                                Enviar primeira anamnese
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCardMenuIdx(null);
-                                  handleForwardAnamnese('recorrencia');
-                                }}
-                                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)]"
-                              >
-                                <Filter className="h-3.5 w-3.5 text-[var(--muted)]" />
-                                Enviar anamnese de recorrência
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCardMenuIdx(null);
-                                  copyToClipboard(
-                                    links.anamnese,
-                                    onToast,
-                                    `Link da anamnese copiado: ${links.anamnese}`
-                                  );
-                                }}
-                                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)]"
-                              >
-                                <Copy className="h-3.5 w-3.5 text-[var(--muted)]" />
-                                Copiar link da anamnese
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCardMenuIdx(null);
-                                  setSubPanel('nota');
-                                }}
-                                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)]"
-                              >
-                                <SquarePen className="h-3.5 w-3.5 text-[var(--muted)]" />
-                                Adicionar nota
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCardMenuIdx(null);
-                                  setSubPanel('status');
-                                }}
-                                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)]"
-                              >
-                                <RefreshCw className="h-3.5 w-3.5 text-[var(--muted)]" />
-                                Alterar status da presença
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCardMenuIdx(null);
-                                  setSubPanel('reagendar');
-                                }}
-                                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left font-semibold text-[#c47a1c] dark:text-[#f0b354] bg-[#fbecd2]/55 dark:bg-[#3a2a10]/55 hover:brightness-95"
-                              >
-                                <RefreshCw className="h-3.5 w-3.5" />
-                                Reagendar Consulta
-                              </button>
-
-                              <div className="my-1 border-t border-[var(--line)]" />
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCardMenuIdx(null);
-                                  setSubPanel('cancelar');
-                                }}
-                                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left font-semibold text-[var(--danger)] hover:bg-[var(--danger-soft)]"
-                              >
-                                <XCircle className="h-3.5 w-3.5" />
-                                Cancelar consulta
-                              </button>
-                            </div>
-                          </>
-                        )}
-                      </div>
+                      )}
                     </div>
                   </div>
-                ))}
-              </>
-            )}
+
+                  <div className="overflow-x-auto pb-2">
+                    <div className="grid grid-cols-5 gap-2.5 min-w-[820px]">
+                      {cols.map((col) => {
+                        const hasCard = patient.sol && patient.sol.st === col.key && matchQuery;
+                        return (
+                          <div
+                            key={col.key}
+                            className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-2.5 min-h-[240px] space-y-2"
+                          >
+                            <StatusBadge tone={col.tone}>
+                              {col.title} · {hasCard ? 1 : 0}
+                            </StatusBadge>
+                            {hasCard && patient.sol ? (
+                              <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-2.5 space-y-1.5">
+                                <strong className="block">{patient.sol.tipo}</strong>
+                                <span className="text-[11px] text-[var(--muted)] block">
+                                  {patient.sol.medico}
+                                </span>
+                                {patient.sol.anexos.length > 0 && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] text-[var(--muted)]">
+                                    <Paperclip className="h-3 w-3" />
+                                    {patient.sol.anexos.length} anexo(s)
+                                  </span>
+                                )}
+                                {onOpenSolicitation && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenSolicitation(patient.id, 'edit')}
+                                    className="block text-[11px] font-semibold text-[var(--accent)] hover:underline pt-1"
+                                  >
+                                    Abrir detalhes →
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="py-10 text-center text-[11px] text-[var(--muted)] space-y-1">
+                                <strong className="block text-[var(--ink)]">Nenhuma solicitação</strong>
+                                {col.key === 'pendente' && onOpenSolicitation && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenSolicitation(patient.id, 'new')}
+                                    className="font-semibold text-[var(--accent)] hover:underline"
+                                  >
+                                    Nova solicitação
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* ANAMNESE TAB */}
             {tab === 'anamnese' && (
@@ -1247,44 +2154,135 @@ export function NegotiationModal({
               </div>
             )}
 
-            {/* ENTREGAS TAB */}
-            {tab === 'entregas' && (
-              <div className="space-y-3">
-                {patient.hist.entregas.length ? (
-                  patient.hist.entregas.map((e, idx) => (
-                    <div
-                      key={`${e.pedido}-${idx}`}
-                      className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 space-y-1.5 text-xs"
-                    >
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-bold">Pedido {e.pedido}</h3>
-                        <StatusBadge
-                          tone={
-                            e.status === 'Entregue'
-                              ? 'ok'
-                              : e.status === 'Em transporte'
-                                ? 'info'
-                                : 'warn'
-                          }
-                        >
-                          {e.status}
-                        </StatusBadge>
-                      </div>
-                      <p>
-                        <span className="text-[var(--muted)]">Data da compra:</span> {e.data}
-                      </p>
-                      <p>
-                        <span className="text-[var(--muted)]">Itens:</span> {e.itens}
+            {/* ENTREGAS TAB (matching image_bad934c3.png) */}
+            {tab === 'entregas' && (() => {
+              const filteredEntregas = patient.hist.entregas.filter((e) => {
+                if (entregaFilter === 'aguardando') return /aguard/i.test(e.status);
+                if (entregaFilter === 'em_andamento') return /transporte|andamento/i.test(e.status);
+                if (entregaFilter === 'entregues') return /entregue/i.test(e.status);
+                return true;
+              });
+              return (
+                <div className="space-y-4 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-lg font-bold">Entregas</h3>
+                      <p className="text-[11px] text-[var(--muted)]">
+                        Gerencie todas entregas deste paciente
                       </p>
                     </div>
-                  ))
-                ) : (
-                  <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--muted)]">
-                    Este paciente ainda não comprou. Nenhuma entrega registrada.
                   </div>
-                )}
-              </div>
-            )}
+
+                  <div className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--surface)] p-0.5">
+                    {(
+                      [
+                        ['todas', 'Todas'],
+                        ['aguardando', 'Aguardando'],
+                        ['em_andamento', 'Em andamento'],
+                        ['entregues', 'Entregues'],
+                      ] as const
+                    ).map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setEntregaFilter(k)}
+                        className={`px-3 py-1 rounded-lg font-medium ${
+                          entregaFilter === k
+                            ? 'bg-[var(--surface-2)] font-semibold'
+                            : 'text-[var(--muted)]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+
+                  {filteredEntregas.length ? (
+                    <>
+                      <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 flex items-center gap-2 overflow-x-auto">
+                        {[1, 2, 3, 4, 5, 6, 7, 8].map((step) => (
+                          <React.Fragment key={step}>
+                            <span className="h-6 w-6 rounded-full bg-[var(--accent)] text-white grid place-items-center shrink-0">
+                              <Check className="h-3.5 w-3.5" />
+                            </span>
+                            {step < 8 && <span className="h-0.5 w-5 bg-[var(--accent)] shrink-0" />}
+                          </React.Fragment>
+                        ))}
+                        <span className="text-[11px] font-semibold text-[var(--muted)] whitespace-nowrap pl-2">
+                          Enviar remessa
+                        </span>
+                      </div>
+
+                      {filteredEntregas.map((e, idx) => {
+                        const trackCode = `TR0000859${50 + patient.k + idx}BR`;
+                        return (
+                          <div
+                            key={`${e.pedido}-${idx}`}
+                            className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 space-y-2.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <h4 className="text-sm font-bold">Entrega - {e.pedido}</h4>
+                              <StatusBadge
+                                tone={
+                                  e.status === 'Entregue'
+                                    ? 'ok'
+                                    : e.status === 'Em transporte'
+                                      ? 'info'
+                                      : 'warn'
+                                }
+                              >
+                                {e.status}
+                              </StatusBadge>
+                            </div>
+                            <div>
+                              <span className="text-[11px] text-[var(--muted)] block">
+                                Código de rastreio
+                              </span>
+                              <strong className="font-mono-num text-sm">{trackCode}</strong>
+                            </div>
+                            <p>
+                              <span className="text-[var(--muted)]">Data da compra:</span> {e.data}
+                            </p>
+                            <p>
+                              <span className="text-[var(--muted)]">Itens:</span> {e.itens}
+                            </p>
+                            <div className="flex flex-wrap gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  copyToClipboard(trackCode, onToast, `Rastreio ${trackCode} copiado.`)
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] px-3 py-1.5 font-semibold hover:border-[var(--accent)]"
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                                Copiar rastreio
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onForwardToChat?.(
+                                    `Olá, ${patient.first}! Segue o código de rastreio do seu pedido ${e.pedido} (${e.status}):\n${trackCode}`,
+                                    'Rastreio de entrega'
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 font-semibold"
+                              >
+                                <Send className="h-3.5 w-3.5" />
+                                Encaminhar rastreio no chat
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </>
+                  ) : (
+                    <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--muted)]">
+                      Este paciente ainda não comprou ou não há entregas neste filtro.
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* LINKS TAB */}
             {tab === 'links' && (
@@ -1344,94 +2342,57 @@ export function NegotiationModal({
                 </div>
               </div>
             )}
-
-            {/* FINANCEIRO / NOTA FISCAL TAB */}
-            {tab === 'financeiro' && (
-              <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-4 text-xs">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div>
-                    <h3 className="text-base font-bold">
-                      Notas Fiscais · Médico R$ 45,00 + Click R$ 5,00
-                    </h3>
-                    <p className="text-[var(--muted)] mt-0.5">
-                      Referente à consulta de {patient.data.replaceAll('-', '/')} às {patient.hora} com{' '}
-                      <strong className="text-[var(--ink)]">{patient.medico}</strong>.
-                    </p>
-                  </div>
-                  <StatusBadge tone="ok">2 NFS-e Emitidas · R$ 50,00</StatusBadge>
-                </div>
-
-                <div className="grid sm:grid-cols-2 gap-3">
-                    <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                          Médico emite
-                        </span>
-                        <strong className="font-mono-num text-sm text-[var(--accent)]">
-                          R$ 45,00
-                        </strong>
-                      </div>
-                      <p className="font-mono-num font-bold">{links.nfMedicoNumero}</p>
-                      <p className="text-[11px] text-[var(--muted)] truncate">{links.nfMedicoLink}</p>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyToClipboard(
-                            links.nfMedicoLink,
-                            onToast,
-                            `NF do Médico (${links.nfMedicoNumero} · R$ 45,00) copiada.`
-                          )
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 font-semibold hover:border-[var(--accent)]"
-                      >
-                        <Copy className="h-3.5 w-3.5" />
-                        Copiar NF Médico (R$ 45)
-                      </button>
-                    </div>
-
-                    <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                          ClickCannabis emite
-                        </span>
-                        <strong className="font-mono-num text-sm text-[var(--accent)]">
-                          R$ 5,00
-                        </strong>
-                      </div>
-                      <p className="font-mono-num font-bold">{links.nfClickNumero}</p>
-                      <p className="text-[11px] text-[var(--muted)] truncate">{links.nfClickLink}</p>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyToClipboard(
-                            links.nfClickLink,
-                            onToast,
-                            `NF da ClickCannabis (${links.nfClickNumero} · R$ 5,00) copiada.`
-                          )
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 font-semibold hover:border-[var(--accent)]"
-                      >
-                        <Copy className="h-3.5 w-3.5" />
-                        Copiar NF Click (R$ 5)
-                      </button>
-                    </div>
-                  </div>
-
-                <div className="flex justify-end pt-1">
-                  <button
-                    type="button"
-                    onClick={handleForwardInvoice}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-2 font-semibold"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    Encaminhar Nota(s) no chat
-                  </button>
-                </div>
-              </div>
-            )}
           </section>
         </div>
       </div>
+
+      {detailTarget && (
+        <ConsultationDetailsModal
+          num={detailTarget.num}
+          data={detailTarget.data}
+          hora={detailTarget.hora}
+          medico={detailTarget.medico}
+          paciente={patient.nome}
+          status={detailTarget.status}
+          tipo={detailTarget.tipo}
+          seed={patient.k}
+          onClose={() => setDetailTarget(null)}
+          onOpenPrescription={
+            detailTarget.hasReceita
+              ? () => {
+                  const target = detailTarget;
+                  setDetailTarget(null);
+                  setReceitaTarget({
+                    num: target.num,
+                    medico: target.medico,
+                    data: target.data,
+                    tipo: target.tipo,
+                  });
+                }
+              : undefined
+          }
+          onOpenAnamnese={() => {
+            setDetailTarget(null);
+            setTab('anamnese');
+          }}
+        />
+      )}
+
+      {receitaTarget && (
+        <PrescriptionViewerModal
+          patient={patient}
+          target={receitaTarget}
+          onClose={() => setReceitaTarget(null)}
+          onToast={onToast}
+          onForwardToChat={(text, label) => {
+            onForwardToChat?.(text, label);
+            setReceitaTarget(null);
+          }}
+          onOpenSolicitation={
+            onOpenSolicitation ? () => onOpenSolicitation(patient.id, patient.sol ? 'edit' : 'new') : undefined
+          }
+        />
+      )}
     </div>
   );
 }
