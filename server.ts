@@ -313,6 +313,7 @@ async function startServer() {
         'teamSubsectors',
         'opsAccessOverrides',
         'reciclagemAccessOverrides',
+        'recSimAccessOverrides',
         'traineeByPerson',
         'reciclagemByPerson',
         'trilhaData',
@@ -443,12 +444,18 @@ async function startServer() {
     const nfNonInsistenceRule =
       '\nREGRA DE NOTA FISCAL: Se a atendente explicar que o médico emite uma Nota Fiscal de R$ 45,00 e a ClickCannabis emite uma Nota Fiscal de R$ 5,00, NÃO insista nem conteste; aceite imediatamente com educação e envie seus dados cadastrais (Nome, CPF, E-mail, Endereço e CEP) ou agradeça encerrando.';
 
+    const extraProtocolRules =
+      '\nREGRA DE POSOLOGIA/ORÇAMENTO: Se você estiver perguntando sobre orçamento pós-receita ou posologia e a atendente explicar que esse atendimento fica com Pós-venda / Receita e orçamento (ou Solicitação ao médico quando dúvida clínica) e encaminhar, aceite e agradeça sem insistir.' +
+      '\nREGRA DE REAGENDAMENTO (2H): Reagendamento sem custo exige aviso ANTES das 2 horas de antecedência; se solicitar depois (faltando < 2h ou após o horário), configura falta (exige /devido na 1ª consulta ou Pós-vendas no retorno).';
+
     const extraBehavioral =
       (patient.nivel === 'Avançado (Reciclagem)'
         ? '\nNível do caso: DIFÍCIL (Reciclagem de veteranas) — questione regras de prazo, exceções ou solicitações até a atendente explicar o protocolo oficial completo com clareza.'
         : patient.origem === 'Reclame Aqui'
           ? '\nCanal/Origem: RECLAME AQUI — seja direto e firme; só acalme e aceite quando a atendente demonstrar que checou o histórico/sistema, explicou a regra com empatia e registrou encaminhamento real.'
-          : '') + nfNonInsistenceRule;
+          : '') +
+      nfNonInsistenceRule +
+      extraProtocolRules;
 
     const prompt = `${role} Isto é um treinamento corporativo de atendentes (do nível básico ao avançado). Escreva SOMENTE a próxima mensagem ${
       patient.isMed ? 'do(a) médico(a)' : 'do paciente'
@@ -459,7 +466,9 @@ Nome: ${patient.nome}.${
         ? ''
         : patient.key === 'solicitacoes'
           ? ` Quer fazer uma solicitação ao médico ${patient.medico}.`
-          : ` Consulta hoje (${patient.data}) às ${patient.hora} com ${patient.medico}.`
+          : patient.key === 'agendamento'
+            ? ' Pagamento aprovado e aguardando contato para agendar a consulta (ainda sem data/horário definido).'
+            : ` Consulta hoje (${patient.data}) às ${patient.hora} com ${patient.medico}.`
     }
 Setor do atendimento: ${patient.dept}.
 Perfil e situação: ${patient.scenarioDesc}${extraBehavioral}${phaseText ? `\nMomento atual: ${phaseText}` : ''}
@@ -567,10 +576,10 @@ Pergunta da pessoa em treinamento: ${question.trim()}`;
     const notesText = (notes || []).map((n) => `- (${n.tipo}) ${n.text}`).join('\n') || 'Nenhuma nota registrada.';
 
     const prompt = `Você é uma instrutora rigorosa de treinamento corporativo (padrão Trainee Hard). Avalie o atendimento simulado abaixo segundo as normas da clínica:
-- Regra das 2 horas (usar /devido se < 2h ou falta).
+- Regra das 2 horas: o paciente deve solicitar reagendamento ANTES das 2h de antecedência; se pedir depois (< 2h ou após o horário), configura FALTA (usar /devido na 1ª consulta ou encaminhar para Pós-vendas no retorno; exceção < 1h só com justificativa/atestado e análise da coordenação).
 - Tolerância de até 5 minutos (/importante no agendamento/confirmação).
 - Confirmação (/confirmacao após paciente confirmar) e acesso (/acesso, /aguarde, /aguarde2, /faltou).
-- Nunca orientar ou alterar dose/posologia (abrir Solicitação ao médico).
+- Casos de orçamento pós-consulta e posologia pós-receita não ficam retidos no Chat geral/Agendamento: encaminhar para Pós-venda / Receita e orçamento (e jamais orientar dose no chat).
 - Registrar notas internas claras de contato/ocorrência e definir o status/departamento corretos.
 
 Setor original: ${patient.dept} | Setor atual: ${dept} | Status atendimento: ${atendStatus}

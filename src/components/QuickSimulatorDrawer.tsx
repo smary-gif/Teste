@@ -73,7 +73,7 @@ export function QuickSimulatorDrawer({
   patients,
   setPatients,
   aiConfigured,
-  reciclagemUnlocked = true,
+  reciclagemUnlocked = false,
   activeCollaborator,
   summary,
   onOpenFullSimulator,
@@ -663,6 +663,13 @@ export function QuickSimulatorDrawer({
               );
             })}
           </select>
+
+          {!reciclagemUnlocked && (
+            <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
+              <Lock className="h-3 w-3" />
+              Reciclagem bloqueada
+            </span>
+          )}
 
           <select
             value={selected?.id || ''}

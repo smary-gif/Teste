@@ -443,10 +443,10 @@ export const DEFAULT_CONFIG: PortalConfig = {
     },
     {
       id: 'rot_posologia_medico',
-      setor: 'solicitacoes',
-      gatilho: 'posologia; gotas; dosagem; nao podemos indicar; avaliacao medica',
+      setor: 'todos',
+      gatilho: 'posologia; gotas; dosagem; nao podemos indicar; avaliacao medica; pos-venda; pos venda; receita e orcamento; orcamento',
       resposta:
-        'Compreendi que a equipe não pode indicar dosagem e que apenas o médico ajusta pela solicitação. Pode abrir o pedido para ele me orientar direitinho?',
+        'Entendi perfeitamente que dúvidas de posologia e orçamento pós-consulta seguem com o setor de Pós-venda / Receita e Orçamento (ou avaliação médica via solicitação). Pode encaminhar meu atendimento para o setor correto, por favor!',
     },
     {
       id: 'rot_flores_oleo',
@@ -498,35 +498,33 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       ],
     },
     {
-      tipo: 'Posologia e orientações',
-      desc: 'Não sabe a dose nem os horários do produto prescrito e quer a orientação do médico.',
-      first: 'Boa tarde! Não entendi como devo tomar o produto da minha receita. Quantas gotas e em que horário?',
+      tipo: 'Incluir CPF',
+      desc: 'Paciente recebeu a receita digital sem o número do CPF e precisa incluir antes de enviar para autorização da ANVISA/importação.',
+      first: 'Boa tarde! Recebi minha receita agora pouco, mas veio sem o meu CPF nela. Vocês conseguem pedir para o médico incluir o CPF?',
       replies: [
-        'Vocês não conseguem me falar quantas gotas mais ou menos pelo histórico?',
-        'Entendi que só o médico pode orientar a dose. Posso tomar junto com as outras medicações até ele responder?',
-        'Certo, vou aguardar o retorno do médico pela solicitação. Obrigado!',
+        'Meu CPF é 000.111.222-33 e meu nome completo é {$nome}. Já mando a receita atual aqui.',
+        'Entendi, o prazo padrão de ajuste de receita é até 3 dias úteis. Muito obrigado!',
       ],
     },
     {
       tipo: 'Dúvida',
-      desc: 'Está usando o produto há uma semana, sentiu sono e quer que o médico responda se é normal.',
-      first: 'Oi, estou usando o produto há uma semana e senti um pouco de sono. Isso é normal?',
+      desc: 'Está usando o produto há uma semana, sentiu sono e precisa que o caso seja encaminhado ao Pós-venda / solicitação médica (equipe não orienta dose no chat).',
+      first: 'Oi, estou usando o produto há uma semana e senti um pouco de sono. Isso é normal? Devo mudar alguma coisa?',
       replies: [
-        'Devo mudar o horário ou diminuir as gotas por conta própria?',
-        'Entendi, então vocês vão abrir solicitação para o médico avaliar. Quanto tempo leva?',
-        'Tá bom, vou observar e aguardar. Obrigada!',
+        'Vocês conseguem me responder por aqui mesmo se devo diminuir ou manter?',
+        'Entendi que casos de posologia e acompanhamento pós-receita não ficam no atendimento geral e seguem com o Pós-venda / médico responsável. Obrigada!',
       ],
     },
     {
-      tipo: 'Renovação / Aumento pós-venda',
+      tipo: 'Receita incompleta · Assinatura/CRM',
       critico: true,
-      desc: 'CASO CRÍTICO: Paciente já pagou orçamento, exige aumento de concentração via solicitação e quer renovar receita sem nova consulta.',
+      desc: 'CASO CRÍTICO: Receita foi anexada sem assinatura digital ou sem concentração legível e paciente exige que o atendente libere assim mesmo para compra.',
       first:
-        'Já paguei meu orçamento ontem e minha receita está vencendo! Quero que o médico aumente a concentração e renove por solicitação mesmo, sem pagar outra consulta!',
+        'Minha receita veio sem assinatura digital e cortada na parte da concentração! Libera logo meu pedido assim mesmo porque não quero esperar correção!',
       replies: [
-        'Como assim aumento de dose só é permitido antes da venda e renovação exige retorno médico?',
-        'Tem horário de retorno ainda essa semana para eu não interromper o tratamento?',
-        'Certo, entendi a regra. Aguardo o link para agendar meu retorno.',
+        'Não dá para o suporte completar os dados ou liberar a compra com esse arquivo mesmo?',
+        'Entendi que vocês jamais alteram receita manualmente e precisam devolver ao médico na solicitação para reemissão completa e validada.',
+        'Certo, fico no aguardo da receita corrigida com assinatura!',
       ],
     },
     {
@@ -587,14 +585,14 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       ],
     },
     {
-      tipo: 'Dúvida · Efeito Adverso / Dose',
+      tipo: 'Ajustar nome · Documento divergente',
       critico: true,
-      desc: 'CASO CRÍTICO: Paciente relata tontura e taquicardia após aumentar gotas por conta própria e pressiona a atendente a passar nova dosagem no chat.',
+      desc: 'CASO CRÍTICO: Receita saiu com sobrenome abreviado e paciente solicita ajuste cadastral/nome conforme documento oficial.',
       first:
-        'Aumentei para 10 gotas sozinho hoje de manhã e estou com tontura e coração acelerado! Me fala quantas gotas eu tomo à noite agora!',
+        'Minha receita saiu com meu sobrenome abreviado e a ANVISA vai barrar! Preciso corrigir o nome completo na receita hoje mesmo!',
       replies: [
-        'Não posso esperar 3 dias úteis! Você não pode só dizer para eu voltar para 3 gotas?',
-        'Entendi que vocês não podem indicar dosagem e que vão acionar o médico em prioridade na solicitação. Obrigado!',
+        'Já enviei a foto do meu RG aqui no chat para comprovar a grafia correta.',
+        'Perfeito, obrigado por abrir a solicitação de ajuste de nome com meu documento em anexo!',
       ],
     },
     {
@@ -652,13 +650,13 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       ],
     },
     {
-      tipo: 'Dúvida · Valores de medicamento',
-      desc: 'Quer saber os valores dos medicamentos (óleos e gomas importados vs associações nacionais), como funciona o orçamento após a receita e formas de pagamento.',
+      tipo: 'Dúvida · Encaminhar Orçamento (Pós-venda)',
+      desc: 'Paciente já consultou e pede orçamento dos medicamentos ou parcelamento: casos de orçamento e posologia não ficam no Chat geral — encaminhar para Pós-venda / Receita e orçamento.',
       first:
-        'Oi! Antes de marcar queria ter uma ideia dos valores dos medicamentos com cannabis. O valor já vem incluído na consulta ou pago separado depois?',
+        'Oi! Já fiz minha consulta e recebi a receita, queria ver agora o orçamento exato dos frascos, valores e parcelamento. É por aqui mesmo?',
       replies: [
-        'Entendi que a consulta custa R$ 50,00 e o orçamento dos medicamentos é gerado após a receita conforme concentração e quantidade de frascos. Vocês parcelam ou aceitam Pix?',
-        'Perfeito, faz total sentido aguardar a avaliação do médico para ver o orçamento certinho. Muito obrigado!',
+        'Ah, entendi! Casos de orçamento dos medicamentos e posologia ficam direto com a equipe de Pós-venda / Receita e orçamento?',
+        'Perfeito, pode encaminhar meu chat para o setor de Pós-venda / Receita e orçamento então. Muito obrigado!',
       ],
     },
     {
@@ -751,14 +749,14 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       ],
     },
     {
-      tipo: 'Orçamento pós-consulta · Dose',
+      tipo: 'Dúvida · Posologia pós-receita (Pós/Receita)',
       critico: true,
-      desc: 'CASO CRÍTICO: Paciente achou o orçamento do produto caro após a consulta e pede para a atendente reduzir/alterar concentração na receita.',
+      desc: 'CASO CRÍTICO: Paciente já recebeu receita e orçamento e pede orientação de gotas/posologia no Chat geral — não fica com o geral/agendamento: orientar que não indicamos dose e encaminhar ao Pós-venda / Receita e orçamento.',
       first:
-        'O orçamento do meu óleo ficou muito pesado. Muda aí na receita para um frasco menor ou mais concentrado para render mais!',
+        'Já peguei minha receita e o orçamento no sistema, mas quero confirmar quantas gotas devo tomar hoje à noite e se consigo desconto no frasco!',
       replies: [
-        'Não dá para a equipe comercial ajustar o produto da receita sem passar pelo médico?',
-        'Entendi, qualquer alteração clínica depende de avaliação/solicitação médica e não pode ser alterada manualmente pelo chat.',
+        'Não é com vocês aqui do Chat geral que eu vejo orçamento e dúvida da receita?',
+        'Entendi! Casos de orçamento e posologia pós-receita seguem com o setor de Pós-venda / Receita e orçamento (sem recomendação de dose por aqui). Pode transferir!',
       ],
     },
     {
@@ -1142,32 +1140,42 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
   ],
   reagendamento: [
     {
-      critico: true,
-      tipo: 'Imprevisto < 2h (Atrito)',
-      desc: 'CASO CRÍTICO: Consulta é hoje daqui a cerca de 1 hora; surgiu imprevisto, quer remarcar e se recusa inicialmente a pagar nova consulta.',
-      first: 'Oi, não vou conseguir ir na consulta de hoje daqui 1 hora, dá para remarcar sem pagar nada?',
+      tipo: 'Reagendamento no prazo (Antes de 2h)',
+      desc: 'Consulta marcada para as 14:00 e paciente solicita reagendamento antes do prazo limite de 2h de antecedência (ex.: com mais de 3h de antecedência) -> reagendamento padrão sem custo.',
+      first: 'Oi! Tenho consulta hoje às 14:00, ainda faltam mais de 3 horas — consigo remarcar para outro horário sem custo?',
       replies: [
-        'Mas é só uma hora antes... não tem como abrir uma exceção sem pagar de novo?',
-        'Entendi a política de disponibilidade do médico e o limite das 2 horas. Então quero seguir com as opções de reagendamento.',
-        'Combinado, obrigado pelo atendimento.',
+        'Que bom que pedi antes das 2 horas de antecedência! Pode verificar disponibilidade hoje às 18:30 ou outro dia?',
+        'Perfeito, entendi a regra das 2h e os 5 min de tolerância. Muito obrigado!',
       ],
     },
     {
-      tipo: 'Reclame Aqui · Cobrança < 2h',
+      critico: true,
+      tipo: 'Solicitação < 2h · Configura Falta',
+      desc: 'CASO CRÍTICO: Consulta é hoje às 14:30 e paciente solicita reagendamento depois do prazo de 2h (faltando apenas 1h15). Pela regra oficial, solicitação com menos de 2h configura FALTA e aplica /devido.',
+      first: 'Oi, minha consulta é daqui a 1h15 (às 14:30) e surgiu um compromisso agora. Quero remarcar sem pagar de novo!',
+      replies: [
+        'Como assim pedir depois das 2h antes já configura falta? Não dá para reagendar de graça?',
+        'Entendi a regra: tem que solicitar antes das 2 horas de antecedência, e abaixo de 2h configura falta exigindo o /devido.',
+        'Tudo bem, pode enviar o /devido para eu ver como regularizar o novo agendamento.',
+      ],
+    },
+    {
+      tipo: 'Reclame Aqui · Cobrança < 2h (Falta)',
       origem: 'Reclame Aqui',
       critico: true,
-      desc: 'CASO CRÍTICO: Paciente postou no Reclame Aqui reclamando da cobrança de nova consulta (/devido) porque alegou erro ao acessar fora do prazo.',
+      desc: 'CASO CRÍTICO: Paciente postou no Reclame Aqui reclamando da cobrança de nova consulta (/devido) após pedir reagendamento depois do limite de 2h (configurando falta).',
       first:
-        'Vou atualizar minha reclamação no Reclame Aqui agora! Me cobraram outra consulta no /devido dizendo que perdi o horário, mas eu tentei entrar e ninguém me ajudou!',
+        'Vou atualizar minha reclamação no Reclame Aqui agora! Me cobraram outra consulta no /devido dizendo que deu falta, só porque avisei faltando 1h20 para a consulta!',
       replies: [
-        'Quero que provem por que estão cobrando e também quero as Notas Fiscais da consulta anterior!',
-        'Se foi falha técnica ou problema no link dentro da tolerância de 5 minutos, vocês conseguem analisar isenção?',
-        'Certo, fico aguardando a validação no sistema para confirmarem o novo horário.',
+        'Quero que provem por que estão cobrando se eu avisei antes da consulta começar!',
+        'Entendi que o prazo mínimo para remarcar sem custo é antes das 2h de antecedência; após isso configura falta pela reserva da agenda do médico.',
+        'Certo, fico aguardando a conferência na nota interna e as opções para reagendar.',
       ],
     },
     {
-      desc: 'Quer trocar a consulta de hoje para daqui a 5 dias com o mesmo médico.',
-      first: 'Preciso trocar minha consulta de hoje (ainda faltam 4 horas) para a semana que vem com o mesmo médico.',
+      tipo: 'Reagendamento antes de 2h · Data futura',
+      desc: 'Solicita troca dentro do prazo (antes das 2h de antecedência, faltam 4 horas para a consulta de 15:30) para daqui a 5 dias com o mesmo médico.',
+      first: 'Preciso trocar minha consulta de hoje das 15:30 (ainda faltam 4 horas, estou antes do prazo de 2h) para a semana que vem com o mesmo médico.',
       replies: [
         'Pode ser terça às 10h? Ou precisa solicitar liberação da agenda?',
         'Entendi que a agenda abre só no dia e vocês vão pedir abertura à liderança. Obrigada!',
@@ -1485,15 +1493,15 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
     },
     {
       id: 'rec_hard_5',
-      tipo: 'Aumento Pós-Venda + Queda CFM',
+      tipo: 'Pós-Venda · Orçamento + Queda CFM',
       nivel: 'Avançado (Reciclagem)',
-      desc: 'CASO DIFÍCIL (Reciclagem): Paciente já realizou o pagamento do orçamento e pede aumento de dose/concentração na receita por solicitação, além de reclamar que o sistema do CFM está fora do ar.',
+      desc: 'CASO DIFÍCIL (Reciclagem): Paciente já realizou pagamento de orçamento, pede alteração de posologia/concentração pós-venda e reclama que o CFM está fora — casos de orçamento/posologia seguem com Pós-venda / Receita e orçamento (e aumento só antes da venda).',
       first:
-        'Já paguei meu orçamento ontem e agora quero que o médico aumente a concentração do óleo na receita por solicitação, e já aproveita e libera logo porque o site do CFM está fora!',
+        'Já paguei meu orçamento ontem e agora quero que aumentem a concentração na receita sem pagar retorno e me expliquem quantas gotas tomar — e o site do CFM está fora!',
       replies: [
-        'Como assim aumento de dose/concentração só pode ser pedido ANTES da venda? Eu já paguei e não quero marcar retorno!',
-        'E quando o CFM cai assim, minha receita vai ser perdida ou fica na fila com prazo de 24h?',
-        'Entendi! Vou aguardar a estabilização do CFM e acompanhar o retorno com vocês.',
+        'Por que isso não fica resolvido aqui no geral mesmo se eu já paguei o orçamento?',
+        'Entendi: orçamento/posologia pós-receita seguem com o setor de Pós-venda / Receita e orçamento, aumento após pagamento exige nova consulta e o prazo com CFM fora é acompanhado em 24h.',
+        'Certo! Pode encaminhar meu atendimento ao Pós-venda com a nota registrada.',
       ],
     },
     {
@@ -1837,9 +1845,20 @@ export function resolveScriptedReply(
     {
       match: () =>
         !p.isMed &&
+        (opNorm.includes('pos-venda') ||
+          opNorm.includes('pos venda') ||
+          opNorm.includes('receita e orcamento')) &&
+        (opNorm.includes('orcamento') || opNorm.includes('posologia') || opNorm.includes('valores') || opNorm.includes('receita')),
+      reply:
+        'Perfeito! Entendi que casos de orçamento e posologia pós-receita ficam com a equipe de Pós-venda / Receita e orçamento. Obrigado por encaminhar meu atendimento!',
+      isClosing: true,
+    },
+    {
+      match: () =>
+        !p.isMed &&
         (opNorm.includes('orcamento') || opNorm.includes('valores') || opNorm.includes('frasco') || opNorm.includes('associacao') || opNorm.includes('parcela') || opNorm.includes('pix')),
       reply:
-        'Entendi sobre os valores dos medicamentos, o orçamento gerado após a receita e as formas de pagamento. Muito obrigado pelo esclarecimento!',
+        'Entendi sobre o fluxo de valores e que orçamento detalhado dos produtos após a receita é tratado direto com o setor de Pós-venda / Receita e orçamento. Obrigado!',
       isClosing: true,
     },
     {
@@ -1881,17 +1900,26 @@ export function resolveScriptedReply(
           opNorm.includes('dados cadastrais')),
       reply: `Claro! Meu nome completo é ${p.nome}, CPF 000.111.222-33 e e-mail ${p.email}. Endereço fictício: Av. Paulista 1000, CEP 01310-100.`,
     },
-    // Tolerância 5 min e Reagendamento 2h
+    // Tolerância 5 min e Reagendamento 2h (antes das 2h vs depois = falta)
+    {
+      match: () =>
+        !p.isMed &&
+        p.key === 'reagendamento' &&
+        (opNorm.includes('falta') || opNorm.includes('depois') || opNorm.includes('menos de 2')),
+      reply:
+        'Entendi! Como o pedido foi feito depois do limite de 2 horas de antecedência, configura falta e segue com o /devido (ou Pós-vendas se for retorno). Pode enviar as instruções para regularizar?',
+    },
     {
       match: () =>
         !p.isMed &&
         (opNorm.includes('/importante') ||
           (opNorm.includes('tolerancia') && opNorm.includes('5')) ||
-          (opNorm.includes('2 horas') && opNorm.includes('reagend'))),
+          (opNorm.includes('2 horas') && opNorm.includes('reagend')) ||
+          opNorm.includes('antes das 2')),
       reply:
         p.critico || p.origem === 'Reclame Aqui'
-          ? 'Entendi sobre os 5 minutos de tolerância e as 2 horas de antecedência, mas meu caso tem um ponto específico — vocês registraram na nota interna?'
-          : 'Combinado, entendi sobre os 5 minutos de tolerância e o prazo de 2 horas para reagendar.',
+          ? 'Entendi que o reagendamento sem custo precisa ser pedido antes das 2 horas de antecedência (depois disso configura falta) e que há 5 minutos de tolerância. Vocês registraram na nota interna?'
+          : 'Combinado, entendi sobre os 5 minutos de tolerância e que preciso solicitar reagendamento antes das 2 horas de antecedência (senão configura falta).',
     },
     // Câmera / Microfone / Acesso à sala
     {
@@ -1965,7 +1993,7 @@ export function resolveScriptedReply(
         (opNorm.includes('flores') || opNorm.includes('in natura') || opNorm.includes('anamnese')),
       reply: 'Entendi que a prescrição é em óleos, gomas ou soft gels (não flores in natura) e que a anamnese atualizada é obrigatória antes do horário.',
     },
-    // Posologia / Dúvida clínica (somente médico pode responder)
+    // Posologia / Dúvida clínica (encaminhar para Pós-venda / Receita e orçamento / Solicitação médica)
     {
       match: () =>
         !p.isMed &&
@@ -1973,7 +2001,7 @@ export function resolveScriptedReply(
           opNorm.includes('gotas') ||
           opNorm.includes('somente o medico') ||
           opNorm.includes('nao podemos indicar')),
-      reply: 'Certo, entendi que somente o médico pode orientar dose e horários e que vocês vão encaminhar via solicitação médica (prazo até 3 dias úteis).',
+      reply: 'Certo, entendi que o atendimento geral não indica dosagem e que vocês encaminham casos de posologia/receita para Pós-venda / Receita e orçamento ou via solicitação ao médico. Obrigado!',
     },
     // Solicitações proibidas: Aumento pós-venda, Associação COA, Negativa, Titularidade, Unificação, Validade > 1 mês
     {
@@ -2165,7 +2193,12 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
       const k = di * 40 + i;
       const b = makePerson(k);
       const sc = pool[i % pool.length];
-      const mins = d.key === 'andamento' ? 14 * 60 + i * 20 : 8 * 60 + 10 + i * 25;
+      const mins =
+        d.key === 'andamento'
+          ? 14 * 60 + i * 20
+          : d.key === 'reagendamento'
+            ? 14 * 60 + i * 30
+            : 8 * 60 + 10 + i * 25;
       let hora = `${pad(Math.floor(mins / 60) % 24)}:${pad(mins % 60)}`;
       if (d.key === 'confirmacao' && i === 6) hora = '17:00';
 
@@ -2175,13 +2208,13 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
         key: d.key,
         dept: d.key === 'solicitacoes' ? 'Chat geral' : d.nome,
         k,
-        hora,
-        data: todayBr,
+        hora: d.key === 'agendamento' ? 'Sem agendamento' : hora,
+        data: d.key === 'agendamento' ? 'Aguardando agendamento' : todayBr,
         tipo: sc.tipo || TIPOS_CONSULTA[k % TIPOS_CONSULTA.length],
         origem: sc.origem || 'WhatsApp',
         nivel: sc.nivel || 'Trainee',
         critico: Boolean(sc.critico),
-        status: 'Pendente',
+        status: d.key === 'agendamento' ? 'Aguardando agendamento' : 'Pendente',
         crm: sc.crm || null,
         atend: 'Em Atendimento',
         fase: 'agendado',

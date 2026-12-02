@@ -41,6 +41,8 @@ interface ReciclagemViewProps {
   onUpdateReciclagem: (name: string, next: ReciclagemPersonProgress) => void;
   reciclagemAccessOverrides?: Record<string, 'unlocked' | 'locked'>;
   onToggleReciclagemAccess?: (personName: string, nextUnlocked: boolean) => void;
+  recSimUnlocked?: boolean;
+  onToggleRecSimAccess?: (personName: string, nextUnlocked: boolean) => void;
   isAdmin: boolean;
   onOpenQuickSim: (deptKey?: string, patientId?: string) => void;
   onGoView: (view: AppView) => void;
@@ -96,6 +98,8 @@ export function ReciclagemView({
   onUpdateReciclagem,
   reciclagemAccessOverrides = {},
   onToggleReciclagemAccess,
+  recSimUnlocked = false,
+  onToggleRecSimAccess,
   isAdmin,
   onOpenQuickSim,
   onGoView,
@@ -893,36 +897,80 @@ export function ReciclagemView({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-start gap-2.5">
                 <div className="h-9 w-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300 grid place-items-center shrink-0">
-                  <Flame className="h-5 w-5" />
+                  {recSimUnlocked ? <Flame className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-[var(--ink)]">
-                    Simulações Difíceis · 10 Casos Críticos de Reciclagem
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-bold text-[var(--ink)]">
+                      Simulações Difíceis · 10 Casos Críticos de Reciclagem
+                    </h2>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border ${
+                        recSimUnlocked
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                          : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
+                      }`}
+                    >
+                      {recSimUnlocked ? (
+                        <>
+                          <Unlock className="h-3 w-3" />
+                          Simulador liberado
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="h-3 w-3" />
+                          Bloqueado com cadeado
+                        </>
+                      )}
+                    </span>
+                  </div>
                   <p className="text-xs text-[var(--muted)] mt-0.5">
                     10 cenários de alta complexidade (Reclame Aqui, exceção &lt; 1h, Split NF R$ 45+5, pediátrico, associação + COA, negativa médica, queda pós-min 6, titularidade e queda do CFM).
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => onOpenQuickSim('reciclagem_hard', 'reciclagem_hard0')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-2 text-xs font-semibold hover:brightness-105 whitespace-nowrap shrink-0"
-              >
-                <Bot className="h-3.5 w-3.5" />
-                Abrir fila difícil no Simulador
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {isAdmin && onToggleRecSimAccess && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleRecSimAccess(activeCollaborator, !recSimUnlocked)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold whitespace-nowrap ${
+                      recSimUnlocked
+                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20'
+                        : 'border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-95'
+                    }`}
+                  >
+                    {recSimUnlocked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                    {recSimUnlocked ? 'Travar com cadeado' : 'Liberar Simulador'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenQuickSim('reciclagem_hard', 'reciclagem_hard0')}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 ${
+                    recSimUnlocked
+                      ? 'bg-[var(--accent)] text-[var(--accent-ink)] hover:brightness-105'
+                      : 'border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {recSimUnlocked ? <Bot className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                  {recSimUnlocked ? 'Abrir fila difícil no Simulador' : 'Simulador bloqueado'}
+                </button>
+              </div>
             </div>
 
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3">
               {(SCENARIOS.reciclagem_hard || []).map((sc, idx) => (
                 <div
                   key={sc.id || idx}
-                  className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 flex flex-col justify-between gap-3"
+                  className={`rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 flex flex-col justify-between gap-3 ${
+                    !recSimUnlocked ? 'opacity-85' : ''
+                  }`}
                 >
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded px-1.5 py-0.5 text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                        {!recSimUnlocked && <Lock className="h-2.5 w-2.5" />}
                         Caso {String(idx + 1).padStart(2, '0')} · Difícil
                       </span>
                       {sc.origem === 'Reclame Aqui' && (
@@ -942,10 +990,14 @@ export function ReciclagemView({
                   <button
                     type="button"
                     onClick={() => onOpenQuickSim('reciclagem_hard', `reciclagem_hard${idx}`)}
-                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)] px-3 py-1.5 text-xs font-semibold hover:brightness-95"
+                    className={`w-full inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                      recSimUnlocked
+                        ? 'border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-95'
+                        : 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                    }`}
                   >
-                    <Bot className="h-3.5 w-3.5" />
-                    Simular este caso
+                    {recSimUnlocked ? <Bot className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                    {recSimUnlocked ? 'Simular este caso' : 'Bloqueado com cadeado'}
                   </button>
                 </div>
               ))}
@@ -1151,8 +1203,13 @@ export function ReciclagemView({
                                 onChangeCollaborator(name);
                                 onOpenQuickSim('reciclagem_hard', 'reciclagem_hard0');
                               }}
-                              className="rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+                                recSimUnlocked
+                                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                              }`}
                             >
+                              {!recSimUnlocked && <Lock className="h-3 w-3 shrink-0" />}
                               Simular difícil
                             </button>
                           </div>

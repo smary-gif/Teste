@@ -144,7 +144,7 @@ export function SimulatorView({
   listTab,
   setListTab,
   aiConfigured,
-  reciclagemUnlocked = true,
+  reciclagemUnlocked = false,
   onResetSim,
   onGoView,
   onOpenSolModal,
@@ -1445,6 +1445,24 @@ export function SimulatorView({
                         <span className="truncate">{deptFilter}</span>
                         <ChevronDown className="h-3 w-3 shrink-0" />
                       </button>
+
+                      {!reciclagemUnlocked && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onToast(
+                              'Os Simulados Difíceis (Reciclagem) estão bloqueados com cadeado. Libere na aba Reciclagem (Veteranas).'
+                            )
+                          }
+                          className="w-full flex items-center justify-between gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 text-left"
+                        >
+                          <span className="inline-flex items-center gap-1.5 truncate">
+                            <Lock className="h-3 w-3 shrink-0" />
+                            <span className="truncate">Reciclagem · Casos Difíceis</span>
+                          </span>
+                          <span className="shrink-0 uppercase tracking-wide">Bloqueado</span>
+                        </button>
+                      )}
 
                       {ddOpen && (
                         <div

@@ -2126,18 +2126,173 @@ export function ConsultationsView({
           {/* CRM PIPELINE SUBVIEW (matches Screenshot 9) */}
           {activeMenu === 'crm_pipeline' && (() => {
             const diagnoses = ['Ansiedade', 'Epilepsia', 'Insônia', 'Dores', 'Bipolaridade', 'Alcoolismo'];
+            const { todayKey } = getTodayMeta();
+            const unscheduledPipelineLeads: Array<
+              ConsultationRow & { waitLabel: string; diag: string }
+            > = [
+              {
+                id: 'pipe_aguard_0',
+                pid: null,
+                nome: 'Stephanye Mary Noronha',
+                proc: '#376363',
+                medico: '',
+                dateKey: todayKey,
+                dataBr: 'Sem agendamento',
+                hora: 'Sem agendamento',
+                tipo: 'Primeira',
+                status: 'Aguardando agendamento',
+                anamnese: false,
+                waitLabel: '+4 semanas',
+                diag: 'Ansiedade',
+              },
+              {
+                id: 'pipe_aguard_1',
+                pid: null,
+                nome: 'Camila Andrade Silva',
+                proc: '#376312',
+                medico: '',
+                dateKey: todayKey,
+                dataBr: 'Sem agendamento',
+                hora: 'Sem agendamento',
+                tipo: 'Primeira',
+                status: 'Aguardando agendamento',
+                anamnese: false,
+                waitLabel: '+4 semanas',
+                diag: 'Insônia',
+              },
+              {
+                id: 'pipe_aguard_2',
+                pid: null,
+                nome: 'Rafael Nogueira Costa',
+                proc: '#376288',
+                medico: '',
+                dateKey: todayKey,
+                dataBr: 'Sem agendamento',
+                hora: 'Sem agendamento',
+                tipo: 'Recorrência',
+                status: 'Aguardando agendamento',
+                anamnese: false,
+                waitLabel: '26 dias',
+                diag: 'Dores',
+              },
+              {
+                id: 'pipe_aguard_3',
+                pid: null,
+                nome: 'Juliana Freitas Lima',
+                proc: '#376240',
+                medico: '',
+                dateKey: todayKey,
+                dataBr: 'Sem agendamento',
+                hora: 'Sem agendamento',
+                tipo: 'Primeira',
+                status: 'Aguardando agendamento',
+                anamnese: false,
+                waitLabel: '21 dias',
+                diag: 'Ansiedade',
+              },
+              {
+                id: 'pipe_aguard_4',
+                pid: null,
+                nome: 'Marcelo Teixeira Rocha',
+                proc: '#376195',
+                medico: '',
+                dateKey: todayKey,
+                dataBr: 'Sem agendamento',
+                hora: 'Sem agendamento',
+                tipo: 'Recorrência',
+                status: 'Aguardando agendamento',
+                anamnese: false,
+                waitLabel: '15 dias',
+                diag: 'Epilepsia',
+              },
+              {
+                id: 'pipe_aguard_5',
+                pid: null,
+                nome: 'Larissa Campos Melo',
+                proc: '#376141',
+                medico: '',
+                dateKey: todayKey,
+                dataBr: 'Sem agendamento',
+                hora: 'Sem agendamento',
+                tipo: 'Primeira',
+                status: 'Aguardando agendamento',
+                anamnese: false,
+                waitLabel: '9 dias',
+                diag: 'Insônia',
+              },
+              {
+                id: 'pipe_aguard_6',
+                pid: null,
+                nome: 'Thiago Ribeiro Alves',
+                proc: '#376098',
+                medico: '',
+                dateKey: todayKey,
+                dataBr: 'Sem agendamento',
+                hora: 'Sem agendamento',
+                tipo: 'Primeira',
+                status: 'Aguardando agendamento',
+                anamnese: false,
+                waitLabel: '5 dias',
+                diag: 'Dores',
+              },
+              {
+                id: 'pipe_aguard_7',
+                pid: null,
+                nome: 'Patrícia Gomes Duarte',
+                proc: '#376044',
+                medico: '',
+                dateKey: todayKey,
+                dataBr: 'Sem agendamento',
+                hora: 'Sem agendamento',
+                tipo: 'Recorrência',
+                status: 'Aguardando agendamento',
+                anamnese: false,
+                waitLabel: '2 dias',
+                diag: 'Bipolaridade',
+              },
+              {
+                id: 'pipe_aguard_8',
+                pid: null,
+                nome: 'Eduardo Martins Pires',
+                proc: '#376019',
+                medico: '',
+                dateKey: todayKey,
+                dataBr: 'Sem agendamento',
+                hora: 'Sem agendamento',
+                tipo: 'Primeira',
+                status: 'Aguardando agendamento',
+                anamnese: false,
+                waitLabel: 'Hoje',
+                diag: 'Ansiedade',
+              },
+              {
+                id: 'pipe_aguard_9',
+                pid: null,
+                nome: 'Bianca Cardoso Lopes',
+                proc: '#376005',
+                medico: '',
+                dateKey: todayKey,
+                dataBr: 'Sem agendamento',
+                hora: 'Sem agendamento',
+                tipo: 'Primeira',
+                status: 'Aguardando agendamento',
+                anamnese: false,
+                waitLabel: 'Hoje',
+                diag: 'Alcoolismo',
+              },
+            ];
             const columns = [
               {
                 key: 'aguardando_agendamento',
                 title: 'Aguardando Agendamento',
                 tag: '#6',
-                rows: rows.filter((r) => r.status === 'Pendente' && !r.anamnese),
+                rows: unscheduledPipelineLeads,
               },
               {
                 key: 'agendamento_feito',
                 title: 'Agendamento Feito',
                 tag: '#7',
-                rows: rows.filter((r) => r.status === 'Reagendada'),
+                rows: rows.filter((r) => r.status === 'Reagendada' || r.status === 'Pendente'),
               },
               {
                 key: 'agendamento_anamnese',
@@ -2169,8 +2324,12 @@ export function ConsultationsView({
                 tag: '#11',
                 rows: rows.filter(
                   (r) =>
-                    (r.status === 'Realizada' || r.status === 'Pendente') &&
-                    !getEffectiveAnamnese(r)
+                    r.status === 'Realizada' &&
+                    !resolveConsultationClinicalMeta({
+                      num: r.proc,
+                      status: r.status,
+                      tipo: r.tipo,
+                    }).hasReceita
                 ),
               },
             ];
@@ -2294,9 +2453,17 @@ export function ConsultationsView({
                           </div>
 
                           <div className="space-y-2 overflow-y-auto max-h-[520px] pr-0.5">
-                            {colRows.slice(0, 8).map((r, rIdx) => {
-                              const diag = diagnoses[(colIdx + rIdx) % diagnoses.length];
+                            {colRows.slice(0, 10).map((r, rIdx) => {
+                              const leadMeta = r as ConsultationRow & { waitLabel?: string; diag?: string };
+                              const isAwaitingCol = col.key === 'aguardando_agendamento';
+                              const diag = leadMeta.diag || diagnoses[(colIdx + rIdx) % diagnoses.length];
                               const popKey = `${col.key}_${r.id}`;
+                              const waitBadgeCls =
+                                leadMeta.waitLabel === '+4 semanas'
+                                  ? 'bg-rose-500/12 text-rose-600 dark:text-rose-300 border-rose-500/30'
+                                  : leadMeta.waitLabel && leadMeta.waitLabel.includes('dias')
+                                    ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                                    : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
                               return (
                                 <div
                                   key={r.id}
@@ -2367,12 +2534,22 @@ export function ConsultationsView({
                                     >
                                       {r.nome}
                                     </button>
-                                    <span className="text-[10px] text-[var(--muted)] shrink-0">
-                                      {r.hora}
-                                    </span>
+                                    {isAwaitingCol ? (
+                                      <span
+                                        className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[9px] font-bold shrink-0 ${waitBadgeCls}`}
+                                      >
+                                        {leadMeta.waitLabel || '+4 semanas'}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[10px] text-[var(--muted)] shrink-0">
+                                        {r.hora}
+                                      </span>
+                                    )}
                                   </div>
-                                  <p className="text-[11px] font-mono-num text-[var(--muted)] truncate">
-                                    {r.medico}
+                                  <p className="text-[11px] text-[var(--muted)] truncate">
+                                    {isAwaitingCol
+                                      ? 'Sem consulta agendada · Entrar em contato p/ agendar'
+                                      : r.medico}
                                   </p>
                                 </div>
                               );
@@ -3529,7 +3706,6 @@ export function ConsultationsView({
                       <th className="text-left px-3 py-2.5">Data e hora</th>
                       <th className="text-left px-3 py-2.5">Anamnese</th>
                       <th className="px-3 py-2.5"></th>
-                      <th className="px-3 py-2.5"></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--line)]">
@@ -3615,37 +3791,13 @@ export function ConsultationsView({
                               </StatusBadge>
                             </td>
 
-                            <td className="px-3 py-2.5">
-                              {activeMenu === 'acompanhar' ? (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onAccessChatRow
-                                      ? onAccessChatRow(r)
-                                      : r.pid && onAccessChat(r.pid)
-                                  }
-                                  className="text-[var(--accent)] font-semibold hover:underline whitespace-nowrap"
-                                >
-                                  Acessar chat
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveModal({ type: 'reagendar', rowId: r.id })}
-                                  className="text-[var(--accent)] font-semibold hover:underline whitespace-nowrap"
-                                >
-                                  Reagendar
-                                </button>
-                              )}
-                            </td>
-
-                            <td className="px-3 py-2.5 relative">
+                            <td className="px-3 py-2.5 relative text-right">
                               <button
                                 type="button"
                                 data-coach={isTarget ? 'row-menu' : undefined}
                                 onClick={(e) => openRowMenu(r.id, e.currentTarget)}
                                 aria-label="Mais ações"
-                                className="h-7 w-7 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] grid place-items-center hover:border-[var(--accent)]"
+                                className="h-7 w-7 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] grid place-items-center hover:border-[var(--accent)] ml-auto"
                               >
                                 <MoreVertical className="h-3.5 w-3.5" />
                               </button>
@@ -3658,7 +3810,7 @@ export function ConsultationsView({
                                   />
                                   <div
                                     style={{ top: menuPos.top, right: menuPos.right }}
-                                    className="fixed z-40 w-[236px] rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl p-1.5 text-xs space-y-0.5"
+                                    className="fixed z-40 w-[236px] rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl p-1.5 text-xs space-y-0.5 text-left"
                                   >
                                     <button
                                       type="button"
@@ -3678,6 +3830,18 @@ export function ConsultationsView({
                                         Acessar chat
                                       </span>
                                       <ChevronRight className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRowMenuId(null);
+                                        setActiveModal({ type: 'reagendar', rowId: r.id });
+                                      }}
+                                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)] font-semibold text-[#c47a1c] dark:text-[#f0b354]"
+                                    >
+                                      <Calendar className="h-3.5 w-3.5" />
+                                      Reagendar
                                     </button>
 
                                     {onOpenNegotiation && (
@@ -3854,7 +4018,7 @@ export function ConsultationsView({
                     ) : (
                       <tr>
                         <td
-                          colSpan={8}
+                          colSpan={7}
                           className="p-6 text-center text-[var(--muted)]"
                         >
                           Nenhuma consulta encontrada com os filtros atuais.

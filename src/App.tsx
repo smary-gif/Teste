@@ -42,6 +42,7 @@ import {
   EMPTY_TRAINEE_PROGRESS,
   getCollaboratorList,
   isAdminCollaboratorName,
+  MEDS,
   OFFICIAL_SUBSETORES_VERSION,
   resolveAdminFromGoogle,
   TRAIN_DEPTS,
@@ -257,6 +258,9 @@ export default function App() {
   const [reciclagemAccessOverrides, setReciclagemAccessOverrides] = useState<
     Record<string, 'unlocked' | 'locked'>
   >(() => loadStorage<Record<string, 'unlocked' | 'locked'>>('ct_rec_locks_v1', {}));
+  const [recSimAccessOverrides, setRecSimAccessOverrides] = useState<
+    Record<string, 'unlocked' | 'locked'>
+  >(() => loadStorage<Record<string, 'unlocked' | 'locked'>>('ct_rec_sim_locks_v1', {}));
 
   const handleUpdateVoiceProfile = useCallback((next: AiVoiceProfile | null) => {
     setVoiceProfile(next);
@@ -396,6 +400,10 @@ export default function App() {
         setReciclagemAccessOverrides(data.reciclagemAccessOverrides);
         saveStorage('ct_rec_locks_v1', data.reciclagemAccessOverrides);
       }
+      if (data.recSimAccessOverrides) {
+        setRecSimAccessOverrides(data.recSimAccessOverrides);
+        saveStorage('ct_rec_sim_locks_v1', data.recSimAccessOverrides);
+      }
       if (Array.isArray(data.customCollaborators) && data.customCollaborators.length) {
         const cleaned = data.customCollaborators.filter((n) => !isAdminCollaboratorName(n));
         setCustomCollaborators((prev) => {
@@ -515,6 +523,11 @@ export default function App() {
     return reciclagemAccessOverrides[key] === 'unlocked';
   }, [isAdmin, activeCollaborator, reciclagemAccessOverrides]);
 
+  const activeRecSimUnlocked = useMemo(() => {
+    const key = canonicalPersonKey(activeCollaborator);
+    return recSimAccessOverrides[key] === 'unlocked';
+  }, [activeCollaborator, recSimAccessOverrides]);
+
   const handleToggleReciclagemAccess = useCallback(
     (personName: string, nextUnlocked: boolean) => {
       const key = canonicalPersonKey(personName);
@@ -531,6 +544,27 @@ export default function App() {
         nextUnlocked
           ? `Reciclagem (Veteranas) liberada para ${personName} pela Administração.`
           : `Reciclagem (Veteranas) travada com cadeado para ${personName}.`
+      );
+    },
+    [persistSharedContent, showToast]
+  );
+
+  const handleToggleRecSimAccess = useCallback(
+    (personName: string, nextUnlocked: boolean) => {
+      const key = canonicalPersonKey(personName);
+      setRecSimAccessOverrides((prev) => {
+        const next: Record<string, 'unlocked' | 'locked'> = {
+          ...prev,
+          [key]: nextUnlocked ? 'unlocked' : 'locked',
+        };
+        saveStorage('ct_rec_sim_locks_v1', next);
+        void persistSharedContent({ recSimAccessOverrides: next });
+        return next;
+      });
+      showToast(
+        nextUnlocked
+          ? `Simulador de Reciclagem liberado para ${personName}.`
+          : `Simulador de Reciclagem travado com cadeado para ${personName}.`
       );
     },
     [persistSharedContent, showToast]
@@ -824,24 +858,24 @@ export default function App() {
       const targetHard =
         deptKeyArg === 'reciclagem_hard' ||
         String(patientIdArg || '').startsWith('reciclagem_hard');
-      if (targetHard && !activeReciclagemUnlocked) {
+      if (targetHard && !activeRecSimUnlocked) {
         showToast(
-          'Os Simulados Difíceis (Reciclagem) estão bloqueados com cadeado. Aguarde a liberação pela Administração.'
+          'O Simulador de Reciclagem está bloqueado com cadeado. Libere o cadeado pela Administração para praticar.'
         );
         return;
       }
       setQuickSim({ open: true, deptKey: deptKeyArg || 'geral', patientId: patientIdArg });
     },
-    [activeReciclagemUnlocked, showToast]
+    [activeRecSimUnlocked, showToast]
   );
 
   const handleLaunchPractice = (deptKeyArg?: string, patientIdArg?: string) => {
     const targetHard =
       deptKeyArg === 'reciclagem_hard' ||
       String(patientIdArg || '').startsWith('reciclagem_hard');
-    if (targetHard && !activeReciclagemUnlocked) {
+    if (targetHard && !activeRecSimUnlocked) {
       showToast(
-        'Os Simulados Difíceis (Reciclagem) estão bloqueados com cadeado. Aguarde a liberação pela Administração.'
+        'O Simulador de Reciclagem está bloqueado com cadeado. Libere o cadeado pela Administração para praticar.'
       );
       return;
     }
@@ -915,9 +949,9 @@ export default function App() {
   const handleOpenPatientFromOutside = (patientId: string) => {
     const p = patients.find((x) => x.id === patientId);
     if (!p) return;
-    if (p.key === 'reciclagem_hard' && !activeReciclagemUnlocked) {
+    if (p.key === 'reciclagem_hard' && !activeRecSimUnlocked) {
       showToast(
-        'Os Simulados Difíceis (Reciclagem) estão bloqueados com cadeado. Aguarde a liberação pela Administração.'
+        'O Simulador de Reciclagem está bloqueado com cadeado. Libere o cadeado pela Administração para praticar.'
       );
       return;
     }
@@ -1157,80 +1191,109 @@ export default function App() {
         .replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-z0-9]+/g, '.')
         .replace(/^\.+|\.+$/g, '');
+      const isPipelineUnscheduled =
+        row.status === 'Aguardando agendamento' || row.id.startsWith('pipe_aguard_');
       const statusLower = row.status.toLowerCase();
-      const crmStatus: PatientCase['crm'] = statusLower.includes('não realizada')
-        ? 'Faltou'
-        : 'Em andamento';
+      const crmStatus: PatientCase['crm'] = isPipelineUnscheduled
+        ? 'Aguardando'
+        : statusLower.includes('não realizada')
+          ? 'Faltou'
+          : 'Em andamento';
 
+      const fallbackDoctor = row.medico || MEDS[numSeed % MEDS.length];
       const synthesized: PatientCase = {
         id: newId,
-        key: 'confirmacao',
-        dept: 'Confirmação',
+        key: isPipelineUnscheduled ? 'agendamento' : 'confirmacao',
+        dept: isPipelineUnscheduled ? 'Agendamento' : 'Confirmação',
         k: numSeed,
         first,
         nome: row.nome,
         proc: row.proc,
         tel: `(00) 9${String(9000 + (numSeed % 999)).padStart(4, '0')}-${String(numSeed).slice(-4).padStart(4, '0')}`,
-        medico: row.medico,
+        medico: fallbackDoctor,
         link: `https://sala.clickcannabis.com/consulta/${cleanProc}`,
         email: `${emailSlug || 'paciente'}@exemplo-ficticio.com`,
-        hora: row.hora,
-        data: row.dataBr.replaceAll('/', '-'),
+        hora: isPipelineUnscheduled ? 'Sem agendamento' : row.hora,
+        data: isPipelineUnscheduled ? 'Aguardando agendamento' : row.dataBr.replaceAll('/', '-'),
         tipo: row.tipo.includes('Primeira') ? 'Primeira consulta' : 'Recorrência',
         origem: 'WhatsApp',
         nivel: 'Trainee',
         critico: false,
-        status: row.status,
+        status: isPipelineUnscheduled ? 'Aguardando agendamento' : row.status,
         crm: crmStatus,
-        atend: 'Em Atendimento',
-        fase: 'confirmacao',
+        atend: isPipelineUnscheduled ? 'Aberto Pelo Clico' : 'Em Atendimento',
+        fase: isPipelineUnscheduled ? 'agendado' : 'confirmacao',
         ev: 0,
-        sc: {
-          tipo: row.tipo,
-          desc: `Atendimento vinculado à consulta ${row.proc} (${row.dataBr} às ${row.hora}) com ${row.medico}.`,
-          first: `Olá! Gostaria de verificar informações sobre minha consulta das ${row.hora} com ${row.medico}.`,
-          replies: [
-            'Tudo certo por aqui, obrigado(a) pelo retorno!',
-            'Perfeito, já recebi as informações da minha consulta.',
-          ],
-        },
-        msgs: [
-          {
-            id: `synth_sys_${Date.now()}`,
-            from: 'sys',
-            text: `Olá, ${first}! Sua consulta (${row.proc}) com ${row.medico} está registrada para ${row.dataBr} às ${row.hora}.`,
-            t: '07:00',
-          },
-          {
-            id: `synth_pac_${Date.now() + 1}`,
-            from: 'pac',
-            text: `Bom dia! Quero confirmar / tirar uma dúvida sobre minha consulta (${row.proc}).`,
-            t: row.hora,
-          },
-        ],
+        sc: isPipelineUnscheduled
+          ? {
+              tipo: row.tipo,
+              desc: `Lead do Pipeline (Aguardando Agendamento) ${row.proc}: pagamento confirmado (${row.dataBr}), porém o paciente ainda NÃO agendou a consulta. Entre em contato para agendar (Nome completo, E-mail e CPF).`,
+              first: `Oi! Fiz o pagamento da consulta, mas ainda não consegui escolher um dia e horário para agendar.`,
+              replies: [
+                'Queria agendar para amanhã na parte da tarde, pode ser? Meu CPF é 119.014.439-57.',
+                'Combinado! Pode confirmar o agendamento nesse horário e me enviar o link da anamnese.',
+              ],
+            }
+          : {
+              tipo: row.tipo,
+              desc: `Atendimento vinculado à consulta ${row.proc} (${row.dataBr} às ${row.hora}) com ${fallbackDoctor}.`,
+              first: `Olá! Gostaria de verificar informações sobre minha consulta das ${row.hora} com ${fallbackDoctor}.`,
+              replies: [
+                'Tudo certo por aqui, obrigado(a) pelo retorno!',
+                'Perfeito, já recebi as informações da minha consulta.',
+              ],
+            },
+        msgs: isPipelineUnscheduled
+          ? [
+              {
+                id: `synth_evt_${Date.now()}`,
+                from: 'evt',
+                text: `Pipeline · Aguardando Agendamento (${row.dataBr}) · Pagamento aprovado. Paciente ainda não possui consulta agendada — entre em contato para realizar o agendamento.`,
+                t: nowTime(),
+              },
+            ]
+          : [
+              {
+                id: `synth_sys_${Date.now()}`,
+                from: 'sys',
+                text: `Olá, ${first}! Sua consulta (${row.proc}) com ${fallbackDoctor} está registrada para ${row.dataBr} às ${row.hora}.`,
+                t: '07:00',
+              },
+              {
+                id: `synth_pac_${Date.now() + 1}`,
+                from: 'pac',
+                text: `Bom dia! Quero confirmar / tirar uma dúvida sobre minha consulta (${row.proc}).`,
+                t: row.hora,
+              },
+            ],
         notas: [],
         opCount: 0,
         typing: false,
         unread: false,
-        hist: {
-          consultas: [
-            {
-              num: `#${280100 + (numSeed % 900)}`,
-              data: '18/09/2026',
-              tipo: 'Primeira consulta',
-              medico: row.medico,
-              obs: 'Consulta anterior concluída e registrada em prontuário.',
+        hist: isPipelineUnscheduled && row.tipo.includes('Primeira')
+          ? {
+              consultas: [],
+              entregas: [],
+            }
+          : {
+              consultas: [
+                {
+                  num: `#${280100 + (numSeed % 900)}`,
+                  data: '18/09/2026',
+                  tipo: 'Primeira consulta',
+                  medico: fallbackDoctor,
+                  obs: 'Consulta anterior concluída e registrada em prontuário.',
+                },
+              ],
+              entregas: [
+                {
+                  pedido: `#PED-${2040 + (numSeed % 300)}`,
+                  data: '22/09/2026',
+                  itens: 'cbdMD Tincture CBD Full Spectrum 200mg',
+                  status: 'Entregue',
+                },
+              ],
             },
-          ],
-          entregas: [
-            {
-              pedido: `#PED-${2040 + (numSeed % 300)}`,
-              data: '22/09/2026',
-              itens: 'cbdMD Tincture CBD Full Spectrum 200mg',
-              status: 'Entregue',
-            },
-          ],
-        },
         medMsgs: [],
       };
 
@@ -1642,6 +1705,8 @@ export default function App() {
                 }}
                 reciclagemAccessOverrides={reciclagemAccessOverrides}
                 onToggleReciclagemAccess={handleToggleReciclagemAccess}
+                recSimUnlocked={activeRecSimUnlocked}
+                onToggleRecSimAccess={handleToggleRecSimAccess}
                 isAdmin={isAdmin}
                 onOpenQuickSim={handleOpenQuickSim}
                 onGoView={handleSelectView}
@@ -1661,7 +1726,7 @@ export default function App() {
               listTab={listTab}
               setListTab={setListTab}
               aiConfigured={aiConfigured}
-              reciclagemUnlocked={activeReciclagemUnlocked}
+              reciclagemUnlocked={activeRecSimUnlocked}
               onResetSim={handleResetSim}
               onGoView={handleSelectView}
               onOpenSolModal={(pid, mode) => handleOpenSolModal(pid, mode)}
@@ -1727,7 +1792,11 @@ export default function App() {
               onAccessChatRow={(row) => {
                 const pid = ensurePatientForConsultationRow(row);
                 const existing = patients.find((x) => x.id === pid);
-                setDeptFilter(existing ? existing.dept : 'Todos');
+                const isPipeUnscheduled =
+                  row.status === 'Aguardando agendamento' || row.id.startsWith('pipe_aguard_');
+                setDeptFilter(
+                  existing ? existing.dept : isPipeUnscheduled ? 'Agendamento' : 'Confirmação'
+                );
                 setSelectedId(pid);
                 setListTab(existing ? ATEND_TAB[existing.atend] : 'abertos');
                 setView('simulacao');
@@ -1914,7 +1983,7 @@ export default function App() {
         patients={patients}
         setPatients={setPatients}
         aiConfigured={aiConfigured}
-        reciclagemUnlocked={activeReciclagemUnlocked}
+        reciclagemUnlocked={activeRecSimUnlocked}
         activeCollaborator={activeCollaborator}
         summary={traineeSummary}
         onOpenFullSimulator={(dKey, pid) => handleLaunchPractice(dKey, pid)}

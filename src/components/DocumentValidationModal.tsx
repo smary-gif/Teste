@@ -7,8 +7,10 @@ import {
   Minus,
   Plus,
   Send,
+  Stethoscope,
   X,
 } from 'lucide-react';
+import { MEDS } from '../data/defaults';
 import type { PatientCase } from '../types';
 
 export type DocValidationStatus = 'validado' | 'pendente' | 'invalido' | 'arquivado';
@@ -30,6 +32,7 @@ export interface DocAttachmentItem {
   fileType: string;
   status: DocValidationStatus;
   isRecipe: boolean;
+  medico?: string;
   externalNoConsult?: boolean;
   validatedMeds?: ValidatedMedEntry[];
   confirmed?: boolean;
@@ -78,6 +81,15 @@ export function DocumentValidationModal({
   const [externalNoConsult, setExternalNoConsult] = useState<boolean>(
     Boolean(doc.externalNoConsult)
   );
+  const medOptions = Array.from(
+    new Set([patient.medico, ...MEDS].filter((m): m is string => Boolean(m && m.trim())))
+  );
+  const [selectedMedico, setSelectedMedico] = useState<string>(
+    doc.medico || patient.medico || medOptions[0] || 'Dra. Paula Rezende'
+  );
+  const [externalDoctorName, setExternalDoctorName] = useState<string>(
+    doc.externalNoConsult && doc.medico ? doc.medico : ''
+  );
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [selectedCatalogId, setSelectedCatalogId] = useState<string>(
     doc.validatedMeds?.[0]?.id || ''
@@ -87,6 +99,10 @@ export function DocumentValidationModal({
     doc.validatedMeds ? doc.validatedMeds.slice() : []
   );
   const [confirmed, setConfirmed] = useState<boolean>(Boolean(doc.confirmed));
+
+  const effectiveMedico = externalNoConsult
+    ? externalDoctorName.trim() || 'Médico externo (receita sem consulta Click)'
+    : selectedMedico;
 
   const selectedCatalog = DOCUMENT_MED_CATALOG.find((m) => m.id === selectedCatalogId);
   const groupedBrands: Array<'cbdMD' | 'Planntz'> = ['cbdMD', 'Planntz'];
@@ -133,7 +149,10 @@ export function DocumentValidationModal({
   };
 
   const effectiveMeds = buildCurrentMeds();
-  const canValidate = confirmed && (effectiveMeds.length > 0 || externalNoConsult);
+  const canValidate =
+    confirmed &&
+    (effectiveMeds.length > 0 || externalNoConsult) &&
+    (externalNoConsult || Boolean(selectedMedico));
 
   const statusMeta: Record<DocValidationStatus, { label: string; cls: string }> = {
     validado: {
@@ -207,7 +226,7 @@ export function DocumentValidationModal({
                     </div>
                     <div className="border-l border-sky-300 pl-3">
                       <p className="font-serif italic text-sky-600 text-lg leading-none">
-                        {patient.medico}
+                        {externalNoConsult ? externalDoctorName.trim() || 'Médico Externo' : selectedMedico}
                       </p>
                       <span className="text-[10px] tracking-wide text-sky-500 uppercase">
                         CRM - PR 49.694
@@ -348,8 +367,59 @@ export function DocumentValidationModal({
           {/* Right: Validation Form Cards */}
           <div className="space-y-3.5 text-xs">
             {/* 1. Indicar consulta */}
-            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 space-y-2.5">
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 space-y-3">
               <h4 className="text-sm font-bold text-[var(--ink)]">Indicar consulta</h4>
+
+              {!externalNoConsult ? (
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="doc-val-medico"
+                    className="block text-[11px] font-semibold text-[var(--muted)]"
+                  >
+                    Médico que realizou a consulta
+                  </label>
+                  <div className="relative">
+                    <Stethoscope className="h-3.5 w-3.5 text-[var(--accent)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <select
+                      id="doc-val-medico"
+                      value={selectedMedico}
+                      onChange={(e) => setSelectedMedico(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-2)] pl-8 pr-3 py-2 text-xs font-semibold text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                    >
+                      {medOptions.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <p className="text-[11px] text-[var(--muted)]">
+                    Consulta vinculada:{' '}
+                    <strong className="text-[var(--ink)] font-mono-num">
+                      #{284500 + patient.k}
+                    </strong>{' '}
+                    · {patient.data.replaceAll('-', '/')} às {patient.hora}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="doc-val-ext-medico"
+                    className="block text-[11px] font-semibold text-[var(--muted)]"
+                  >
+                    Médico prescritor da receita externa
+                  </label>
+                  <input
+                    id="doc-val-ext-medico"
+                    type="text"
+                    value={externalDoctorName}
+                    onChange={(e) => setExternalDoctorName(e.target.value)}
+                    placeholder="Ex.: Dr. Guilherme Campos (CRM-PR 49.694)"
+                    className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => setExternalNoConsult((v) => !v)}
@@ -561,6 +631,12 @@ export function DocumentValidationModal({
                   <span className="text-[var(--muted)]">Tipo</span>
                   <span className="font-semibold text-[var(--ink)]">{doc.fileType}</span>
                 </div>
+                <div className="flex items-center justify-between gap-3 pt-1 border-t border-[var(--line)]">
+                  <span className="text-[var(--muted)]">Médico da consulta</span>
+                  <span className="font-semibold text-[var(--ink)] text-right truncate">
+                    {effectiveMedico}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -580,7 +656,7 @@ export function DocumentValidationModal({
                           .join(', ')
                       : 'cbdMD - Tincture CBD Full Spectrum 200mg (3 frascos)';
                   onForwardToChat(
-                    `Olá, ${patient.first}! Segue a via digital da sua receita médica (${doc.title}):\n• Prescrição: ${medsSummary}\n• Código de acesso Mevo Saúde: ${accessCode}\n• Link digital: https://re.mevosaude.com.br/${mevoHash}`,
+                    `Olá, ${patient.first}! Segue a via digital da sua receita médica (${doc.title}):\n• Médico que realizou a consulta: ${effectiveMedico}\n• Prescrição: ${medsSummary}\n• Código de acesso Mevo Saúde: ${accessCode}\n• Link digital: https://re.mevosaude.com.br/${mevoHash}`,
                     'Receita Médica'
                   );
                 }}
@@ -598,6 +674,7 @@ export function DocumentValidationModal({
               onClick={() =>
                 onInvalidate(doc.id, {
                   status: 'invalido',
+                  medico: effectiveMedico,
                   externalNoConsult,
                   validatedMeds: effectiveMeds,
                   confirmed,
@@ -612,6 +689,7 @@ export function DocumentValidationModal({
               type="button"
               onClick={() =>
                 onSaveDraft(doc.id, {
+                  medico: effectiveMedico,
                   externalNoConsult,
                   validatedMeds: effectiveMeds,
                   confirmed,
@@ -628,6 +706,7 @@ export function DocumentValidationModal({
               onClick={() =>
                 onValidate(doc.id, {
                   status: 'validado',
+                  medico: effectiveMedico,
                   externalNoConsult,
                   validatedMeds: effectiveMeds,
                   confirmed: true,

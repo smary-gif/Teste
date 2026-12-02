@@ -22,6 +22,7 @@ import {
   MoreVertical,
   Package,
   Paperclip,
+  Pencil,
   Phone,
   Plus,
   Receipt,
@@ -64,12 +65,11 @@ type NegTab =
   | 'carteirinha'
   | 'solicitacoes'
   | 'entregas'
-  | 'anamnese'
-  | 'links';
+  | 'anamnese';
 
 interface NegotiationModalProps {
   patient: PatientCase;
-  initialTab?: NegTab;
+  initialTab?: NegTab | 'links';
   onClose: () => void;
   onToast: (msg: string) => void;
   onStartCall?: (patient: PatientCase) => void;
@@ -113,12 +113,44 @@ export function NegotiationModal({
   onAddNote,
   onForwardToChat,
 }: NegotiationModalProps) {
-  const [tab, setTab] = useState<NegTab>(initialTab);
+  const [tab, setTab] = useState<NegTab>(initialTab === 'links' ? 'consultas' : initialTab);
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
   const [cardMenuIdx, setCardMenuIdx] = useState<number | null>(null);
   const [pipelineOpen, setPipelineOpen] = useState(false);
-  const [pipelineStage, setPipelineStage] = useState(() => `${patient.dept} · Em atendimento`);
+  const [pipelineStage, setPipelineStage] = useState(() =>
+    patient.status === 'Aguardando agendamento'
+      ? 'Consulta Médica · Aguardando Agendamento'
+      : `${patient.dept} · Em atendimento`
+  );
   const [showMoreProfile, setShowMoreProfile] = useState(false);
+  const [profileName, setProfileName] = useState(patient.nome);
+  const [profileTel, setProfileTel] = useState(patient.tel);
+  const [profileEmail, setProfileEmail] = useState(patient.email);
+  const [profileChatLink, setProfileChatLink] = useState(
+    `https://useclickchat.com/app/chat?chat=e8cbc041-9143-419b-${String(1000 + (patient.k % 8999))}`
+  );
+  const [profileCreator, setProfileCreator] = useState('Não é creator');
+  const [profileAge, setProfileAge] = useState('');
+  const [profileCpf, setProfileCpf] = useState(
+    `119.014.${String(400 + (patient.k % 550)).padStart(3, '0')}-${String(10 + (patient.k % 89)).padStart(2, '0')}`
+  );
+  const [profileBirth, setProfileBirth] = useState('29/12/2000');
+  const [profileAddress, setProfileAddress] = useState(
+    'Rua das Palmeiras, 420 · Jardim Botânico, Curitiba - PR'
+  );
+  const [profileCep, setProfileCep] = useState('80210-130');
+  const [profileDiag, setProfileDiag] = useState(patient.sc?.tipo || 'Ansiedade');
+  const [linkedPhones, setLinkedPhones] = useState<
+    Array<{ id: string; phone: string; label?: string; active?: boolean }>
+  >([
+    {
+      id: 'primary',
+      phone: patient.tel,
+      active: true,
+    },
+  ]);
+  const [newLinkedPhone, setNewLinkedPhone] = useState('');
+  const [newLinkedLabel, setNewLinkedLabel] = useState('');
 
   // Additional states matching the 9 real CRM tabs
   const [consultSubMode, setConsultSubMode] = useState<'consultas' | 'historico'>('consultas');
@@ -144,6 +176,7 @@ export function NegotiationModal({
       fileType: 'PDF',
       status: 'validado',
       isRecipe: true,
+      medico: patient.medico,
       confirmed: true,
       validatedMeds: [
         {
@@ -158,12 +191,13 @@ export function NegotiationModal({
     {
       id: `doc_pend_${patient.id}`,
       title: `Receita - ${patient.nome}`,
-      date: patient.data.replaceAll('-', '/'),
+      date: patient.data === 'Aguardando agendamento' ? getTodayMeta().todayBr : patient.data.replaceAll('-', '/'),
       size: '0.64MB',
       category: 'Receita médica',
       fileType: 'PDF',
       status: 'pendente',
       isRecipe: true,
+      medico: patient.medico,
     },
   ]);
   const [entregaFilter, setEntregaFilter] = useState<
@@ -218,25 +252,33 @@ export function NegotiationModal({
   const links = buildConsultationLinks(patient.proc);
   const medOptions = MEDS.includes(patient.medico) ? MEDS : [patient.medico, ...MEDS];
 
+  const isAwaitingScheduling =
+    patient.status === 'Aguardando agendamento' ||
+    (patient.key === 'agendamento' && patient.status === 'Pendente');
+
   const activeStatusDisplay =
     patient.status === 'Pendente' || patient.status === 'Aguardando'
       ? 'Aguardando consulta'
       : patient.status;
 
   const consultas = [
-    {
-      num: `#${284500 + patient.k}`,
-      data: patient.data.replaceAll('-', '/'),
-      hora: patient.hora,
-      agendadoEm: `${patient.data.replaceAll('-', '/')} às ${String(
-        Math.max(8, (Number(patient.hora.split(':')[0]) || 14) - 3)
-      ).padStart(2, '0')}:${String((patient.k * 13) % 60).padStart(2, '0')}`,
-      tipo: patient.tipo || 'Consulta Médica',
-      medico: patient.medico,
-      status: activeStatusDisplay,
-      obs: `Consulta agendada para ${patient.data.replaceAll('-', '/')} às ${patient.hora}.`,
-      isActive: true,
-    },
+    ...(!isAwaitingScheduling
+      ? [
+          {
+            num: `#${284500 + patient.k}`,
+            data: patient.data.replaceAll('-', '/'),
+            hora: patient.hora,
+            agendadoEm: `${patient.data.replaceAll('-', '/')} às ${String(
+              Math.max(8, (Number(patient.hora.split(':')[0]) || 14) - 3)
+            ).padStart(2, '0')}:${String((patient.k * 13) % 60).padStart(2, '0')}`,
+            tipo: patient.tipo || 'Consulta Médica',
+            medico: patient.medico,
+            status: activeStatusDisplay,
+            obs: `Consulta agendada para ${patient.data.replaceAll('-', '/')} às ${patient.hora}.`,
+            isActive: true,
+          },
+        ]
+      : []),
     ...patient.hist.consultas.map((c, histIdx) => {
       const hora = histIdx % 2 === 0 ? '15:40' : '16:40';
       return {
@@ -256,18 +298,6 @@ export function NegotiationModal({
       seed: patient.k + idx,
     }),
   }));
-
-  const handleForwardLink = (kind: 'consulta' | 'convidado') => {
-    const url = kind === 'consulta' ? links.consulta : links.convidado;
-    const label = kind === 'consulta' ? 'Link de consulta' : 'Link de convidado';
-    const text =
-      kind === 'consulta'
-        ? `Olá, ${patient.first}! Segue o link da sua consulta com ${patient.medico} (${patient.data.replaceAll('-', '/')} às ${patient.hora}):\n${url}\n\nPor favor, autorize câmera e microfone ao entrar.`
-        : `Olá, ${patient.first}! Segue o link de convidado para a consulta de ${patient.data.replaceAll('-', '/')} às ${patient.hora} com ${patient.medico}:\n${url}`;
-
-    copyToClipboard(url, onToast, `${label} copiado.`);
-    onForwardToChat?.(text, label);
-  };
 
   const handleForwardAnamnese = (mode: 'primeira' | 'recorrencia') => {
     const label =
@@ -299,7 +329,6 @@ export function NegotiationModal({
     { key: 'solicitacoes', label: 'Solicitações', icon: Columns3 },
     { key: 'entregas', label: 'Entregas', icon: Package },
     { key: 'anamnese', label: 'Anamnese', icon: FileText },
-    { key: 'links', label: 'Links', icon: Eye },
   ];
 
   const activeTabIndex = Math.max(
@@ -373,18 +402,18 @@ export function NegotiationModal({
 
             <div className="flex items-center gap-3">
               <div className="h-11 w-11 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] font-bold text-sm grid place-items-center shrink-0">
-                {initials(patient.nome)}
+                {initials(profileName)}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <p className="font-bold text-sm truncate">{patient.nome}</p>
+                  <p className="font-bold text-sm truncate">{profileName}</p>
                   <span className="text-[11px] text-[var(--muted)] font-mono-num shrink-0">
                     {patient.proc}
                   </span>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setShowMoreProfile((v) => !v)}
+                  onClick={() => setShowMoreProfile(true)}
                   className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--accent)] hover:underline mt-0.5"
                 >
                   Ver mais detalhes
@@ -392,47 +421,6 @@ export function NegotiationModal({
                 </button>
               </div>
             </div>
-
-            {showMoreProfile && (
-              <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-2.5 text-[11px] space-y-1.5">
-                <p>
-                  <span className="text-[var(--muted)]">Setor:</span> <strong>{patient.dept}</strong>
-                </p>
-                <p>
-                  <span className="text-[var(--muted)]">Pipeline:</span> <strong>{pipelineStage}</strong>
-                </p>
-                <p>
-                  <span className="text-[var(--muted)]">Tipo:</span> <strong>{patient.tipo}</strong>
-                </p>
-                <div className="pt-1 border-t border-[var(--line)] space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                      Notas recentes ({patient.notas.length})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTab('consultas');
-                        setSubPanel('nota');
-                      }}
-                      className="text-[10px] font-bold text-[var(--accent)] hover:underline"
-                    >
-                      + Nova nota
-                    </button>
-                  </div>
-                  {patient.notas.length ? (
-                    patient.notas.slice(-3).map((n) => (
-                      <div key={n.id} className="rounded bg-[var(--surface)] px-2 py-1 text-[10px]">
-                        <span className="font-semibold text-[var(--accent)]">{n.tipo}</span> ({n.t}):{' '}
-                        {n.text}
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-[10px] text-[var(--muted)]">Sem notas registradas.</p>
-                  )}
-                </div>
-              </div>
-            )}
 
             <div className="relative">
               <button
@@ -615,9 +603,15 @@ export function NegotiationModal({
                       <Calendar className="h-4 w-4" />
                     </div>
                     <div>
-                      <h3 className="text-base font-bold">Reagendar Consulta · #{284500 + patient.k}</h3>
+                      <h3 className="text-base font-bold">
+                        {isAwaitingScheduling
+                          ? `Agendar Consulta · ${patient.proc}`
+                          : `Reagendar Consulta · #${284500 + patient.k}`}
+                      </h3>
                       <p className="text-[11px] text-[var(--muted)] font-mono-num">
-                        Atual: {patient.data.replaceAll('-', '/')} às {patient.hora} · {patient.medico}
+                        {isAwaitingScheduling
+                          ? 'Paciente no Pipeline (Aguardando Agendamento)'
+                          : `Atual: ${patient.data.replaceAll('-', '/')} às ${patient.hora} · ${patient.medico}`}
                       </p>
                     </div>
                   </div>
@@ -1002,8 +996,28 @@ export function NegotiationModal({
                   </div>
 
                   {filteredConsultas.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] p-6 text-center text-xs text-[var(--muted)]">
-                      Nenhuma consulta encontrada neste filtro.
+                    <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] p-8 text-center space-y-2.5">
+                      <div className="h-11 w-11 rounded-full bg-[var(--surface-2)] text-[var(--muted)] grid place-items-center mx-auto">
+                        <FileText className="h-5 w-5" />
+                      </div>
+                      <strong className="block text-sm text-[var(--ink)]">
+                        Não há consulta(s) no momento
+                      </strong>
+                      <p className="text-xs text-[var(--muted)]">
+                        {isAwaitingScheduling
+                          ? 'Neste momento não há consultas para serem exibidas. Entre em contato para realizar o agendamento.'
+                          : 'Nenhuma consulta encontrada neste filtro.'}
+                      </p>
+                      {!patient.isMed && onReschedule && isAwaitingScheduling && (
+                        <button
+                          type="button"
+                          onClick={() => setSubPanel('reagendar')}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-2 text-xs font-semibold hover:brightness-105"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Agendar consulta
+                        </button>
+                      )}
                     </div>
                   ) : (
                     filteredConsultas.map((c, idx) => (
@@ -1408,9 +1422,15 @@ export function NegotiationModal({
               const refCode = `J6A${String(100 + patient.k).slice(-3)}`;
               const sections = [
                 { key: 'Deal', count: 14 + (patient.k % 15), detail: `Pipeline: ${pipelineStage}` },
-                { key: 'Consulta', count: consultas.length, detail: `Última: ${consultas[0].data} · ${consultas[0].medico}` },
+                {
+                  key: 'Consulta',
+                  count: consultas.length,
+                  detail: consultas[0]
+                    ? `Última: ${consultas[0].data} · ${consultas[0].medico}`
+                    : 'Sem consulta agendada no momento (Aguardando Agendamento)',
+                },
                 { key: 'Pagamentos', count: 2 + (patient.k % 3), detail: `Split R$ 50,00 (R$ 45 Médico + R$ 5 Click)` },
-                { key: 'Entrega', count: patient.hist.entregas.length || 1, detail: patient.hist.entregas[0]?.status || 'Pedido entregue ao destinatário' },
+                { key: 'Entrega', count: patient.hist.entregas.length || 1, detail: patient.hist.entregas[0]?.status || 'Sem entregas registradas' },
                 { key: 'Solicitações', count: patient.sol ? 1 : 0, detail: patient.sol ? `${patient.sol.tipo} (${patient.sol.st})` : 'Nenhuma solicitação aberta' },
               ];
               return (
@@ -2507,67 +2527,322 @@ export function NegotiationModal({
               );
             })()}
 
-            {/* LINKS TAB */}
-            {tab === 'links' && (
-              <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3 text-xs">
-                <h3 className="text-base font-bold">Links da consulta · {patient.proc}</h3>
-                <div className="space-y-2">
-                  <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <strong className="block">Link de consulta (paciente)</strong>
-                      <span className="font-mono-num text-[var(--muted)] break-all">
-                        {links.consulta}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleForwardLink('consulta')}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 font-semibold shrink-0"
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      Encaminhar no chat
-                    </button>
-                  </div>
-                  <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <strong className="block">Link de convidado (acompanhante)</strong>
-                      <span className="font-mono-num text-[var(--muted)] break-all">
-                        {links.convidado}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleForwardLink('convidado')}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 font-semibold shrink-0"
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      Encaminhar no chat
-                    </button>
-                  </div>
-                  <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <strong className="block">Link do médico</strong>
-                      <span className="font-mono-num text-[var(--muted)] break-all">
-                        {links.medico}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyToClipboard(links.medico, onToast, 'Link do médico copiado.')
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 font-semibold shrink-0"
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                      Copiar
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
           </section>
         </div>
       </div>
+
+      {/* RIGHT SLIDE-OVER DRAWER: DETALHES DO PERFIL (matching image_429635e1.png) */}
+      {showMoreProfile && (
+        <div
+          className="fixed inset-0 z-50 bg-[rgba(6,20,12,0.38)] flex justify-end"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowMoreProfile(false);
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Detalhes do Perfil"
+        >
+          <div className="w-full max-w-[430px] h-full bg-[var(--surface)] border-l border-[var(--line)] shadow-2xl flex flex-col overflow-hidden text-xs">
+            <div className="px-5 py-4 border-b border-[var(--line)] flex items-start gap-3">
+              <button
+                type="button"
+                onClick={() => setShowMoreProfile(false)}
+                aria-label="Fechar detalhes do perfil"
+                className="h-7 w-7 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)] shrink-0 mt-0.5"
+              >
+                <X className="h-4 w-4" />
+              </button>
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-[var(--ink)]">Detalhes do Perfil</h3>
+                <p className="text-[11px] text-[var(--muted)] font-mono-num">{patient.proc}</p>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-5">
+              {/* Avatar + Editable Name */}
+              <div className="flex items-center gap-3">
+                <div className="h-11 w-11 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] font-bold text-sm grid place-items-center shrink-0">
+                  {initials(profileName)}
+                </div>
+                <label className="flex-1 flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 focus-within:border-[var(--accent)]">
+                  <input
+                    type="text"
+                    value={profileName}
+                    onChange={(e) => setProfileName(e.target.value)}
+                    aria-label="Nome do perfil"
+                    className="w-full bg-transparent text-xs font-semibold text-[var(--ink)] focus:outline-none"
+                  />
+                  <Pencil className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
+                </label>
+              </div>
+
+              {/* Contato */}
+              <div className="space-y-3 pt-2 border-t border-[var(--line)]">
+                <h4 className="text-sm font-bold text-[var(--ink)]">Contato</h4>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-[var(--muted)] block">Telefone</span>
+                    <label className="flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 focus-within:border-[var(--accent)]">
+                      <input
+                        type="text"
+                        value={profileTel}
+                        onChange={(e) => setProfileTel(e.target.value)}
+                        className="w-full bg-transparent font-mono-num text-[11px] text-[var(--ink)] focus:outline-none"
+                      />
+                      <Pencil className="h-3 w-3 text-[var(--muted)] shrink-0" />
+                    </label>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-[var(--muted)] block">Email</span>
+                    <label className="flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 focus-within:border-[var(--accent)]">
+                      <input
+                        type="text"
+                        value={profileEmail}
+                        onChange={(e) => setProfileEmail(e.target.value)}
+                        className="w-full bg-transparent text-[11px] text-[var(--ink)] focus:outline-none truncate"
+                      />
+                      <Pencil className="h-3 w-3 text-[var(--muted)] shrink-0" />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[11px] text-[var(--muted)] block">Link do ClickChat</span>
+                  <label className="flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 focus-within:border-[var(--accent)]">
+                    <input
+                      type="text"
+                      value={profileChatLink}
+                      onChange={(e) => setProfileChatLink(e.target.value)}
+                      className="w-full bg-transparent font-mono-num text-[11px] text-[var(--ink)] focus:outline-none truncate"
+                    />
+                    <Pencil className="h-3 w-3 text-[var(--muted)] shrink-0" />
+                  </label>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[11px] text-[var(--muted)] block">Creator da Click (🚀)</span>
+                  <select
+                    value={profileCreator}
+                    onChange={(e) => setProfileCreator(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                  >
+                    <option value="Não é creator">Não é creator</option>
+                    <option value="Creator ativo">Creator ativo</option>
+                    <option value="Embaixador(a)">Embaixador(a)</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Telefones e Chats Vinculados */}
+              <div className="space-y-2.5 pt-2 border-t border-[var(--line)]">
+                <h4 className="text-sm font-bold text-[var(--ink)]">Telefones e Chats Vinculados</h4>
+                {linkedPhones.map((lp) => (
+                  <div
+                    key={lp.id}
+                    className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <strong className="font-mono-num text-xs text-[var(--ink)] truncate">
+                          {lp.phone}
+                        </strong>
+                        {lp.active && (
+                          <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold">
+                            Ativo
+                          </span>
+                        )}
+                        {lp.label && (
+                          <span className="text-[10px] text-[var(--muted)] truncate">
+                            ({lp.label})
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowMoreProfile(false);
+                          if (onOpenChat) {
+                            onOpenChat(patient.id);
+                          } else {
+                            onClose();
+                          }
+                        }}
+                        className="rounded-lg border border-[var(--accent)]/40 bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)] shrink-0"
+                      >
+                        Abrir chat
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                      Também vinculado a: {profileName} (#{178300 + (patient.k % 900)})
+                    </p>
+                  </div>
+                ))}
+
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={newLinkedPhone}
+                    onChange={(e) => setNewLinkedPhone(e.target.value)}
+                    placeholder="(DD) 99999-9999"
+                    className="flex-1 min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <input
+                    type="text"
+                    value={newLinkedLabel}
+                    onChange={(e) => setNewLinkedLabel(e.target.value)}
+                    placeholder="Rótulo (opcional)"
+                    className="w-28 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clean = newLinkedPhone.trim();
+                      if (!clean) {
+                        onToast('Informe o telefone para vincular.');
+                        return;
+                      }
+                      setLinkedPhones((prev) => [
+                        ...prev,
+                        {
+                          id: `lp_${Date.now()}`,
+                          phone: clean,
+                          label: newLinkedLabel.trim() || undefined,
+                          active: false,
+                        },
+                      ]);
+                      setNewLinkedPhone('');
+                      setNewLinkedLabel('');
+                      onToast(`Telefone ${clean} vinculado ao perfil.`);
+                    }}
+                    className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-[11px] font-semibold hover:border-[var(--accent)] shrink-0"
+                  >
+                    Vincular
+                  </button>
+                </div>
+              </div>
+
+              {/* Informações pessoais */}
+              <div className="space-y-3 pt-2 border-t border-[var(--line)]">
+                <h4 className="text-sm font-bold text-[var(--ink)]">Informações pessoais</h4>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-[var(--muted)] block">Nome</span>
+                    <label className="flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 focus-within:border-[var(--accent)]">
+                      <input
+                        type="text"
+                        value={profileName}
+                        onChange={(e) => setProfileName(e.target.value)}
+                        className="w-full bg-transparent text-[11px] text-[var(--ink)] focus:outline-none truncate"
+                      />
+                      <Pencil className="h-3 w-3 text-[var(--muted)] shrink-0" />
+                    </label>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-[var(--muted)] block">Idade</span>
+                    <label className="flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 focus-within:border-[var(--accent)]">
+                      <input
+                        type="text"
+                        value={profileAge}
+                        onChange={(e) => setProfileAge(e.target.value)}
+                        placeholder="Clique para editar"
+                        className="w-full bg-transparent text-[11px] text-[var(--ink)] focus:outline-none"
+                      />
+                      <Pencil className="h-3 w-3 text-[var(--muted)] shrink-0" />
+                    </label>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-[var(--muted)] block">CPF</span>
+                    <label className="flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 focus-within:border-[var(--accent)]">
+                      <input
+                        type="text"
+                        value={profileCpf}
+                        onChange={(e) => setProfileCpf(e.target.value)}
+                        className="w-full bg-transparent font-mono-num text-[11px] text-[var(--ink)] focus:outline-none"
+                      />
+                      <Pencil className="h-3 w-3 text-[var(--muted)] shrink-0" />
+                    </label>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-[var(--muted)] block">Nascimento</span>
+                    <label className="flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 focus-within:border-[var(--accent)]">
+                      <input
+                        type="text"
+                        value={profileBirth}
+                        onChange={(e) => setProfileBirth(e.target.value)}
+                        className="w-full bg-transparent font-mono-num text-[11px] text-[var(--ink)] focus:outline-none"
+                      />
+                      <Pencil className="h-3 w-3 text-[var(--muted)] shrink-0" />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[11px] text-[var(--muted)] block">Endereço completo</span>
+                  <label className="flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 focus-within:border-[var(--accent)]">
+                    <input
+                      type="text"
+                      value={profileAddress}
+                      onChange={(e) => setProfileAddress(e.target.value)}
+                      className="w-full bg-transparent text-[11px] text-[var(--ink)] focus:outline-none"
+                    />
+                    <Pencil className="h-3 w-3 text-[var(--muted)] shrink-0" />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-[var(--muted)] block">CEP</span>
+                    <input
+                      type="text"
+                      value={profileCep}
+                      onChange={(e) => setProfileCep(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 font-mono-num text-[11px] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-[var(--muted)] block">Origem</span>
+                    <input
+                      type="text"
+                      readOnly
+                      value={patient.origem || 'WhatsApp'}
+                      className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-2 text-[11px] text-[var(--ink)]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-[var(--muted)] block">Diagnóstico</span>
+                    <input
+                      type="text"
+                      value={profileDiag}
+                      onChange={(e) => setProfileDiag(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 text-[11px] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-[var(--line)] bg-[var(--surface)] flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowMoreProfile(false)}
+                className="rounded-xl border border-[var(--line)] px-3.5 py-2 font-semibold hover:border-[var(--accent)]"
+              >
+                Fechar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onToast(`Dados de perfil de ${profileName} salvos.`);
+                  setShowMoreProfile(false);
+                }}
+                className="rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-4 py-2 font-semibold hover:brightness-105"
+              >
+                Salvar perfil
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {detailTarget && (
         <ConsultationDetailsModal

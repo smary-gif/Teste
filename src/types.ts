@@ -416,6 +416,7 @@ export interface SharedPortalContent {
   teamSubsectors?: Record<string, string>;
   opsAccessOverrides?: Record<string, 'unlocked' | 'locked'>;
   reciclagemAccessOverrides?: Record<string, 'unlocked' | 'locked'>;
+  recSimAccessOverrides?: Record<string, 'unlocked' | 'locked'>;
   traineeByPerson?: Record<string, TraineeProgressStore>;
   reciclagemByPerson?: Record<string, ReciclagemPersonProgress>;
   trilhaData?: Record<string, TrilhaStore>;
