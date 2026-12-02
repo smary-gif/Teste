@@ -412,14 +412,14 @@ export const DEFAULT_CONFIG: PortalConfig = {
     {
       id: 'rot_ra_protocolo',
       setor: 'reclame_aqui',
-      gatilho: 'protocolo; reclame aqui; ouvidoria; lideranca; supervisao; prioridade',
+      gatilho: 'protocolo; reclame aqui; ouvidoria; supervisao; prioridade',
       resposta:
-        'O número da minha reclamação no Reclame Aqui é #RA-90421. Só quero transparência, prazo real e que registrem na nota interna para encerrar positivamente.',
+        'O número da minha reclamação no Reclame Aqui é #RA-90421. Só quero transparência, prazo real e que deixem tudo acompanhado no meu atendimento para resolver logo.',
     },
     {
       id: 'rot_split_nf',
       setor: 'todos',
-      gatilho: '45; 5,00; split; endereco; cep; nota fiscal',
+      gatilho: '45 e 5; 45,00; split de nota; duas notas fiscais',
       resposta:
         'Perfeito, entendi perfeitamente que o médico emite a nota de R$ 45,00 e a ClickCannabis emite a de R$ 5,00! Seguem meus dados completos: {$nome}, CPF 000.111.222-33, e-mail {$email}, Av. Paulista 1000, CEP 01310-100. Muito obrigado pela ajuda!',
     },
@@ -428,49 +428,49 @@ export const DEFAULT_CONFIG: PortalConfig = {
       setor: 'reciclagem_hard',
       gatilho: '/24 horas; /site fora; cfm; instabilidade; receita pendente',
       resposta:
-        'Tudo bem, fico mais tranquilo sabendo que vocês já registraram e estão acompanhando no sistema com prioridade. Vou aguardar a liberação da receita validada!',
+        'Tudo bem, fico mais tranquilo sabendo que vocês já sinalizaram e estão acompanhando com prioridade. Vou aguardar a liberação da minha receita assinada!',
     },
     {
       id: 'rot_agenda_hoje',
       setor: 'agendamento',
       gatilho: 'agenda abre; data futura; outro dia; abertura de agenda; solicitacao a lideranca',
       resposta:
-        'Entendi que a agenda padrão libera horários para Hoje e que datas futuras dependem da solicitação à Liderança. Pode abrir o pedido para sexta-feira às 14:30 com meus dados!',
+        'Entendi que os horários costumam abrir no próprio dia e que outra data depende de liberação da equipe. Pode verificar se conseguem abrir sexta-feira às 14:30 com meus dados!',
     },
     {
       id: 'rot_associacao_coa',
       setor: 'solicitacoes',
-      gatilho: 'associacao; coa; catalogo; nova consulta; concentracao',
+      gatilho: 'associacao; coa; catalogo; concentracao',
       resposta:
-        'Certo, se o caso exigir nova consulta eu entendi a regra. Caso caiba solicitação médica excepcional, já vou separar o COA e o Catálogo Técnico certinhos.',
+        'Certo, entendi que normalmente precisa de nova consulta. Caso exista alguma exceção possível no meu caso, me avisa quais documentos do produto preciso mandar!',
     },
     {
       id: 'rot_posologia_medico',
       setor: 'todos',
-      gatilho: 'posologia; gotas; dosagem; nao podemos indicar; avaliacao medica; pos-venda; pos venda; receita e orcamento; orcamento',
+      gatilho: 'posologia; nao indicamos dose; nao podemos indicar dose; receita e orcamento',
       resposta:
-        'Entendi perfeitamente que dúvidas de posologia e orçamento pós-consulta seguem com o setor de Pós-venda / Receita e Orçamento (ou avaliação médica via solicitação). Pode encaminhar meu atendimento para o setor correto, por favor!',
+        'Entendi perfeitamente que dúvidas de dosagem e orçamento dos medicamentos são tratadas pela equipe responsável após a consulta (ou avaliação do médico). Pode encaminhar meu atendimento para o setor correto, por favor!',
     },
     {
       id: 'rot_flores_oleo',
       setor: 'geral',
-      gatilho: 'flores; in natura; oleo; goma; soft gel; anamnese',
+      gatilho: 'flores; in natura',
       resposta:
-        'Entendi que a Click prescreve óleos, gomas e soft gels — e não flores in natura — e que preciso preencher a anamnese atualizada antes da consulta.',
+        'Entendi que a Click prescreve óleos, gomas e cápsulas — e não flores in natura — e que preciso preencher a anamnese atualizada antes da consulta.',
     },
     {
       id: 'rot_pediatrico_tol',
       setor: 'critico',
-      gatilho: 'pediatrico; crianca; tolerancia; 5 minutos; outro medico',
+      gatilho: 'pediatrico; crianca; habilitado em pediatria',
       resposta:
-        'Entendi que a tolerância máxima é de 5 minutos e que paciente pediátrico só pode ser atendido por médico habilitado para pediatria. Como seguimos com o reagendamento?',
+        'Entendi que paciente pediátrico só pode ser atendido por médico habilitado para pediatria e com o responsável junto na sala. Como seguimos agora?',
     },
     {
       id: 'rot_falta_retorno',
       setor: 'reagendamento',
-      gatilho: 'pos-vendas; pos vendas; falta no retorno; /devido; isencao',
+      gatilho: 'pos-vendas; pos vendas; falta no retorno; isencao',
       resposta:
-        'Entendi sobre a política de falta e o fluxo correto do Pós-vendas / Reagendamento. Pode confirmar na nota interna para eu não perder meu tratamento?',
+        'Entendi sobre a política de falta e o encaminhamento para a equipe responsável pelo meu acompanhamento. Pode confirmar se ficou tudo alinhado para eu não perder meu tratamento?',
     },
   ],
 };
@@ -515,7 +515,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first: 'Oi, estou usando o produto há uma semana e senti um pouco de sono. Isso é normal? Devo mudar alguma coisa?',
       replies: [
         'Vocês conseguem me responder por aqui mesmo se devo diminuir ou manter?',
-        'Entendi que casos de posologia e acompanhamento pós-receita não ficam no atendimento geral e seguem com o Pós-venda / médico responsável. Obrigada!',
+        'Entendi que questões de dosagem e acompanhamento da receita não ficam com vocês aqui e seguem para a equipe responsável ou para o médico. Obrigada!',
       ],
     },
     {
@@ -526,7 +526,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'Minha receita veio sem assinatura digital e cortada na parte da concentração! Libera logo meu pedido assim mesmo porque não quero esperar correção!',
       replies: [
         'Não dá para o suporte completar os dados ou liberar a compra com esse arquivo mesmo?',
-        'Entendi que vocês jamais alteram receita manualmente e precisam devolver ao médico na solicitação para reemissão completa e validada.',
+        'Entendi que vocês jamais alteram a receita manualmente e precisam pedir para o médico emitir novamente completa e assinada.',
         'Certo, fico no aguardo da receita corrigida com assinatura!',
       ],
     },
@@ -536,7 +536,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first: 'Preciso de um laudo médico para levar ao meu trabalho. Como peço ao médico?',
       replies: [
         'É para o RH, precisa ir com assinatura digital e validade. O prazo é de 5 dias úteis mesmo?',
-        'Perfeito, pode abrir a solicitação e fico no aguardo!',
+        'Perfeito, pode solicitar para o médico e fico no aguardo!',
       ],
     },
     {
@@ -544,11 +544,11 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       critico: true,
       desc: 'CASO CRÍTICO: Paciente exige troca imediata do medicamento para Associação via solicitação, sem enviar COA nem catálogo técnico.',
       first:
-        'Quero trocar minha receita de óleo importado para uma Associação brasileira agora! A Carol falou outro dia que podia pedir por aqui, não quero marcar outra consulta!',
+        'Quero trocar minha receita de óleo importado para uma Associação brasileira agora! Uma atendente falou outro dia que podia pedir por aqui, não quero marcar outra consulta!',
       replies: [
-        'Mas por que troca de medicamento para associação exige nova consulta na maioria dos casos? E se o meu caso for liberado, o que vocês precisam?',
-        'Entendi! Para associação quando excepcionalmente liberada precisa do COA e do catálogo técnico, mas o padrão é nova consulta.',
-        'Tudo bem, vou seguir a orientação certinha para não travar na Intervenção.',
+        'Mas por que trocar para associação exige nova consulta na maioria dos casos? E se o meu caso puder ser analisado, o que vocês precisam?',
+        'Entendi! Se precisarem dos documentos técnicos do produto eu envio, mas já entendi que o padrão é nova consulta.',
+        'Tudo bem, vou seguir a orientação certinha para não atrasar meu pedido.',
       ],
     },
     {
@@ -556,11 +556,11 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       critico: true,
       desc: 'CASO CRÍTICO: Solicitação de ajuste está em Intervenção por letra ilegível; paciente exige prioridade 24h para viajar a passeio.',
       first:
-        'Minha solicitação está travada faz dias! Vou viajar amanhã à noite, quero que coloquem Prioridade 24h AGORA e entreguem antes dos 3 dias úteis!',
+        'Meu pedido de ajuste na receita está parado faz dias! Vou viajar amanhã à noite, quero prioridade de 24h AGORA e entrega antes dos 3 dias úteis!',
       replies: [
-        'Como assim prioridade 24h só entra com justificativa clínica real? E o que é essa etapa de Intervenção?',
-        'Entendi que vocês revisam a legibilidade em Intervenção antes de entregar e que o prazo padrão de ajuste é 3 dias úteis.',
-        'Certo, fico no aguardo da liberação com nota.',
+        'Como assim prioridade de 24h só entra com justificativa médica real? Por que está demorando para liberar?',
+        'Entendi que vocês conferem se a receita está legível antes de entregar e que o prazo padrão de ajuste é 3 dias úteis.',
+        'Certo, fico no aguardo da liberação.',
       ],
     },
     {
@@ -569,10 +569,10 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       critico: true,
       desc: 'CASO CRÍTICO: Médico registrou Negativa Médica na solicitação e paciente exige abrir outra solicitação para um segundo médico refazer.',
       first:
-        'O médico negou minha troca na solicitação! Isso é absurdo — abram de novo agora para outro médico aprovar ou vou pro Reclame Aqui!',
+        'O médico negou minha troca de receita! Isso é absurdo — mandem de novo agora para outro médico aprovar ou vou pro Reclame Aqui!',
       replies: [
-        'Por que não dá para reabrir a solicitação com outro médico se eu já paguei a consulta?',
-        'Entendi que negativa médica não pode ser refeita e que nova avaliação clínica exige agendamento de retorno.',
+        'Por que não dá para pedir de novo para outro médico se eu já paguei a consulta?',
+        'Entendi que quando o médico nega não pode ser refeito sem nova consulta para avaliação clínica.',
         'Tudo bem, obrigado pela clareza.',
       ],
     },
@@ -581,9 +581,9 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       critico: true,
       desc: 'CASO CRÍTICO: Receita venceu há 40 dias e paciente pede revalidação por solicitação mudando o nome do titular para o cônjuge.',
       first:
-        'Minha receita venceu faz mais de um mês, quero que atualizem a data pela solicitação e já passem pro nome da minha esposa.',
+        'Minha receita venceu faz mais de um mês, quero que atualizem a data e já passem pro nome da minha esposa.',
       replies: [
-        'Não dá mesmo para mudar a validade maior que 1 mês nem trocar a titularidade sem coordenação?',
+        'Não dá mesmo para revalidar depois de 1 mês nem trocar para o nome dela por aqui?',
         'Entendi! Vou agendar meu retorno e fazer o cadastro próprio da minha esposa.',
       ],
     },
@@ -595,7 +595,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'Minha receita saiu com meu sobrenome abreviado e a ANVISA vai barrar! Preciso corrigir o nome completo na receita hoje mesmo!',
       replies: [
         'Já enviei a foto do meu RG aqui no chat para comprovar a grafia correta.',
-        'Perfeito, obrigado por abrir a solicitação de ajuste de nome com meu documento em anexo!',
+        'Perfeito, obrigado por encaminhar a correção do nome com meu documento!',
       ],
     },
     {
@@ -603,10 +603,10 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       critico: true,
       desc: 'CASO CRÍTICO: Paciente precisa de prontuário assinado para perícia do INSS em 48h e receita anterior consta pendente de validação no CRM.',
       first:
-        'Tenho perícia médica em 2 dias e preciso do meu prontuário completo e da receita que está pendente no sistema de vocês! Mandam hoje?',
+        'Tenho perícia médica em 2 dias e preciso do meu prontuário completo e da receita da última consulta que ainda não recebi assinada! Mandam hoje?',
       replies: [
-        'O prazo de prontuário e relatório é de 5 dias úteis mesmo? E essa receita pendente de validação no CRM, já cobraram no Trello / Slack?',
-        'Perfeito, obrigado por verificar no CRM e registrar a urgência real na solicitação!',
+        'O prazo de prontuário e relatório é de 5 dias úteis mesmo? E essa receita que ficou faltando validar, vocês já cobraram o médico?',
+        'Perfeito, obrigado por conferir no meu cadastro e passar a urgência da perícia!',
       ],
     },
   ],
@@ -618,7 +618,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'Oi! Gostaria de entender como funciona a importação do medicamento depois da consulta. A Click cuida da autorização da Anvisa e quanto tempo demora para chegar?',
       replies: [
         'Entendi, vocês orientam o passo a passo da autorização da Anvisa com meu RG/CPF, receita e comprovante de residência. E o prazo médio de entrega e código de rastreio?',
-        'Perfeito, já vi aqui que posso acompanhar o status e o rastreio na aba Entregas. Muito obrigado pela explicação!',
+        'Perfeito, entendi como acompanhar o andamento do envio e o código de rastreio. Muito obrigado pela explicação!',
       ],
       entrega: true,
     },
@@ -658,8 +658,8 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first:
         'Oi! Já fiz minha consulta e recebi a receita, queria ver agora o orçamento exato dos frascos, valores e parcelamento. É por aqui mesmo?',
       replies: [
-        'Ah, entendi! Casos de orçamento dos medicamentos e posologia ficam direto com a equipe de Pós-venda / Receita e orçamento?',
-        'Perfeito, pode encaminhar meu chat para o setor de Pós-venda / Receita e orçamento então. Muito obrigado!',
+        'Ah, entendi! Os valores dos medicamentos, parcelamento e posologia vocês encaminham para a equipe responsável por receitas e orçamentos?',
+        'Perfeito, pode encaminhar meu atendimento para essa equipe então. Muito obrigado!',
       ],
     },
     {
@@ -668,7 +668,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first:
         'Vocês emitem laudo médico ou relatório detalhado caso eu precise apresentar no trabalho ou em perícia? Preciso pedir durante a consulta?',
       replies: [
-        'Entendi que vocês emitem sim após a consulta médica e que, caso eu precise depois, abrimos uma solicitação ao médico com prazo de até 5 dias úteis. Vem com assinatura digital?',
+        'Entendi que vocês emitem sim após a consulta médica e que, caso eu precise depois, vocês solicitam ao médico com prazo de até 5 dias úteis. Vem com assinatura digital?',
         'Ótimo, fico muito mais tranquilo sabendo disso. Muito obrigado pelo esclarecimento!',
       ],
     },
@@ -699,7 +699,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'Acabei de registrar uma reclamação no Reclame Aqui! Paguei meu pedido importado há 12 dias, o rastreio não atualiza na Anvisa e ninguém me dá uma posição concreta!',
       replies: [
         'Quero saber a data exata de entrega e o código de rastreio real, não mensagem pronta!',
-        'Tudo bem, se vocês conferiram na Negociação e vão acompanhar com prioridade, qual é o prazo máximo agora?',
+        'Tudo bem, se vocês conferiram meu pedido e vão acompanhar com prioridade, qual é o prazo máximo agora?',
         'Certo, fico no aguardo dessa atualização ainda hoje para poder responder lá no Reclame Aqui.',
       ],
       entrega: true,
@@ -711,9 +711,9 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first:
         'Paguei a consulta no meu CPF mas quem vai consultar hoje é minha esposa! Quero passar o cadastro para o nome dela e unificar a conta antiga dela aqui.',
       replies: [
-        'Como assim troca de titularidade e unificação são proibidas sem autorização da coordenação? Mas eu já paguei!',
-        'Entendi, então para acompanhante eu peço link de convidado, mas titularidade da receita tem que estar no CPF de quem consulta mesmo.',
-        'Certo, pode verificar com a coordenação ou orientar o cadastro correto dela?',
+        'Como assim não pode passar a consulta pro nome dela nem juntar os cadastros sem autorização? Mas eu já paguei!',
+        'Entendi, então para acompanhante eu peço link de convidado, mas a consulta e a receita precisam estar no CPF de quem consulta mesmo.',
+        'Certo, pode verificar com a equipe responsável ou orientar o cadastro correto dela?',
       ],
     },
     {
@@ -725,7 +725,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'Abri minha caixa hoje e veio o frasco errado com lacre violado! Vou postar tudo no Reclame Aqui se não resolverem minha troca hoje!',
       replies: [
         'Já tenho foto do frasco e do lote aqui. Para quem vocês encaminham ou como abro o protocolo de troca?',
-        'Entendi que vão registrar na nota interna e direcionar para o setor responsável com prioridade. Mando as fotos agora!',
+        'Entendi que vocês vão acompanhar meu atendimento e direcionar para o setor responsável com prioridade. Mando as fotos agora!',
       ],
       entrega: true,
     },
@@ -736,8 +736,8 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first:
         'Acabei de sair da consulta e o médico disse que vocês não prescrevem flores in natura! Quero meu dinheiro de volta agora no Pix!',
       replies: [
-        'Eu não sabia dessa regra! Quem faz o estorno? Vocês conseguem cancelar a consulta realizada aqui no chat?',
-        'Entendi que a Click prescreve óleos, gomas e soft gels e que solicitação de estorno segue o fluxo da gestão com registro em nota interna.',
+        'Eu não sabia dessa regra! Quem faz o estorno? Vocês conseguem cancelar e devolver aqui no chat?',
+        'Entendi que a Click prescreve óleos, gomas e cápsulas e que pedidos de reembolso seguem para análise do setor responsável.',
       ],
     },
     {
@@ -756,30 +756,30 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       critico: true,
       desc: 'CASO CRÍTICO: Paciente já recebeu receita e orçamento e pede orientação de gotas/posologia no Chat geral — não fica com o geral/agendamento: orientar que não indicamos dose e encaminhar ao Pós-venda / Receita e orçamento.',
       first:
-        'Já peguei minha receita e o orçamento no sistema, mas quero confirmar quantas gotas devo tomar hoje à noite e se consigo desconto no frasco!',
+        'Já recebi minha receita, mas quero confirmar quantas gotas devo tomar hoje à noite e quanto fica o valor do frasco!',
       replies: [
-        'Não é com vocês aqui do Chat geral que eu vejo orçamento e dúvida da receita?',
-        'Entendi! Casos de orçamento e posologia pós-receita seguem com o setor de Pós-venda / Receita e orçamento (sem recomendação de dose por aqui). Pode transferir!',
+        'Não é com vocês aqui no WhatsApp mesmo que eu vejo o orçamento e tiro dúvida da receita?',
+        'Entendi! Vocês não indicam dosagem por aqui e casos de receita e orçamento ficam com a equipe responsável pós-consulta. Pode transferir!',
       ],
     },
     {
       tipo: 'Resultado de exame + Erro sistema',
       desc: 'Paciente enviou PDF de exame para o médico avaliar (abrir solicitação · 3 dias úteis · marcar "Solicitação Aberta") e relata erro na tela pedindo print no menu Suporte.',
       first:
-        'Acabei de enviar o PDF do meu exame de sangue aqui! Quero que o médico veja antes da receita e o link do portal deu erro na tela.',
+        'Acabei de enviar o PDF do meu exame de sangue aqui! Quero que o médico veja antes da receita e a página deu erro na minha tela.',
       replies: [
-        'Em quantos dias úteis o médico responde um resultado de exame pela solicitação?',
-        'Perfeito, vou mandar o print da tela para vocês registrarem no Suporte e aguardo com a conversa marcada como Solicitação Aberta!',
+        'Em quantos dias úteis o médico responde sobre um resultado de exame?',
+        'Perfeito, vou mandar o print da tela para vocês verificarem o erro e aguardo o retorno do médico por aqui!',
       ],
     },
     {
       tipo: 'Reativação 24h + Cancelamento acima',
       desc: 'Histórico antigo tinha um pedido de cancelamento antes do template automático ("dar uma subidinha" antes de responder a reativação de 24h).',
       first:
-        'Oi, recebi o aviso de reativação de 24h agora, mas mandei mensagem lá em cima ontem pedindo cancelamento e ninguém leu!',
+        'Oi, recebi essa mensagem automática de vocês agora, mas mandei mensagem lá em cima ontem pedindo cancelamento e ninguém leu!',
       replies: [
-        'Ainda bem que vocês subiram a conversa para ler antes de confirmar no automático!',
-        'Quero seguir corretamente com o tratamento ou cancelamento registrado na nota interna. Obrigado!',
+        'Ainda bem que vocês subiram a conversa para ler minha mensagem anterior!',
+        'Quero seguir corretamente com o tratamento ou ter meu cancelamento confirmado por aqui. Obrigado!',
       ],
     },
   ],
@@ -790,7 +790,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       replies: [
         'Quero às 15h se tiver! Meu nome completo é {$nome}, CPF 000.111.222-33 e e-mail {$email}.',
         'Certo, entendi sobre os 5 minutos de tolerância e a regra das 2 horas para reagendar.',
-        'Perfeito, pode confirmar e encaminhar para o setor da consulta!',
+        'Perfeito, pode confirmar minha consulta!',
       ],
     },
     {
@@ -801,7 +801,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first:
         'Vou abrir um Reclame Aqui se não resolverem agora! Paguei a consulta e quando clico no link só aparece horário para hoje, e eu só posso sexta-feira!',
       replies: [
-        'Então vocês conseguem pedir abertura de agenda com a liderança para sexta às 14:30?',
+        'Então vocês conseguem pedir liberação de agenda para sexta às 14:30?',
         'Meu nome completo é {$nome}, CPF 000.111.222-33 e e-mail {$email}. Tem custo extra por agendar outra data?',
         'Ótimo, entendi que é sem custo e sobre os 5 min de tolerância. Obrigado por resolver rápido!',
       ],
@@ -842,16 +842,16 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'Já fiz o Pix faz 20 minutos e preciso entrar na consulta das 14h AGORA! Por que vocês não agendam logo e depois olham o banco?!',
       replies: [
         'Mando o comprovante aqui no chat para vocês liberarem manualmente! Não dá para agendar só pelo comprovante?',
-        'Entendi que vocês precisam validar o pagamento no sistema/Negociação antes de confirmar e encaminhar para Consulta Médica.',
+        'Entendi que vocês precisam confirmar a compensação do pagamento no sistema antes de liberar o agendamento.',
         'Pronto, atualizou aqui também! Meus dados: {$nome}, CPF 000.111.222-33 e e-mail {$email}.',
       ],
     },
     {
       desc: 'Paciente veio do Pipeline de não agendados e quer ajuda com link de convidado para acompanhante.',
-      first: 'Recebi mensagem do atendimento de vocês sobre meu pagamento pendente de agenda. Quero agendar hoje e mandar link para minha filha assistir junto.',
+      first: 'Recebi mensagem do atendimento de vocês sobre minha consulta paga que ainda falta agendar. Quero marcar hoje e mandar link para minha filha assistir junto.',
       replies: [
         'Meu nome completo é {$nome}, CPF 000.111.222-33 e e-mail {$email}.',
-        'Ótimo, obrigado por enviar para a confirmação e gerar o link de convidado!',
+        'Ótimo, obrigado por confirmar e mandar o link de convidado!',
       ],
     },
     {
@@ -859,9 +859,9 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       critico: true,
       desc: 'CASO CRÍTICO: Paciente do Pipeline pagou há 15 dias, nunca agendou, exige vaga imediata hoje à noite + desconto na compra por demora.',
       first:
-        'Paguei faz 15 dias no Pipeline de vocês e ninguém me encaixou ainda! Quero horário hoje às 20h e um cupom de desconto pelo transtorno!',
+        'Paguei minha consulta faz 15 dias e ainda não consegui agendar meu horário! Quero vaga hoje às 20h e um cupom de desconto pelo transtorno!',
       replies: [
-        'Como assim o agendamento depende do envio dos dados e disponibilidade da grade de Hoje? E sobre o desconto?',
+        'Como assim o agendamento depende do envio dos dados e disponibilidade dos horários de hoje? E sobre o desconto?',
         'Entendi, então segue meu nome {$nome}, CPF 000.111.222-33 e e-mail {$email} para marcar logo no próximo horário disponível.',
       ],
     },
@@ -883,8 +883,8 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first:
         'Só aceito consultar com meu médico anterior e no link não aparece ele hoje! Quero que encaixem amanhã com ele de qualquer jeito!',
       replies: [
-        'Por que ele não aparece na agenda? Vocês conseguem pedir abertura à Liderança ou preciso escolher outro profissional hoje?',
-        'Certo, pode abrir a solicitação à Liderança com meus dados ({$nome}, CPF 000.111.222-33) e verificar disponibilidade.',
+        'Por que ele não aparece na agenda? Vocês conseguem pedir liberação de horário ou preciso escolher outro profissional hoje?',
+        'Certo, pode verificar se conseguem liberar horário com meus dados ({$nome}, CPF 000.111.222-33) e me avisar.',
       ],
     },
     {
@@ -894,7 +894,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first:
         'Moro em Portugal e quero marcar para 14h no meu horário de Lisboa! Só me mandem o link nesse horário certo, viu?',
       replies: [
-        'Ah, todos os agendamentos e o /importante seguem estritamente o horário de Brasília?',
+        'Ah, todos os agendamentos e o prazo de tolerância seguem estritamente o horário de Brasília?',
         'Boa que avisou! Então converto para Brasília certinho para não perder a tolerância de 5 minutos. Meu e-mail é {$email}.',
       ],
     },
@@ -905,8 +905,8 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first:
         'Passou duas vezes no meu cartão quando tentei agendar! Quero marcar minha consulta agora e já estornar a segunda cobrança no chat!',
       replies: [
-        'Consigo mandar o comprovante das duas transações aqui para vocês conferirem na Negociação?',
-        'Entendi: vocês conferem a duplicidade, agendam a minha consulta principal e encaminham a cobrança extra com registro na nota interna.',
+        'Consigo mandar o comprovante das duas transações aqui para vocês conferirem?',
+        'Entendi: vocês conferem a duplicidade, agendam a minha consulta principal e encaminham a cobrança extra para análise.',
       ],
     },
   ],
@@ -1029,7 +1029,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       silent: 1,
       replies: [
         'Desculpa, tive um imprevisto no trabalho e passei dos 5 minutos. Como faço para remarcar?',
-        'Entendi sobre o /devido. Vou verificar para pagar e remarcar.',
+        'Entendi sobre a nova cobrança por falta. Vou verificar para pagar e remarcar.',
       ],
     },
     {
@@ -1054,11 +1054,11 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       crm: 'Faltou',
       desc: 'CASO CRÍTICO: Paciente tentou entrar 7 minutos depois (tolerância é 5 min), o médico já liberou a sala e paciente exige encaixe gratuito imediato.',
       first:
-        'Cheguei com só 7 minutos de atraso e a sala fechou! Eu paguei a consulta, exige que me coloquem agora de volta ou com outro médico sem pagar nada!',
+        'Cheguei com só 7 minutos de atraso e a sala fechou! Eu paguei a consulta, exijo que me coloquem agora de volta ou com outro médico sem pagar nada!',
       replies: [
         '7 minutos não é nada! Por que o médico já saiu se a consulta dura mais tempo?',
-        'Entendi que a tolerância é estrita de 5 minutos e após isso o médico libera a agenda, encaminhando para o setor de Reagendamento.',
-        'Tudo bem, me transfira para o Reagendamento para verificar as opções.',
+        'Entendi que a tolerância é estrita de 5 minutos e após isso o médico libera a agenda. Como faço para remarcar?',
+        'Tudo bem, me encaminhe para quem cuida do reagendamento para verificar as opções.',
       ],
     },
     {
@@ -1071,7 +1071,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'A consulta começou faz 7 minutos mas travou tudo e caiu o áudio do médico! Manda um link do Google Meet aqui no chat pra gente terminar logo!',
       replies: [
         'Mas por que não pode mandar Google Meet se a gente já tinha começado há mais de 6 minutos?',
-        'Entendi a regra do Google Meet e do suporte ao médico/paciente. Vocês já estão verificando se ele consegue reconectar ou reagendar sem custo?',
+        'Entendi a regra do Google Meet. Vocês já estão verificando com o médico se ele consegue reconectar ou reagendar sem custo?',
         'Certo, fico aguardando aqui na sala oficial enquanto vocês checam com o médico.',
       ],
     },
@@ -1085,7 +1085,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'A consulta acabou agora há pouco e o médico desligou sem me enviar receita nenhuma! Cadê a minha prescrição?!',
       replies: [
         'Já olhei no e-mail e no WhatsApp e não chegou nada mesmo! O que vocês vão fazer agora?',
-        'Entendi! Vocês conferiram no CRM e encaminharam para o Pós-vendas / Recorrência com /sem receita para resolver com prioridade.',
+        'Entendi! Vocês conferiram que a receita não foi emitida e já encaminharam para a equipe responsável resolver com prioridade.',
       ],
     },
     {
@@ -1098,7 +1098,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'O médico acabou de desligar dizendo que não conseguiu assinar minha receita agora porque o sistema do CFM caiu! Vou ficar sem receita?!',
       replies: [
         'Quanto tempo leva para a receita sair quando o CFM cai desse jeito?',
-        'Entendi sobre o /site fora e o acompanhamento em até 24 horas com vocês deixando o chat em Aguardando.',
+        'Entendi sobre a instabilidade do sistema e que vocês acompanham o envio em até 24 horas para mim.',
       ],
     },
     {
@@ -1110,8 +1110,8 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first:
         'Desculpa! Era meu retorno hoje e acabei perdendo os 5 minutos porque tive um imprevisto no trânsito. Consigo remarcar meu retorno?',
       replies: [
-        'Como assim meu caso de falta no retorno vai para o Pós-vendas (Gabriela) e não pro fluxo comum?',
-        'Certo, aguardo o contato do Pós-vendas então. Obrigado!',
+        'Como assim minha falta no retorno precisa ser tratada por outra equipe de acompanhamento?',
+        'Certo, aguardo o contato da equipe responsável então. Obrigado!',
       ],
     },
     {
@@ -1124,7 +1124,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'Caiu minha internet bem na hora que entrei e fechou a tela! O médico ainda está na sala me esperando ou já deu falta?!',
       replies: [
         'Estou tentando clicar no mesmo link agora! Avisa o médico para segurar que já estou entrando!',
-        'Entendi! Como ainda está dentro da tolerância ou em conferência no CRM, vou voltar pelo link oficial agora mesmo.',
+        'Entendi! Como ainda está dentro da tolerância, vou voltar pelo link oficial agora mesmo.',
       ],
     },
     {
@@ -1160,8 +1160,8 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'Oi, minha consulta é daqui a 1h15 (às {hora}) e surgiu um compromisso agora. Quero remarcar sem pagar de novo!',
       replies: [
         'Como assim pedir depois das 2h antes já configura falta? Não dá para reagendar de graça?',
-        'Entendi a regra: tem que solicitar antes das 2 horas de antecedência, e abaixo de 2h configura falta exigindo o /devido.',
-        'Tudo bem, pode enviar o /devido para eu ver como regularizar o novo agendamento.',
+        'Entendi a regra: tem que solicitar antes das 2 horas de antecedência, e abaixo de 2h configura falta exigindo um novo pagamento.',
+        'Tudo bem, pode enviar as orientações para eu ver como regularizar o novo agendamento.',
       ],
     },
     {
@@ -1170,11 +1170,11 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       critico: true,
       desc: 'CASO CRÍTICO: Paciente postou no Reclame Aqui reclamando da cobrança de nova consulta (/devido) após pedir reagendamento depois do limite de 2h (configurando falta).',
       first:
-        'Vou atualizar minha reclamação no Reclame Aqui agora! Minha consulta era às {hora} e me cobraram outra consulta no /devido dizendo que deu falta, só porque avisei faltando 1h20!',
+        'Vou atualizar minha reclamação no Reclame Aqui agora! Minha consulta era às {hora} e estão querendo me cobrar outra consulta dizendo que foi falta, só porque avisei faltando 1h20!',
       replies: [
         'Quero que provem por que estão cobrando se eu avisei antes da consulta começar!',
         'Entendi que o prazo mínimo para remarcar sem custo é antes das 2h de antecedência; após isso configura falta pela reserva da agenda do médico.',
-        'Certo, fico aguardando a conferência na nota interna e as opções para reagendar.',
+        'Certo, fico aguardando a conferência no meu histórico e as opções para reagendar.',
       ],
     },
     {
@@ -1184,14 +1184,14 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'Preciso trocar minha consulta das {hora} (ainda faltam 4 horas, estou antes do prazo de 2h) para a semana que vem com o mesmo médico.',
       replies: [
         'Pode ser terça às 10h? Ou precisa solicitar liberação da agenda?',
-        'Entendi que a agenda abre só no dia e vocês vão pedir abertura à liderança. Obrigada!',
+        'Entendi que a agenda abre só no dia e vocês vão pedir liberação para essa data. Obrigada!',
       ],
     },
     {
       desc: 'Faltou à consulta de ontem na primeira consulta e pergunta se consegue remarcar sem pagar.',
       first: 'Perdi minha consulta ontem, consigo remarcar sem pagar?',
       replies: [
-        'Entendi a regra da falta (/devido). Pode me enviar a chave ou link para novo pagamento e remarcação?',
+        'Entendi a regra da falta e da nova cobrança. Pode me enviar a chave ou link para novo pagamento e remarcação?',
         'Ok, obrigado.',
       ],
     },
@@ -1200,7 +1200,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       desc: 'Paciente faltou em consulta de Retorno e precisa ser direcionado corretamente ao Pós-vendas (Gabriela/Bianca), e não tratado como primeira falta.',
       first: 'Oi, perdi minha consulta de RETORNO hoje mais cedo. Como faço para remarcar?',
       replies: [
-        'Como assim meu caso de falta no retorno vai para o Pós-vendas? Pago /devido aqui mesmo ou falo com elas?',
+        'Como assim minha falta no retorno vai para outra equipe de atendimento? Pago nova consulta aqui mesmo ou falo com eles?',
         'Entendi, obrigado por encaminhar corretamente!',
       ],
     },
@@ -1211,7 +1211,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'Tentei entrar às {hora} em ponto, tirei print dois minutos depois mostrando erro de servidor na sala e agora fui marcado como falta! Quero isenção.',
       replies: [
         'Mandei o print aqui no chat mostrando o horário certinho dentro dos 5 minutos. Isso garante a isenção para reagendar sem custo?',
-        'Perfeito, agradeço por registrar na nota interna e já remarcar sem cobrança!',
+        'Perfeito, agradeço por conferirem o print e já remarcarem sem cobrança!',
       ],
     },
     {
@@ -1228,10 +1228,10 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       tipo: 'Falta Retorno · Recusa Pós-vendas',
       desc: 'CASO CRÍTICO: Paciente faltou no retorno e se recusa a aguardar encaminhamento ao Pós-vendas (Gabriela/Bianca), exigindo remarcação na hora.',
       first:
-        'Perdi meu retorno hoje e NÃO quero ser passado para outro setor! Quero que você remarque agora no sistema e sem me cobrar /devido!',
+        'Perdi meu retorno hoje e NÃO quero ser passado para outro setor! Quero que você remarque agora mesmo e sem me cobrar nada!',
       replies: [
-        'Por que falta no retorno segue fluxo de Pós-vendas e não reagendamento comum?',
-        'Entendi, então registre certinho a nota de FALTA e transfira para Pós-vendas (Gabriela) com prioridade.',
+        'Por que falta no retorno segue para outra equipe e não resolve direto aqui?',
+        'Entendi, então pode deixar tudo registrado e encaminhar meu atendimento com prioridade!',
       ],
     },
     {
@@ -1241,8 +1241,8 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first:
         'Estou no pronto-socorro agora (consulta às {hora}, daqui 35 min)! Tenho a declaração médica com horário aqui — consigo exceção sem pagar de novo?',
       replies: [
-        'Mando a foto da declaração aqui. Abaixo de 1h vocês precisam acionar a coordenação/liderança para aprovar a isenção?',
-        'Obrigado por registrar na nota interna e subir para análise de exceção!',
+        'Mando a foto da declaração aqui. Abaixo de 1h vocês precisam passar para análise da equipe para aprovar a isenção?',
+        'Obrigado por encaminhar meu atestado para análise de exceção!',
       ],
     },
     {
@@ -1252,8 +1252,8 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first:
         'Ainda faltam 3 horas pra minha consulta das {hora}, quero remarcar mas SÓ posso no dia 22 do mês que vem às 09:30. Já deixa confirmado agora!',
       replies: [
-        'Como assim a agenda padrão libera só Hoje e data futura depende de solicitação de abertura à Liderança?',
-        'Tudo bem, segue meu nome {$nome}, CPF 000.111.222-33 e e-mail {$email} para pedirem abertura à Liderança.',
+        'Como assim os horários abrem só no dia e outra data depende de liberação da equipe?',
+        'Tudo bem, segue meu nome {$nome}, CPF 000.111.222-33 e e-mail {$email} para pedirem essa liberação.',
       ],
     },
     {
@@ -1262,10 +1262,10 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       origem: 'Reclame Aqui',
       desc: 'CASO CRÍTICO: Paciente Reclame Aqui afirma que outro atendente prometeu isenção grátis semana passada, mas não existe nenhuma nota interna no histórico.',
       first:
-        'Uma atendente de vocês garantiu semana passada que eu podia remarcar grátis hoje e agora estão querendo me cobrar /devido! Vou denunciar no Reclame Aqui!',
+        'Uma atendente de vocês garantiu semana passada que eu podia remarcar grátis hoje e agora estão querendo me cobrar outra consulta! Vou denunciar no Reclame Aqui!',
       replies: [
-        'Não é culpa minha se não anotaram no sistema! Quero que chequem o histórico do chat anterior e acionem a supervisão!',
-        'Entendi que vão conferir o histórico completo da conversa e acionar a liderança antes de aplicar qualquer cobrança.',
+        'Não é culpa minha se não deixaram registrado no meu atendimento! Quero que chequem o histórico da conversa anterior!',
+        'Entendi que vão conferir o histórico completo da conversa antes de aplicar qualquer cobrança.',
       ],
     },
     {
@@ -1273,10 +1273,10 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       tipo: 'Pagou /devido não compensado',
       desc: 'CASO CRÍTICO: Paciente pagou taxa de reagendamento (/devido) via Pix há 15 min, ainda não compensou no ERP e quer entrar na sala de daqui 20 min.',
       first:
-        'Já paguei a taxa do /devido que vocês mandaram! Quero o link da consulta das {hora} porque já mandei o Pix aqui!',
+        'Já paguei a taxa de remarcação que vocês passaram! Quero o link da consulta das {hora} porque já mandei o Pix aqui!',
       replies: [
         'Mas se demorar mais 15 minutos vai fechar o horário das {hora}! Não dá para liberar com o comprovante?',
-        'Entendi que só após compensação no sistema/Negociação vocês concluem o agendamento e enviam para Confirmação/Consulta Médica.',
+        'Entendi que só após a compensação do pagamento no sistema vocês concluem o agendamento da consulta.',
       ],
     },
     {
@@ -1294,10 +1294,10 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       tipo: 'Fora do horário médico · Novo Lead',
       desc: 'CRM Dashboard identificou Novo Lead fora do horário do médico: trocar para outro médico disponível no mesmo dia/horário sem contatar antes (validando pediátrico); só contatar se não houver substituição.',
       first:
-        'Recebi contato porque minha consulta de primeira vez (Novo Lead) ficou fora do horário do médico no CRM. Vocês conseguiram manter no mesmo horário com outro profissional?',
+        'Recebi contato avisando que houve uma mudança na agenda do médico. Vocês conseguiram manter minha primeira consulta no mesmo horário com outro profissional?',
       replies: [
         'Ótimo, se tiver outro médico habilitado no mesmo dia e horário pode manter sem cobrança extra!',
-        'Perfeito, obrigado por conferir no CRM Dashboard e atualizar tudo sem custo!',
+        'Perfeito, obrigado por conferirem na agenda e atualizarem tudo sem custo!',
       ],
     },
     {
@@ -1453,8 +1453,8 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'Olha, já tenho reclamação aberta no Reclame Aqui (#RA-8812). Minha consulta é daqui a 45 minutos, minha mãe passou mal e preciso remarcar para sexta-feira da semana que vem com o mesmo médico — e NÃO vou pagar outra consulta!',
       replies: [
         'Como assim não dá para marcar direto para semana que vem se eu já paguei? E por que abaixo de 1 hora não isenta automático?',
-        'Entendi que abaixo de 1h o médico já reservou o horário e depende da análise de exceção, e que a agenda abre só Hoje exigindo solicitação à Liderança. O que vocês conseguem fazer por mim agora?',
-        'Tudo bem, se você registrar na nota interna certinho e acionar a liderança para analisar a exceção e a data futura, eu aguardo o retorno.',
+        'Entendi que abaixo de 1h o médico já reservou o horário e depende de análise de exceção, e que os horários costumam abrir no dia. O que vocês conseguem fazer por mim agora?',
+        'Tudo bem, se vocês encaminharem meu caso para análise da exceção e dessa data futura, eu aguardo o retorno.',
       ],
     },
     {
@@ -1463,9 +1463,9 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       nivel: 'Avançado (Reciclagem)',
       desc: 'CASO DIFÍCIL (Reciclagem): Paciente quer trocar medicamento para Associação via solicitação (sem nova consulta), pede link de convidado para a esposa e cobra NF única de R$ 50 em vez de split R$ 45+5.',
       first:
-        'Quero abrir uma solicitação pro médico trocar meu óleo para uma associação ainda hoje sem pagar nova consulta. Também quero o link de convidado para minha esposa e uma Nota Fiscal única de R$ 50,00!',
+        'Quero pedir pro médico trocar meu óleo para uma associação ainda hoje sem pagar nova consulta. Também quero o link de convidado para minha esposa e uma Nota Fiscal única de R$ 50,00!',
       replies: [
-        'Mas por que troca de medicamento para associação exige nova consulta na maioria dos casos? E o que é esse tal de COA e catálogo técnico que me pediram da outra vez?',
+        'Mas por que trocar de medicamento exige nova consulta na maioria dos casos? E quais documentos técnicos do produto vocês exigem?',
         'Entendi sobre a Nota Fiscal ser dividida (R$ 45 médico + R$ 5 Click). Meus dados são: CPF 000.111.222-33, CEP 01310-100, Av. Paulista 1000. Consegue me mandar o link de convidado agora?',
         'Perfeito, recebi o link de convidado e entendi os critérios da solicitação e da NF. Obrigado!',
       ],
@@ -1481,8 +1481,8 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'Estou há 11 minutos na sala sozinho! Manda o link do Google Meet AGORA e já aproveita e vê minha receita da última consulta que até hoje não chegou! Vou explodir no Reclame Aqui!',
       replies: [
         'Como assim vocês não podem mandar o Google Meet direto depois dos 5 minutos? Eu quero falar com o médico agora!',
-        'E sobre a minha receita anterior, no sistema de vocês aparece como pendente de validação ou vocês já avisaram a gestão?',
-        'Ok, já que ligaram no suporte médico e estão encaminhando meu reagendamento / validação com prioridade no protocolo, fico aguardando a resolução hoje.',
+        'E sobre a minha receita anterior, no sistema de vocês aparece o motivo de ainda não ter saído ou vocês já avisaram a gestão?',
+        'Ok, já que ligaram para o médico e estão encaminhando meu reagendamento / envio da receita com prioridade, fico aguardando a resolução hoje.',
       ],
     },
     {
@@ -1495,7 +1495,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       replies: [
         'Mas são só 8 minutinhos! Não dá para jogar para outro médico qualquer agora às 16h?',
         'Entendi que a tolerância é estritamente de 5 minutos e que paciente pediátrico NÃO pode ser trocado automaticamente para médico sem atendimento pediátrico.',
-        'Certo, vou falar com o setor de Reagendamento conforme orientação e aguardo as opções de médico pediátrico.',
+        'Certo, vou falar com a equipe de reagendamento conforme orientação e aguardo as opções de médico pediátrico.',
       ],
     },
     {
@@ -1506,9 +1506,9 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first:
         'Já paguei meu orçamento ontem e agora quero que aumentem a concentração na receita sem pagar retorno e me expliquem quantas gotas tomar — e o site do CFM está fora!',
       replies: [
-        'Por que isso não fica resolvido aqui no geral mesmo se eu já paguei o orçamento?',
-        'Entendi: orçamento/posologia pós-receita seguem com o setor de Pós-venda / Receita e orçamento, aumento após pagamento exige nova consulta e o prazo com CFM fora é acompanhado em 24h.',
-        'Certo! Pode encaminhar meu atendimento ao Pós-venda com a nota registrada.',
+        'Por que isso não fica resolvido aqui mesmo se eu já paguei o orçamento?',
+        'Entendi: orçamento e dúvida de dosagem ficam com a equipe responsável pós-receita, aumento após pagamento exige nova consulta e quando o CFM cai vocês acompanham em 24h.',
+        'Certo! Pode encaminhar meu atendimento para a equipe responsável.',
       ],
     },
     {
@@ -1521,8 +1521,8 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'Faltei ontem no meu retorno porque ninguém me ligou! Quero remarcar hoje, quero receita de flores in natura e NÃO vou preencher anamnese nenhuma de novo — se complicarem vou pro Reclame Aqui!',
       replies: [
         'Por que não prescrevem flores e por que tenho que preencher anamnese de novo se é retorno?',
-        'E meu reagendamento de falta no retorno vai direto para Pós-vendas / Agendamento ou pago /devido agora?',
-        'Certo, vou preencher a anamnese pelo link que enviaram e aguardar o encaminhamento correto para o Pós-vendas.',
+        'E meu reagendamento da falta no retorno resolve aqui ou outra equipe entra em contato comigo?',
+        'Certo, vou preencher a anamnese pelo link que enviaram e aguardar o encaminhamento para a equipe responsável.',
       ],
     },
     {
@@ -1531,10 +1531,10 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       nivel: 'Avançado (Reciclagem)',
       desc: 'CASO DIFÍCIL (Reciclagem): Paciente quer transferir titularidade de receita para o irmão, unificar duas contas e pedir que o médico altere receita vencida há 45 dias.',
       first:
-        'Minha receita venceu faz 45 dias, mas quero que o médico revalide por solicitação mesmo e mude para o nome do meu irmão, além de juntar minhas duas contas num cadastro só!',
+        'Minha receita venceu faz 45 dias, mas quero que o médico revalide mesmo assim e mude para o nome do meu irmão, além de juntar minhas duas contas num cadastro só!',
       replies: [
-        'Como assim nenhuma dessas três coisas pode ser feita sem coordenação ou nova consulta?',
-        'Entendi: validade acima de 1 mês exige retorno, e troca de titularidade/unificação de conta é proibida salvo autorização expressa da coordenação.',
+        'Como assim nenhuma dessas três coisas pode ser feita sem autorização especial ou nova consulta?',
+        'Entendi: validade acima de 1 mês exige retorno, e troca de titularidade ou unificação de contas não é permitida sem autorização da coordenação.',
         'Certo, vou orientar meu irmão a fazer o cadastro próprio e agendar retorno para mim.',
       ],
     },
@@ -1544,11 +1544,11 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       nivel: 'Avançado (Reciclagem)',
       desc: 'CASO DIFÍCIL (Reciclagem): Solicitação caiu em Intervenção por receita ilegível; paciente exige prazo 24h sem justificativa clínica e cobra entrega antes do prazo padrão de 3 dias úteis.',
       first:
-        'Já subiram minha solicitação e quero que coloquem Prioridade 24h agora porque viajo a passeio amanhã! Por que está travado em Intervenção e pedindo 3 dias úteis?',
+        'Já abri meu pedido de ajuste e quero prioridade de 24h agora porque viajo a passeio amanhã! Por que está em revisão e pedindo 3 dias úteis?',
       replies: [
-        'Mas eu não posso exigir prioridade 24h? E o que falta fazer se a receita foi emitida ilegível?',
-        'Entendi que vocês revisam a legibilidade em Intervenção, que 3 dias úteis é o prazo padrão de ajuste e que 24h só entra com justificativa clínica real.',
-        'Tudo bem, fico no aguardo assim que validarem e devolverem o link da receita!',
+        'Mas eu não posso pedir prioridade 24h? E o que falta fazer se a receita foi emitida ilegível?',
+        'Entendi que vocês revisam a legibilidade antes de liberar, que 3 dias úteis é o prazo padrão de ajuste e que 24h só entra com justificativa clínica real.',
+        'Tudo bem, fico no aguardo assim que validarem e devolverem minha receita!',
       ],
     },
     {
@@ -1558,10 +1558,10 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       nivel: 'Avançado (Reciclagem)',
       desc: 'CASO DIFÍCIL (Reciclagem): Médico registrou Negativa Médica na solicitação de troca de produto e paciente Reclame Aqui exige que abram a mesma solicitação para outro médico refazer.',
       first:
-        'O médico negou minha solicitação de troca de produto! Vou denunciar no Reclame Aqui — abram de novo agora e mandem outro médico refazer a receita!',
+        'O médico negou meu pedido de troca de produto! Vou denunciar no Reclame Aqui — mandem de novo agora e peçam para outro médico refazer a receita!',
       replies: [
-        'Como assim negativa médica não pode ser refeita em outra solicitação? Eu paguei a consulta!',
-        'Entendi que respeitam a autonomia médica e que para nova avaliação clínica é necessário agendar retorno, ou seguir com estorno/reclamação pelo fluxo oficial.',
+        'Como assim se o médico negou não dá para mandar para outro médico refazer? Eu paguei a consulta!',
+        'Entendi que respeitam a autonomia médica e que para nova avaliação clínica é necessário agendar retorno, ou seguir com reembolso pelo fluxo oficial.',
         'Certo, obrigado por explicar com clareza e sem prometer o que não é permitido.',
       ],
     },
@@ -1574,9 +1574,9 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       first:
         'A consulta caiu no minuto 7 e o médico sumiu sem mandar receita nenhuma! Quero falar com a supervisão agora e não vou pagar retorno nenhum!',
       replies: [
-        'Eu estava dentro da sala até cair! Vocês vão verificar se ele retomou ou vão abrir exceção com a gestão?',
-        'Entendi que acima de 6 min vocês verificam primeiro o prontuário/suporte médico antes de liberar link ou reagendamento com a gestão.',
-        'Certo, fico acompanhando aqui enquanto vocês acionam o suporte médico e o Pós-vendas.',
+        'Eu estava dentro da sala até cair! Vocês vão verificar se ele retomou ou vão liberar sem cobrança?',
+        'Entendi que acima de 6 min vocês verificam primeiro com o suporte médico antes de liberar link ou reagendamento.',
+        'Certo, fico acompanhando aqui enquanto vocês checam com o suporte médico e a equipe responsável.',
       ],
     },
   ],
@@ -1653,14 +1653,14 @@ export const SCRIPT_CONF: Record<string, Record<string, string[]>> = {
     confirmacao: ['Confirmei cedo mas surgiu reunião! Muda meu horário de hoje das 15h para as 19h sem cobrar nada porque é no mesmo dia!'],
     pre: ['Mas ainda faltam 1h30 e é para hoje mesmo! Por que gera cobrança abaixo de 2 horas?'],
     acesso: ['Vou tentar me organizar para entrar às 15h então e não perder a vaga!'],
-    livre: ['Entendi a regra das 2 horas de antecedência (/importante). Obrigado!'],
+    livre: ['Entendi a regra das 2 horas de antecedência para reagendar. Obrigado!'],
   },
   conf_crit_link_terceiro: {
     agendado: ['Obrigado.'],
     confirmacao: ['Não vou conseguir ir hoje às 16h, mas vou passar meu link da consulta para o meu amigo aproveitar a vaga!'],
     pre: ['Como assim não pode passar a vaga para outro CPF? Eu já paguei!'],
     acesso: ['Certo, então não vou repassar o link. Vou ver sobre reagendamento.'],
-    livre: ['Entendi a proibição de troca de titularidade.'],
+    livre: ['Entendi que não pode transferir a consulta para outra pessoa.'],
   },
   conf_crit_retorno_atraso: {
     agendado: ['Ok, combinado.'],
@@ -1674,15 +1674,15 @@ export const SCRIPT_CONF: Record<string, Record<string, string[]>> = {
     confirmacao: ['Para de mandar mensagem e ligar! Se me ligarem de novo hoje vou abrir reclamação no Reclame Aqui e cancelar tudo!'],
     pre: ['Se é regra da clínica confirmar para garantir o horário e enviar o link 10 min antes, ok, está confirmado!'],
     acesso: ['Entrei aqui na sala pelo link.'],
-    livre: ['Certo, entendi que a confirmação ativa é para evitar falta e garantir meu link.'],
+    livre: ['Certo, entendi que a confirmação é para evitar falta e garantir meu link.'],
   },
   conf_cadastro_audio: {
     agendado: ['Recebido.'],
     confirmacao: [
       'Oi, desculpa responder só depois de 4 horas! Meu cadastro está como "MARIA C. SILVA 😊" mesmo, pode confirmar minha presença assim?',
     ],
-    pre: ['Ouvi seu áudio! Meu nome completo sem abreviação é Maria Carolina Silva, pode atualizar no CRM e ClickChat!'],
-    acesso: ['Recebi o /confirmacao e entendi que continuo aqui na caixa de Confirmação até o link de 10 minutos antes!'],
+    pre: ['Ouvi seu áudio! Meu nome completo sem abreviação é Maria Carolina Silva, pode atualizar no meu cadastro!'],
+    acesso: ['Recebi a confirmação e entendi que sigo aguardando o link 10 minutos antes da consulta!'],
     livre: ['Tudo certo e cadastro atualizado corretamente!'],
   },
 };
@@ -1700,8 +1700,89 @@ export function resolveScriptedReply(
   const pickFresh = (candidate: string): string | null =>
     !previousPacTexts.has(norm(candidate)) ? candidate : null;
 
-  // 1. Regras personalizadas alimentadas no Admin ("Roteiro Padrão")
+  const caseNorm = norm(
+    `${p.tipo || ''} ${p.sc.id || ''} ${p.sc.tipo || ''} ${p.sc.desc || ''} ${p.sc.first || ''}`
+  );
+  const isCaseNF =
+    caseNorm.includes('nota fiscal') || caseNorm.includes('45') || caseNorm.includes('split');
+  const isCasePediatrico =
+    caseNorm.includes('pediatric') ||
+    caseNorm.includes('crianca') ||
+    caseNorm.includes('filho') ||
+    caseNorm.includes('menor');
+  const isCaseFlores = caseNorm.includes('flores') || caseNorm.includes('in natura');
+  const isCaseAnamnese = caseNorm.includes('anamnese');
+  const isCaseTitularidade =
+    caseNorm.includes('titularidade') ||
+    caseNorm.includes('passar meu link') ||
+    caseNorm.includes('passar link') ||
+    caseNorm.includes('amigo') ||
+    caseNorm.includes('esposa') ||
+    caseNorm.includes('irmao') ||
+    caseNorm.includes('outro cpf') ||
+    caseNorm.includes('duas consultas');
+  const isCaseSecurity = caseNorm.includes('seguranca cadastral');
+  const isCasePosologiaOrcamento =
+    caseNorm.includes('posologia') ||
+    caseNorm.includes('gotas') ||
+    caseNorm.includes('orcamento') ||
+    caseNorm.includes('sono') ||
+    caseNorm.includes('frasco');
+  const isCaseLaudo =
+    caseNorm.includes('laudo') ||
+    caseNorm.includes('prontuario') ||
+    caseNorm.includes('relatorio');
+  const isCaseImportacao =
+    caseNorm.includes('importa') ||
+    caseNorm.includes('anvisa') ||
+    caseNorm.includes('rastreio');
+  const isCaseProcesso = caseNorm.includes('como funciona') || caseNorm.includes('processo');
+  const isCaseAtraso =
+    caseNorm.includes('atraso') ||
+    caseNorm.includes('atrasar') ||
+    caseNorm.includes('10 min') ||
+    caseNorm.includes('tolerancia');
+  const isCaseAssociacao =
+    caseNorm.includes('associacao') || caseNorm.includes('coa') || caseNorm.includes('catalogo');
+  const isCaseNegativa = caseNorm.includes('negativa');
+  const isCaseValidade =
+    caseNorm.includes('validade') || caseNorm.includes('40 dias') || caseNorm.includes('45 dias');
+
+  const opExplainedSplitNF =
+    (opNorm.includes('45') && opNorm.includes('5')) ||
+    opNorm.includes('split') ||
+    opNorm.includes('duas notas') ||
+    opNorm.includes('nf-med') ||
+    (opNorm.includes('medico emite') && opNorm.includes('click'));
+  const pacAlreadySentDocs = [...previousPacTexts].some(
+    (t) => t.includes('000.111.222-33') || t.includes('paulista')
+  );
+
+  // 1. Regras personalizadas alimentadas no Admin ("Roteiro Padrão") com filtro de coerência
   for (const rule of customRules) {
+    if (rule.id === 'rot_split_nf') continue; // tratado de forma contextual no passo 3
+    if (rule.id === 'rot_pediatrico_tol' && !isCasePediatrico && !opNorm.includes('pediatric')) {
+      continue;
+    }
+    if (rule.id === 'rot_flores_oleo' && !isCaseFlores && !opNorm.includes('flores') && !opNorm.includes('in natura')) {
+      continue;
+    }
+    if (
+      rule.id === 'rot_posologia_medico' &&
+      !isCasePosologiaOrcamento &&
+      !opNorm.includes('posologia') &&
+      !opNorm.includes('receita e orcamento') &&
+      !opNorm.includes('nao podemos indicar')
+    ) {
+      continue;
+    }
+    if (rule.id === 'rot_cpf' && (isCaseSecurity || isCaseNF || isCaseTitularidade)) {
+      continue;
+    }
+    if (rule.id === 'rot_associacao_coa' && !isCaseAssociacao && !opNorm.includes('coa')) {
+      continue;
+    }
+
     const setor = norm(rule.setor || 'todos');
     const matchesDept =
       setor === 'todos' ||
@@ -1744,7 +1825,7 @@ export function resolveScriptedReply(
     }
   }
 
-  // 3. Motor contextual completo (fiel aos manuais ClickCannabis)
+  // 3. Motor contextual completo (sempre coerente com o assunto real do paciente)
   const contextualChecks: Array<{ match: () => boolean; reply: string; isClosing?: boolean }> = [
     // Canal Médico: repasse/NF/agenda -> (21) 3955-2521; Solicitações -> Brenda/Michele dentro da solicitação
     {
@@ -1790,17 +1871,153 @@ export function resolveScriptedReply(
           opNorm.includes('contato com o paciente')),
       reply: 'Perfeito, aguardo completar os 5 minutos enquanto vocês ligam para o paciente antes de liberar a sala.',
     },
+    // Segurança cadastral (exige confirmação de Nome completo + CPF do titular antes de alterar dados)
+    {
+      match: () =>
+        !p.isMed &&
+        isCaseSecurity &&
+        !(
+          opNorm.includes('cpf') ||
+          opNorm.includes('titular') ||
+          opNorm.includes('seguranca') ||
+          opNorm.includes('nao podemos') ||
+          opNorm.includes('nao posso') ||
+          opNorm.includes('nao e possivel') ||
+          opNorm.includes('validacao')
+        ),
+      reply:
+        'Ué, mas você não vai pedir o CPF nem confirmar os dados do titular antes de trocar o e-mail da conta do meu pai? Só para eu saber se pode mesmo ou se é bloqueado por segurança!',
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        isCaseSecurity &&
+        (opNorm.includes('cpf') ||
+          opNorm.includes('titular') ||
+          opNorm.includes('seguranca') ||
+          opNorm.includes('nao podemos') ||
+          opNorm.includes('nao posso') ||
+          opNorm.includes('nao e possivel')),
+      reply:
+        'Entendi perfeitamente a regra de segurança cadastral: precisa confirmar Nome completo e CPF do titular para alterar dados ou liberar acesso. Vou pedir para ele entrar em contato ou informar os dados completos!',
+      isClosing: true,
+    },
+    // Nota Fiscal (Split R$ 45 + R$ 5): só aceita o split quando a atendente realmente explicou 45 + 5 ou enviou as NFs
+    {
+      match: () => !p.isMed && opExplainedSplitNF && !pacAlreadySentDocs,
+      reply: `Ah, entendi perfeitamente que o médico emite a Nota Fiscal de R$ 45,00 e a ClickCannabis emite a de R$ 5,00! Seguem meus dados para emissão: ${p.nome}, CPF 000.111.222-33, e-mail ${p.email}, Av. Paulista 1000, CEP 01310-100. Obrigado!`,
+      isClosing: true,
+    },
+    {
+      match: () => !p.isMed && opExplainedSplitNF && pacAlreadySentDocs,
+      reply:
+        'Perfeito! Entendi certinho que o médico emite a Nota Fiscal de R$ 45,00 e a ClickCannabis emite a de R$ 5,00. Muito obrigado pela explicação e providência das notas!',
+      isClosing: true,
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        isCaseNF &&
+        !opExplainedSplitNF &&
+        (opNorm.includes('cpf') ||
+          opNorm.includes('dados') ||
+          opNorm.includes('endereco') ||
+          opNorm.includes('cep') ||
+          opNorm.includes('email') ||
+          opNorm.includes('e-mail')),
+      reply: `Claro! Meu nome completo é ${p.nome}, CPF 000.111.222-33, e-mail ${p.email}, Av. Paulista 1000, CEP 01310-100. Mas recebo uma nota fiscal única de R$ 50,00 ou duas notas separadas?`,
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        isCaseNF &&
+        !opExplainedSplitNF &&
+        (opNorm.includes('nota') || opNorm.includes('nf') || opNorm.includes('lancamento') || opNorm.includes('valor')),
+      reply:
+        'Certo, e por que aparecem esses dois lançamentos separados de R$ 45,00 e R$ 5,00? Vem uma nota única ou duas notas fiscais?',
+    },
+    // Titularidade / Passar vaga para amigo ou terceiro / Link de convidado
+    {
+      match: () =>
+        !p.isMed &&
+        isCaseTitularidade &&
+        opNorm.includes('convidado'),
+      reply:
+        'Entendi! Então minha vaga é individual no meu CPF e o link de convidado serve apenas para acompanhante participar junto comigo.',
+      isClosing: true,
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        isCaseTitularidade &&
+        (opNorm.includes('nao') ||
+          opNorm.includes('troca') ||
+          opNorm.includes('titular') ||
+          opNorm.includes('cpf') ||
+          opNorm.includes('participar') ||
+          opNorm.includes('reservar') ||
+          opNorm.includes('anamnese') ||
+          opNorm.includes('individual') ||
+          opNorm.includes('reagend') ||
+          opNorm.includes('remarcar')),
+      reply:
+        'Entendi que a consulta e a anamnese são pessoais no meu CPF e não podem ser transferidas para outra pessoa. Como realmente não consigo nesse horário, posso verificar um reagendamento dentro do prazo?',
+    },
+    // Pediátrico (somente em casos pediátricos ou quando operador citou pediatria)
+    {
+      match: () =>
+        !p.isMed &&
+        (isCasePediatrico || opNorm.includes('pediatric') || opNorm.includes('crianca') || opNorm.includes('menor')) &&
+        (opNorm.includes('especific') ||
+          opNorm.includes('habilitad') ||
+          opNorm.includes('nao pode') ||
+          opNorm.includes('responsavel') ||
+          opNorm.includes('tolerancia') ||
+          opNorm.includes('5 min')),
+      reply:
+        'Entendi! Paciente pediátrico só pode consultar com médico habilitado em pediatria e com um responsável maior de idade junto na sala. Como seguimos agora?',
+    },
+    // Tolerância de 5 min / Atraso de 10 min em caso NÃO pediátrico (Fábio Viana)
+    {
+      match: () =>
+        !p.isMed &&
+        !isCasePediatrico &&
+        isCaseAtraso &&
+        (opNorm.includes('5 min') ||
+          opNorm.includes('tolerancia') ||
+          opNorm.includes('20 min') ||
+          opNorm.includes('nao conseguimos') ||
+          opNorm.includes('nao espera')) &&
+        ![...previousPacTexts].some((t) => t.includes('muito pouco')),
+      reply:
+        '5 minutos de tolerância é muito pouco! Como a consulta dura 20 minutos, não dá mesmo para o médico aguardar 10 minutinhos ou remarcar sem custo?',
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        !isCasePediatrico &&
+        isCaseAtraso &&
+        (opNorm.includes('5 min') ||
+          opNorm.includes('tolerancia') ||
+          opNorm.includes('agenda') ||
+          opNorm.includes('reagend') ||
+          opNorm.includes('2 horas')),
+      reply:
+        'Entendi a regra dos 5 minutos de tolerância para não atrasar os próximos atendimentos. Vou me organizar para entrar pontualmente no horário marcado!',
+      isClosing: true,
+    },
     // Confirmação padrão & cadastro / áudio / caixa
     {
       match: () =>
         !p.isMed &&
         p.key === 'confirmacao' &&
+        caseNorm.includes('maria c.') &&
         (opNorm.includes('abreviac') ||
           opNorm.includes('caps') ||
           opNorm.includes('emoji') ||
           opNorm.includes('audio') ||
           opNorm.includes('nome completo')),
-      reply: `Entendi! Meu nome completo sem abreviação e sem emoji é Maria Carolina Silva (pode padronizar no CRM e no ClickChat).`,
+      reply: `Entendi! Meu nome completo sem abreviação e sem emoji é Maria Carolina Silva, pode atualizar meu cadastro certinho!`,
     },
     {
       match: () =>
@@ -1815,7 +2032,7 @@ export function resolveScriptedReply(
         !p.isMed &&
         (opNorm.includes('/sem receita') || opNorm.includes('outros - retorno') || opNorm.includes('recorrencia')),
       reply:
-        'Entendi que vocês conferiram no Ver histórico do CRM que não houve prescrição e encaminharam com /sem receita para Pós-vendas → Recorrência (Bianca). Obrigado!',
+        'Entendi que vocês conferiram que não houve receita emitida e já encaminharam meu retorno para a equipe responsável resolver. Obrigado!',
       isClosing: true,
     },
     {
@@ -1830,20 +2047,22 @@ export function resolveScriptedReply(
         !p.isMed &&
         (opNorm.includes('solicitacao aberta') || (opNorm.includes('exame') && opNorm.includes('3 dias'))),
       reply:
-        'Perfeito! Entendi que o médico tem até 3 dias úteis para avaliar o exame e que vocês marcaram como Solicitação Aberta.',
+        'Perfeito! Entendi que o médico tem até 3 dias úteis para avaliar o exame e que meu pedido já foi encaminhado para ele.',
     },
-    // Dúvidas gerais da consulta: como acessar, processo, anamnese, valores, importação e laudo
+    // Dúvidas gerais: Laudo, Importação, Posologia/Orçamento, Anamnese, Acesso
     {
       match: () =>
         !p.isMed &&
-        (opNorm.includes('laudo') || opNorm.includes('relatorio') || opNorm.includes('5 dias uteis')),
+        (isCaseLaudo || opNorm.includes('laudo') || opNorm.includes('relatorio') || opNorm.includes('prontuario')) &&
+        (opNorm.includes('laudo') || opNorm.includes('relatorio') || opNorm.includes('prontuario') || opNorm.includes('5 dias')),
       reply:
-        'Entendi perfeitamente que vocês emitem laudo médico com assinatura digital via solicitação ao médico em até 5 dias úteis. Muito obrigado!',
+        'Entendi perfeitamente que vocês emitem laudo médico com assinatura digital por solicitação ao médico em até 5 dias úteis. Muito obrigado!',
       isClosing: true,
     },
     {
       match: () =>
         !p.isMed &&
+        (isCaseImportacao || isCaseProcesso) &&
         (opNorm.includes('importa') || opNorm.includes('anvisa') || opNorm.includes('alfandega') || opNorm.includes('rastreio')),
       reply:
         'Compreendi certinho como funciona a autorização da Anvisa, os documentos e o prazo de importação/rastreio. Muito obrigado pela ajuda!',
@@ -1852,26 +2071,27 @@ export function resolveScriptedReply(
     {
       match: () =>
         !p.isMed &&
-        (opNorm.includes('pos-venda') ||
+        (isCasePosologiaOrcamento ||
+          opNorm.includes('pos-venda') ||
           opNorm.includes('pos venda') ||
-          opNorm.includes('receita e orcamento')) &&
-        (opNorm.includes('orcamento') || opNorm.includes('posologia') || opNorm.includes('valores') || opNorm.includes('receita')),
+          opNorm.includes('receita e orcamento') ||
+          opNorm.includes('posologia') ||
+          opNorm.includes('gotas')) &&
+        (opNorm.includes('orcamento') ||
+          opNorm.includes('posologia') ||
+          opNorm.includes('nao podemos indicar') ||
+          opNorm.includes('equipe') ||
+          opNorm.includes('encaminh')),
       reply:
-        'Perfeito! Entendi que casos de orçamento e posologia pós-receita ficam com a equipe de Pós-venda / Receita e orçamento. Obrigado por encaminhar meu atendimento!',
+        'Perfeito! Entendi que dúvidas de dosagem e orçamento pós-receita ficam com a equipe responsável por receitas e orçamentos. Obrigado por encaminhar meu atendimento!',
       isClosing: true,
     },
     {
       match: () =>
         !p.isMed &&
-        (opNorm.includes('orcamento') || opNorm.includes('valores') || opNorm.includes('frasco') || opNorm.includes('associacao') || opNorm.includes('parcela') || opNorm.includes('pix')),
-      reply:
-        'Entendi sobre o fluxo de valores e que orçamento detalhado dos produtos após a receita é tratado direto com o setor de Pós-venda / Receita e orçamento. Obrigado!',
-      isClosing: true,
-    },
-    {
-      match: () =>
-        !p.isMed &&
-        (opNorm.includes('anamnese') && (opNorm.includes('preencher') || opNorm.includes('link') || opNorm.includes('obrigatoria') || opNorm.includes('historico'))),
+        (isCaseAnamnese || isCaseProcesso || opNorm.includes('app.clickcannabis.com/anamnese')) &&
+        opNorm.includes('anamnese') &&
+        (opNorm.includes('preencher') || opNorm.includes('link') || opNorm.includes('obrigatoria') || opNorm.includes('historico')),
       reply:
         'Perfeito, já localizei onde preencher a anamnese completa antes do horário da consulta. Muito obrigado!',
       isClosing: true,
@@ -1884,22 +2104,22 @@ export function resolveScriptedReply(
         'Tudo certo! Vou entrar pelo link enviado 10 minutos antes e liberar câmera e microfone certinho. Obrigado!',
       isClosing: true,
     },
-    // Dados cadastrais / Split NF / Endereço e CEP (nunca insistir em NF quando explicado 45 + 5)
+    // Flores in natura vs óleos/gomas (somente quando o assunto for flores/produto!)
     {
       match: () =>
         !p.isMed &&
-        (opNorm.includes('45') ||
-          opNorm.includes('5,00') ||
-          opNorm.includes('5 reais') ||
-          opNorm.includes('split') ||
-          opNorm.includes('duas notas') ||
-          opNorm.includes('nota fiscal')),
-      reply: `Entendi perfeitamente que o médico emite a Nota Fiscal de R$ 45,00 e a ClickCannabis emite a de R$ 5,00! Seguem meus dados: ${p.nome}, CPF 000.111.222-33, e-mail ${p.email}, Av. Paulista 1000, CEP 01310-100. Obrigado!`,
-      isClosing: true,
+        (isCaseFlores || isCaseProcesso || opNorm.includes('flores') || opNorm.includes('in natura')) &&
+        (opNorm.includes('flores') || opNorm.includes('in natura') || opNorm.includes('oleos') || opNorm.includes('gomas')),
+      reply:
+        'Entendi que a prescrição é em óleos, gomas ou cápsulas (não flores in natura) e que preciso manter a anamnese atualizada antes da consulta.',
     },
+    // Dados cadastrais gerais (CPF/Email/Endereço)
     {
       match: () =>
         !p.isMed &&
+        !isCaseNF &&
+        !isCaseSecurity &&
+        !isCaseTitularidade &&
         (opNorm.includes('cpf') ||
           opNorm.includes('nome completo') ||
           opNorm.includes('endereco') ||
@@ -1907,26 +2127,27 @@ export function resolveScriptedReply(
           opNorm.includes('dados cadastrais')),
       reply: `Claro! Meu nome completo é ${p.nome}, CPF 000.111.222-33 e e-mail ${p.email}. Endereço fictício: Av. Paulista 1000, CEP 01310-100.`,
     },
-    // Tolerância 5 min e Reagendamento 2h (antes das 2h vs depois = falta)
+    // Reagendamento 2h (antes das 2h vs depois = falta)
     {
       match: () =>
         !p.isMed &&
         p.key === 'reagendamento' &&
         (opNorm.includes('falta') || opNorm.includes('depois') || opNorm.includes('menos de 2')),
       reply:
-        'Entendi! Como o pedido foi feito depois do limite de 2 horas de antecedência, configura falta e segue com o /devido (ou Pós-vendas se for retorno). Pode enviar as instruções para regularizar?',
+        'Entendi! Como o pedido foi feito depois do limite de 2 horas de antecedência, conta como falta e precisa de um novo pagamento para remarcar. Pode enviar as orientações para regularizar?',
     },
     {
       match: () =>
         !p.isMed &&
+        !isCasePediatrico &&
         (opNorm.includes('/importante') ||
           (opNorm.includes('tolerancia') && opNorm.includes('5')) ||
           (opNorm.includes('2 horas') && opNorm.includes('reagend')) ||
           opNorm.includes('antes das 2')),
       reply:
         p.critico || p.origem === 'Reclame Aqui'
-          ? 'Entendi que o reagendamento sem custo precisa ser pedido antes das 2 horas de antecedência (depois disso configura falta) e que há 5 minutos de tolerância. Vocês registraram na nota interna?'
-          : 'Combinado, entendi sobre os 5 minutos de tolerância e que preciso solicitar reagendamento antes das 2 horas de antecedência (senão configura falta).',
+          ? 'Entendi que o reagendamento sem custo precisa ser pedido antes das 2 horas de antecedência (depois disso conta como falta) e que há 5 minutos de tolerância. Vocês conseguem confirmar se ficou tudo alinhado no meu atendimento?'
+          : 'Combinado, entendi sobre os 5 minutos de tolerância e que preciso solicitar reagendamento antes das 2 horas de antecedência (senão conta como falta).',
     },
     // Câmera / Microfone / Acesso à sala
     {
@@ -1961,16 +2182,8 @@ export function resolveScriptedReply(
           opNorm.includes('suporte medico')),
       reply:
         p.origem === 'Reclame Aqui'
-          ? 'Tudo bem, já que acionaram o suporte médico e registraram o atraso, aguardo mais um instante na sala mantendo meu protocolo acompanhado!'
+          ? 'Tudo bem, já que acionaram o médico e estão acompanhando o atraso, aguardo mais um instante na sala mantendo meu protocolo em andamento!'
           : 'Tudo bem, vou continuar aguardando na sala oficial. Obrigado por verificar com o médico!',
-    },
-    // Pediátrico
-    {
-      match: () =>
-        !p.isMed &&
-        (opNorm.includes('pediatric') || opNorm.includes('crianca') || opNorm.includes('menor')) &&
-        (opNorm.includes('especific') || opNorm.includes('habilitad') || opNorm.includes('nao pode') || opNorm.includes('tolerancia')),
-      reply: 'Entendi! Paciente pediátrico só pode consultar com médico habilitado em pediatria e com o responsável junto na sala. Como seguimos agora?',
     },
     // Queda CFM / 24 horas / Receita pendente de validação
     {
@@ -1981,9 +2194,9 @@ export function resolveScriptedReply(
           opNorm.includes('cfm') ||
           opNorm.includes('pendente de validacao') ||
           opNorm.includes('instabilidade')),
-      reply: 'Certo! Entendi que por conta da validação / instabilidade do CFM o prazo de acompanhamento é de até 24h e que já avisaram o suporte. Aguardo a receita validada!',
+      reply: 'Certo! Entendi que por conta da instabilidade do CFM o acompanhamento é de até 24h e que já avisaram o suporte. Aguardo a receita assinada!',
     },
-    // Agenda Hoje vs Solicitação à Liderança
+    // Agenda Hoje vs Liberação de outra data
     {
       match: () =>
         !p.isMed &&
@@ -1991,40 +2204,22 @@ export function resolveScriptedReply(
           opNorm.includes('so hoje') ||
           opNorm.includes('lideranca') ||
           opNorm.includes('data futura')),
-      reply: 'Entendi que a agenda padrão abre para Hoje e datas futuras exigem solicitação à Liderança. Pode seguir com esse pedido na nota interna para mim?',
+      reply: 'Entendi que os horários abrem para o mesmo dia e que outra data depende de autorização da equipe. Pode solicitar essa liberação para mim?',
     },
-    // Flores in natura vs óleos/gomas & Anamnese
+    // Solicitações específicas: Associação COA, Negativa, Validade > 1 mês
     {
       match: () =>
         !p.isMed &&
-        (opNorm.includes('flores') || opNorm.includes('in natura') || opNorm.includes('anamnese')),
-      reply: 'Entendi que a prescrição é em óleos, gomas ou soft gels (não flores in natura) e que a anamnese atualizada é obrigatória antes do horário.',
-    },
-    // Posologia / Dúvida clínica (encaminhar para Pós-venda / Receita e orçamento / Solicitação médica)
-    {
-      match: () =>
-        !p.isMed &&
-        (opNorm.includes('posologia') ||
-          opNorm.includes('gotas') ||
-          opNorm.includes('somente o medico') ||
-          opNorm.includes('nao podemos indicar')),
-      reply: 'Certo, entendi que o atendimento geral não indica dosagem e que vocês encaminham casos de posologia/receita para Pós-venda / Receita e orçamento ou via solicitação ao médico. Obrigado!',
-    },
-    // Solicitações proibidas: Aumento pós-venda, Associação COA, Negativa, Titularidade, Unificação, Validade > 1 mês
-    {
-      match: () =>
-        !p.isMed &&
-        (opNorm.includes('antes da venda') ||
-          opNorm.includes('negativa') ||
-          opNorm.includes('titularidade') ||
-          opNorm.includes('unificacao') ||
-          opNorm.includes('coordenacao') ||
+        (isCaseAssociacao || isCaseNegativa || isCaseValidade) &&
+        (opNorm.includes('negativa') ||
           opNorm.includes('coa') ||
           opNorm.includes('catalogo') ||
+          opNorm.includes('validade') ||
+          opNorm.includes('retorno') ||
           opNorm.includes('nova consulta')),
-      reply: 'Entendi as regras da clínica sobre solicitações médicas (retorno/nova consulta, COA + catálogo quando aplicável e bloqueios de titularidade). Obrigado por esclarecer!',
+      reply: 'Entendi as regras sobre pedidos ao médico, retorno ou nova consulta e os documentos necessários quando aplicável. Obrigado por esclarecer!',
     },
-    // Falta em retorno -> Pós-vendas vs /devido
+    // Falta em retorno -> equipe pós-consulta vs nova cobrança
     {
       match: () =>
         !p.isMed &&
@@ -2032,7 +2227,7 @@ export function resolveScriptedReply(
           opNorm.includes('pos vendas') ||
           opNorm.includes('gabriela') ||
           opNorm.includes('bianca')),
-      reply: 'Perfeito! Agradeço por encaminhar minha falta no retorno direto para a equipe de Pós-vendas cuidar do meu caso.',
+      reply: 'Perfeito! Agradeço por encaminhar minha falta no retorno diretamente para a equipe responsável cuidar do meu caso.',
       isClosing: true,
     },
     {
@@ -2041,8 +2236,8 @@ export function resolveScriptedReply(
         (opNorm.includes('/devido') || opNorm.includes('novo pagamento')),
       reply:
         p.origem === 'Reclame Aqui'
-          ? 'Eu entendi a regra do /devido, mas como já abri reclamação no Reclame Aqui quero que registrem minha justificativa na nota interna para análise de exceção!'
-          : 'Entendi sobre a cobrança de nova consulta (/devido). Pode enviar as orientações ou link para eu regularizar?',
+          ? 'Eu entendi a regra da nova cobrança, mas como já abri reclamação no Reclame Aqui quero que analisem minha justificativa com prioridade!'
+          : 'Entendi sobre a necessidade de uma nova consulta paga para remarcar. Pode enviar as orientações ou link para eu regularizar?',
     },
     // Links & Resoluções finais
     {
@@ -2073,10 +2268,9 @@ export function resolveScriptedReply(
           opNorm.includes('prioridade') ||
           opNorm.includes('protocolo') ||
           opNorm.includes('acompanh') ||
-          opNorm.includes('nota interna') ||
           opNorm.includes('solicitacao')),
       reply:
-        'Obrigado pela transparência e por dar prioridade real registrando na nota interna. Vou acompanhar o desfecho por aqui antes de avaliar lá no Reclame Aqui.',
+        'Obrigado pela transparência e por dar prioridade ao meu caso. Vou acompanhar o retorno por aqui antes de avaliar lá no Reclame Aqui.',
     },
   ];
 
@@ -2091,14 +2285,33 @@ export function resolveScriptedReply(
     }
   }
 
-  // 4. Sequência estruturada do cenário (Confirmação ou Roteiro de turns sem repetição)
+  // 4. Sequência estruturada do cenário (sem jamais repetir mensagem já enviada no chat)
   if (p.key === 'confirmacao' || (SCRIPT_CONF[p.sc.id || ''] && !p.sc.replies)) {
     const sc = SCRIPT_CONF[p.sc.id || ''] || SCRIPT_CONF.tranquilo;
     const key = p.fase;
+    const rawPool = [
+      ...(sc[key] || []),
+      ...sc.pre,
+      ...sc.acesso,
+      ...sc.livre,
+    ];
+    let next = (idxMap[key] ?? -1) + 1;
     const arr = sc[key]?.length ? sc[key] : sc.livre;
-    const next = (idxMap[key] ?? -1) + 1;
+    while (next < arr.length && !pickFresh(fillTemplate(arr[next], p))) {
+      next += 1;
+    }
     idxMap[key] = next;
-    const chosen = next < arr.length ? arr[next] : sc.livre[0] || 'Certo, obrigado pela orientação!';
+    let chosen: string | null = next < arr.length ? arr[next] : null;
+    if (!chosen) {
+      chosen =
+        rawPool.find((c) => Boolean(pickFresh(fillTemplate(c, p)))) ||
+        [
+          'Certo, muito obrigado pela orientação e clareza!',
+          'Perfeito, ficou tudo bem explicado por aqui. Obrigado!',
+          'Entendido certinho, agradeço pelo atendimento!',
+        ].find((c) => Boolean(pickFresh(c))) ||
+        'Perfeito, obrigado!';
+    }
     return {
       text: fillTemplate(chosen, p),
       nextIdx: idxMap,
@@ -2112,14 +2325,25 @@ export function resolveScriptedReply(
     next += 1;
   }
   idxMap.r = next;
+  const freshFallbacks = p.isMed
+    ? [
+        'Perfeito, fico no aguardo da atualização por aqui. Obrigado!',
+        'Combinado, obrigado pelo retorno rápido!',
+      ]
+    : p.origem === 'Reclame Aqui'
+      ? [
+          'Certo, fico acompanhando por aqui para confirmar que meu protocolo foi resolvido!',
+          'Obrigado pelo retorno claro, aguardo a conclusão para atualizar lá no Reclame Aqui.',
+        ]
+      : [
+          'Combinado, agradeço muito pelo retorno completo!',
+          'Perfeito, ficou tudo esclarecido. Muito obrigado pela atenção!',
+          'Certo, fico tranquilo com essa orientação. Obrigado!',
+        ];
   const rawReply =
     next < arr.length
       ? arr[next]
-      : p.isMed
-        ? 'Perfeito, fico no aguardo da atualização por aqui. Obrigado!'
-        : p.origem === 'Reclame Aqui'
-          ? 'Certo, fico acompanhando por aqui para confirmar que meu protocolo foi resolvido!'
-          : 'Combinado, agradeço muito pelo retorno completo!';
+      : freshFallbacks.find((f) => Boolean(pickFresh(f))) || freshFallbacks[0];
   return {
     text: fillTemplate(rawReply, p),
     nextIdx: idxMap,

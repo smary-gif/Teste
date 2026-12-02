@@ -264,19 +264,29 @@ export function NegotiationModal({
   const [notifyChat, setNotifyChat] = useState(true);
 
   const openNovaConsulta = () => {
+    const defaultTipo = normalizeConsultationTipo(patient.tipo, patient.k);
+    const isPediatric = /pedi[aá]tric/i.test(`${patient.tipo || ''} ${patient.sc?.desc || ''}`);
+    const defaultMed = MEDS.includes(patient.medico) ? patient.medico : patient.medico || MEDS[0];
     setNovaStep(1);
-    setNovaIdioma('');
-    setNovaTipoPaciente('');
+    setNovaIdioma('Português');
+    setNovaTipoPaciente(isPediatric ? 'Pediátrico' : defaultTipo);
     setNovaSexoMedico('Todos');
-    setNovaMedico('');
+    setNovaMedico(defaultMed);
+    setNewMedico(defaultMed);
     setNovaAnamnese(
-      normalizeConsultationTipo(patient.tipo, patient.k) === 'Recorrência'
+      defaultTipo === 'Recorrência'
         ? 'Anamnese de recorrência'
-        : 'Primeira anamnese'
+        : isPediatric
+          ? 'Anamnese pediátrica'
+          : 'Primeira anamnese'
     );
-    setNovaPagamento('');
+    setNovaPagamento('pago');
     setNovaDataEspecifica(false);
     setNewDateKey(todayKey);
+    const defaultSlots = getDoctorSlotsForDate(defaultMed, todayKey).slots;
+    if (defaultSlots.length > 0 && !defaultSlots.includes(newHora)) {
+      setNewHora(defaultSlots[0]);
+    }
     setScheduleAuthorized(true);
     setNotifyChat(true);
     setSubPanel('nova_consulta');
@@ -648,21 +658,75 @@ export function NegotiationModal({
                 if (novaSexoMedico === 'Masculino') return /^Dr\./i.test(m.trim());
                 return true;
               });
+              const effectiveMed = novaMedico || patient.medico || MEDS[0];
+              const effectiveIdioma = novaIdioma || 'Português';
+              const effectiveTipo =
+                novaTipoPaciente || normalizeConsultationTipo(patient.tipo, patient.k);
+              const effectiveAnamnese = novaAnamnese || 'Primeira anamnese';
+              const effectivePagamento = novaPagamento || 'pago';
               const resolvedDateKey = novaDataEspecifica ? newDateKey : todayKey;
-              const autoTodaySlots = novaMedico
-                ? getDoctorSlotsForDate(novaMedico, resolvedDateKey).slots
+              const autoTodaySlots = effectiveMed
+                ? getDoctorSlotsForDate(effectiveMed, resolvedDateKey).slots
                 : [];
               const resolvedHora = novaDataEspecifica
-                ? newHora
+                ? newHora || autoTodaySlots[0] || '15:00'
                 : autoTodaySlots[0] || '15:00';
               const step1Ready = Boolean(
-                novaIdioma &&
-                  novaTipoPaciente &&
-                  novaMedico &&
-                  novaAnamnese &&
-                  novaPagamento &&
+                effectiveIdioma &&
+                  effectiveTipo &&
+                  effectiveMed &&
+                  effectiveAnamnese &&
+                  effectivePagamento &&
                   (!novaDataEspecifica || scheduleAuthorized)
               );
+
+              const validateNovaStep1 = () => {
+                if (!novaIdioma) {
+                  onToast('Selecione o idioma da consulta.');
+                  return false;
+                }
+                if (!novaTipoPaciente) {
+                  onToast('Selecione o tipo de paciente.');
+                  return false;
+                }
+                if (!novaMedico) {
+                  onToast('Selecione o médico responsável.');
+                  return false;
+                }
+                if (!novaAnamnese) {
+                  onToast('Selecione o tipo de anamnese.');
+                  return false;
+                }
+                if (!novaPagamento) {
+                  onToast('Indique a forma de pagamento.');
+                  return false;
+                }
+                if (novaDataEspecifica && !scheduleAuthorized) {
+                  onToast('Selecione a liberação de data específica ou agenda de hoje.');
+                  return false;
+                }
+                return true;
+              };
+
+              const handleConcluirNovaConsulta = () => {
+                if (!validateNovaStep1()) return;
+                const dataBr = formatDateKeyToBr(resolvedDateKey);
+                onReschedule?.({
+                  dateKey: resolvedDateKey,
+                  dataBr,
+                  hora: resolvedHora,
+                  medico: effectiveMed,
+                  sendToChat: notifyChat,
+                });
+                onAddNote?.(
+                  `Nova consulta agendada (${effectiveTipo} · ${effectiveIdioma} · ${effectiveAnamnese} · ${
+                    effectivePagamento === 'sem_pagamento' ? 'Sem pagamento' : 'Pago R$ 50'
+                  }) com ${effectiveMed} para ${dataBr.replaceAll('-', '/')} às ${resolvedHora}.`,
+                  'Nota'
+                );
+                onToast(`Nova consulta concluída para ${dataBr.replaceAll('-', '/')} às ${resolvedHora}.`);
+                setSubPanel(null);
+              };
 
               return (
                 <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden text-xs shadow-sm flex flex-col">
@@ -991,6 +1055,7 @@ export function NegotiationModal({
                               currentMedico={patient.medico}
                               dateKey={newDateKey}
                               hora={newHora}
+                              defaultAuthorizedFuture
                               onChangeMedico={(m) => {
                                 setNovaMedico(m);
                                 setNewMedico(m);
@@ -1088,28 +1153,40 @@ export function NegotiationModal({
                   )}
 
                   {/* Footer */}
-                  <div className="px-5 py-3.5 border-t border-[var(--line)] bg-[var(--surface)] flex items-center gap-2.5">
+                  <div className="px-5 py-3.5 border-t border-[var(--line)] bg-[var(--surface)] flex flex-wrap items-center justify-between gap-2.5">
                     {novaStep === 1 ? (
                       <>
                         <button
                           type="button"
                           onClick={() => setSubPanel(null)}
-                          className="rounded-xl border border-[var(--accent)] text-[var(--accent)] px-5 py-2.5 font-semibold hover:bg-[var(--accent-soft)]"
+                          className="rounded-xl border border-[var(--line)] text-[var(--ink)] px-4 py-2.5 font-semibold hover:bg-[var(--surface-2)]"
                         >
                           Cancelar
                         </button>
-                        <button
-                          type="button"
-                          disabled={!step1Ready}
-                          onClick={() => setNovaStep(2)}
-                          className={`rounded-xl px-5 py-2.5 font-semibold transition-colors ${
-                            step1Ready
-                              ? 'bg-[var(--accent)] text-[var(--accent-ink)] hover:brightness-105'
-                              : 'bg-[#6f7271] text-white/90 cursor-not-allowed opacity-85'
-                          }`}
-                        >
-                          Continuar
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!validateNovaStep1()) return;
+                              setNovaStep(2);
+                            }}
+                            className={`rounded-xl border px-4 py-2.5 font-semibold transition-colors ${
+                              step1Ready
+                                ? 'border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)]'
+                                : 'border-[var(--line)] text-[var(--muted)] hover:border-[var(--accent)]'
+                            }`}
+                          >
+                            Revisar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleConcluirNovaConsulta}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-5 py-2.5 font-semibold hover:brightness-105 transition-colors"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Concluir
+                          </button>
+                        </div>
                       </>
                     ) : (
                       <>
@@ -1122,27 +1199,11 @@ export function NegotiationModal({
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            const dataBr = formatDateKeyToBr(resolvedDateKey);
-                            onReschedule?.({
-                              dateKey: resolvedDateKey,
-                              dataBr,
-                              hora: resolvedHora,
-                              medico: novaMedico,
-                              sendToChat: notifyChat,
-                            });
-                            onAddNote?.(
-                              `Nova consulta agendada (${novaTipoPaciente} · ${novaIdioma} · ${novaAnamnese} · ${
-                                novaPagamento === 'sem_pagamento' ? 'Sem pagamento' : 'Pago R$ 50'
-                              }) com ${novaMedico} para ${dataBr.replaceAll('-', '/')} às ${resolvedHora}.`,
-                              'Nota'
-                            );
-                            setSubPanel(null);
-                          }}
+                          onClick={handleConcluirNovaConsulta}
                           className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-5 py-2.5 font-semibold hover:brightness-105"
                         >
                           <Check className="h-3.5 w-3.5" />
-                          Confirmar consulta
+                          Concluir
                         </button>
                       </>
                     )}

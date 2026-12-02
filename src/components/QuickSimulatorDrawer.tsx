@@ -26,7 +26,7 @@ import {
   initials,
   isConversationClosed,
   isOperatorClosingMessage,
-  isPatientClosingReply,
+  isPatientResolutionAck,
   normCmd,
   nowTime,
 } from '../utils/helpers';
@@ -174,7 +174,32 @@ export function QuickSimulatorDrawer({
     return resolveScriptedReply(p, lastOp, cfg.roteiroCustom || []);
   };
 
-  const triggerPatientReply = async (targetCase: PatientCase, operatorClosed = false) => {
+  const deliverScriptedPatientReply = (
+    targetCase: PatientCase,
+    delayMs = 600,
+    fallbackToast?: string
+  ) => {
+    window.setTimeout(() => {
+      const scripted = getScriptedReply(targetCase);
+      updatePatient(targetCase.id, (p) => {
+        if (isConversationClosed(p.atend)) return { ...p, typing: false };
+        return {
+          ...p,
+          typing: false,
+          scriptIdx: scripted.nextIdx,
+          msgs: [
+            ...p.msgs,
+            { id: nextMsgId(), from: 'pac' as const, text: scripted.text, t: nowTime() },
+          ],
+        };
+      });
+      if (fallbackToast) {
+        onToast(fallbackToast);
+      }
+    }, delayMs);
+  };
+
+  const triggerPatientReply = async (targetCase: PatientCase) => {
     if (isConversationClosed(targetCase.atend)) return;
 
     if (
@@ -208,81 +233,39 @@ export function QuickSimulatorDrawer({
             phaseText: targetCase.key === 'confirmacao' ? PHASE_TXT[targetCase.fase] : '',
           }),
         });
-        const data = (await res.json()) as { reply?: string; error?: string };
-        if (!res.ok) {
-          updatePatient(targetCase.id, (p) => ({ ...p, typing: false }));
-          onToast(data.error || 'Erro ao gerar resposta da IA.');
+        const data = (await res.json().catch(() => ({}))) as { reply?: string; error?: string };
+        const reply = (data.reply || '').trim();
+        if (!res.ok || !reply) {
+          deliverScriptedPatientReply(
+            targetCase,
+            250,
+            'IA indisponível no momento — resposta enviada via Roteiro Padrão.'
+          );
           return;
         }
-        const reply = (data.reply || '').trim();
-        const shouldClose = isPatientClosingReply(reply, false, operatorClosed);
 
         updatePatient(targetCase.id, (p) => {
           if (isConversationClosed(p.atend)) return { ...p, typing: false };
-          const msgs = [...p.msgs];
-          if (reply) {
-            msgs.push({ id: nextMsgId(), from: 'pac', text: reply, t: nowTime() });
-          }
-          if (shouldClose) {
-            msgs.push({
-              id: nextMsgId(),
-              from: 'evt',
-              text: 'Atendimento concluído · Conversa encerrada automaticamente.',
-              t: nowTime(),
-            });
-          }
           return {
             ...p,
             typing: false,
-            atend: shouldClose ? 'Resolvido' : p.atend,
-            msgs,
+            msgs: [
+              ...p.msgs,
+              { id: nextMsgId(), from: 'pac', text: reply, t: nowTime() },
+            ],
           };
         });
-        if (shouldClose) {
-          signalDeptCompletion(targetCase.key);
-          onToast('Atendimento concluído e conversa encerrada automaticamente.');
-        }
       } catch {
-        updatePatient(targetCase.id, (p) => ({ ...p, typing: false }));
-        onToast('Falha de rede ao consultar IA.');
+        deliverScriptedPatientReply(
+          targetCase,
+          250,
+          'Falha na IA — resposta enviada via Roteiro Padrão.'
+        );
       }
       return;
     }
 
-    window.setTimeout(() => {
-      const scripted = getScriptedReply(targetCase);
-      const shouldClose = isPatientClosingReply(
-        scripted.text,
-        scripted.isLast && targetCase.opCount >= 1,
-        operatorClosed
-      );
-      updatePatient(targetCase.id, (p) => {
-        if (isConversationClosed(p.atend)) return { ...p, typing: false };
-        const msgs = [
-          ...p.msgs,
-          { id: nextMsgId(), from: 'pac' as const, text: scripted.text, t: nowTime() },
-        ];
-        if (shouldClose) {
-          msgs.push({
-            id: nextMsgId(),
-            from: 'evt' as const,
-            text: 'Atendimento concluído · Conversa encerrada automaticamente.',
-            t: nowTime(),
-          });
-        }
-        return {
-          ...p,
-          typing: false,
-          scriptIdx: scripted.nextIdx,
-          atend: shouldClose ? 'Resolvido' : p.atend,
-          msgs,
-        };
-      });
-      if (shouldClose) {
-        signalDeptCompletion(targetCase.key);
-        onToast('Atendimento concluído e conversa encerrada automaticamente.');
-      }
-    }, 600);
+    deliverScriptedPatientReply(targetCase, 600);
   };
 
   const handleSend = () => {
@@ -292,7 +275,20 @@ export function QuickSimulatorDrawer({
     const text = shortcut ? fillTemplate(shortcut.texto, selected) : raw;
     const cmd = shortcut ? normCmd(shortcut.cmd) : null;
     const opClosed = isOperatorClosingMessage(text, cmd);
-    const immediateClose = cmd === '/faltou' || (opClosed && Boolean(selected.sc.silent));
+
+    const lastPacMsg = [...selected.msgs].reverse().find((m) => m.from === 'pac');
+    const scriptedDone =
+      (selected.scriptIdx?.r ?? -1) >= Math.max(0, (selected.sc.replies?.length || 1) - 1);
+    const pacAccepted = lastPacMsg ? isPatientResolutionAck(lastPacMsg.text) : false;
+    const conversationFinished =
+      cmd === '/faltou' ||
+      Boolean(selected.sc.silent && selected.opCount >= selected.sc.silent) ||
+      (selected.opCount >= 1 &&
+        Boolean(
+          lastPacMsg &&
+            (pacAccepted || (!useAiMode && scriptedDone && !lastPacMsg.text.includes('?')))
+        ));
+    const immediateClose = cmd === '/faltou' || (opClosed && conversationFinished);
 
     const newMsg = {
       id: nextMsgId(),
@@ -314,7 +310,7 @@ export function QuickSimulatorDrawer({
             {
               id: nextMsgId(),
               from: 'evt',
-              text: 'Atendimento concluído · Conversa encerrada automaticamente.',
+              text: 'Atendimento concluído · Caso resolvido.',
               t: nowTime(),
             },
           ]
@@ -334,11 +330,11 @@ export function QuickSimulatorDrawer({
 
     if (immediateClose) {
       signalDeptCompletion(selected.key);
-      onToast('Atendimento concluído e conversa encerrada automaticamente.');
+      onToast('Atendimento concluído com sua mensagem final · Caso resolvido.');
       return;
     }
 
-    void triggerPatientReply(nextCase, opClosed);
+    void triggerPatientReply(nextCase);
   };
 
   const handleQuickNote = () => {
@@ -358,6 +354,17 @@ export function QuickSimulatorDrawer({
 
   const handleMarkResolved = () => {
     if (!selected || isConversationClosed(selected.atend)) return;
+    if (selected.opCount === 0) {
+      onToast('Conduza toda a conversa com o paciente antes de encerrar o atendimento.');
+      return;
+    }
+    const lastChatMsg = [...selected.msgs].reverse().find((m) => m.from !== 'evt');
+    if (lastChatMsg?.from === 'pac') {
+      onToast(
+        'Envie sua mensagem final de encerramento para o paciente antes de concluir (a última mensagem deve ser sua).'
+      );
+      return;
+    }
     updatePatient(selected.id, (p) => ({
       ...p,
       typing: false,
@@ -367,13 +374,13 @@ export function QuickSimulatorDrawer({
         {
           id: nextMsgId(),
           from: 'evt',
-          text: 'Atendimento concluído pela colaboradora · Conversa encerrada.',
+          text: 'Atendimento concluído · Caso resolvido.',
           t: nowTime(),
         },
       ],
     }));
     signalDeptCompletion(selected.key);
-    onToast('Atendimento concluído e conversa encerrada.');
+    onToast('Atendimento concluído com sua mensagem final · Caso resolvido.');
   };
 
   const handleReopen = () => {
@@ -406,7 +413,7 @@ export function QuickSimulatorDrawer({
     updatePatient(selected.id, () => nextCase);
     onToast(`${label} encaminhado no chat.`);
     if (!isConversationClosed(selected.atend)) {
-      void triggerPatientReply(nextCase, false);
+      void triggerPatientReply(nextCase);
     }
   };
 
@@ -457,7 +464,7 @@ export function QuickSimulatorDrawer({
     onSignalPractice('d1_2');
     onToast(`Consulta reagendada para ${payload.dataBr} às ${payload.hora}.`);
     if (payload.sendToChat && !isConversationClosed(selected.atend)) {
-      void triggerPatientReply(nextCase, false);
+      void triggerPatientReply(nextCase);
     }
   };
 
@@ -697,13 +704,13 @@ export function QuickSimulatorDrawer({
               type="button"
               onClick={() => {
                 if (!aiConfigured) {
-                  onToast('GEMINI_API_KEY não configurada no servidor. Usando Roteiro Padrão.');
+                  onToast('IA não configurada no servidor. Usando Roteiro Padrão.');
                   return;
                 }
                 setUseAiMode(true);
               }}
               className={`px-2 py-1 rounded-md font-semibold whitespace-nowrap ${
-                useAiMode
+                useAiMode && aiConfigured
                   ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
                   : 'text-[var(--muted)]'
               }`}
@@ -712,14 +719,17 @@ export function QuickSimulatorDrawer({
             </button>
             <button
               type="button"
-              onClick={() => setUseAiMode(false)}
+              onClick={() => {
+                setUseAiMode(false);
+                onToast('Modo Roteiro Padrão ativado.');
+              }}
               className={`px-2 py-1 rounded-md font-semibold whitespace-nowrap ${
-                !useAiMode
+                !useAiMode || !aiConfigured
                   ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
                   : 'text-[var(--muted)]'
               }`}
             >
-              Roteiro
+              Roteiro Padrão
             </button>
           </div>
         </div>

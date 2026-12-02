@@ -13,6 +13,60 @@ const SHARED_CONTENT_FILE = path.join(SHARED_MEDIA_DIR, 'portal-content.json');
 
 const PORT = Number(process.env.PORT) || 3000;
 const MODEL = 'gemini-4-hydrogen';
+const FALLBACK_LITE_MODEL = 'gemini-3.1-flash-lite';
+
+function isTransientGeminiError(err: unknown): boolean {
+  const anyErr = err as { status?: number; message?: string };
+  const msg = String(anyErr?.message || '');
+  const status = Number(anyErr?.status || 0);
+  return (
+    status === 503 ||
+    status === 429 ||
+    msg.includes('503') ||
+    msg.includes('UNAVAILABLE') ||
+    msg.includes('high demand') ||
+    msg.includes('RESOURCE_EXHAUSTED')
+  );
+}
+
+async function generateWithRetryAndFallback(
+  ai: GoogleGenAI,
+  params: {
+    contents: Parameters<GoogleGenAI['models']['generateContent']>[0]['contents'];
+    config?: Record<string, unknown>;
+  },
+  allowLiteFallback = true
+) {
+  const baseConfig = params.config || {};
+  try {
+    return await ai.models.generateContent({
+      model: MODEL,
+      contents: params.contents,
+      config: baseConfig as never,
+    });
+  } catch (firstErr) {
+    if (!isTransientGeminiError(firstErr)) throw firstErr;
+    await new Promise((r) => setTimeout(r, 550));
+    try {
+      return await ai.models.generateContent({
+        model: MODEL,
+        contents: params.contents,
+        config: baseConfig as never,
+      });
+    } catch (secondErr) {
+      if (!allowLiteFallback || !isTransientGeminiError(secondErr)) throw secondErr;
+      const liteConfig: Record<string, unknown> = { ...baseConfig };
+      if (liteConfig.thinkingConfig) {
+        liteConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+      }
+      return await ai.models.generateContent({
+        model: FALLBACK_LITE_MODEL,
+        contents: params.contents,
+        config: liteConfig as never,
+      });
+    }
+  }
+}
 
 function getAiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -31,18 +85,35 @@ function getAiClient(): GoogleGenAI | null {
 
 function extractApiError(err: unknown): { status: number; message: string } {
   const anyErr = err as { status?: number; message?: string };
-  const msg = anyErr?.message || 'Erro ao consultar a API do Gemini.';
-  const status = typeof anyErr?.status === 'number' && anyErr.status >= 400 ? anyErr.status : 500;
-  if (msg.includes('API_KEY_INVALID') || status === 400) {
+  const rawMsg = String(anyErr?.message || 'Erro ao consultar a API do Gemini.');
+  let parsedMsg = rawMsg;
+  let parsedStatus = typeof anyErr?.status === 'number' && anyErr.status >= 400 ? anyErr.status : 500;
+  try {
+    if (rawMsg.trim().startsWith('{')) {
+      const json = JSON.parse(rawMsg) as { error?: { code?: number; message?: string; status?: string } };
+      if (json.error?.code) parsedStatus = json.error.code;
+      if (json.error?.message) parsedMsg = json.error.message;
+    }
+  } catch {
+    // keep raw message
+  }
+
+  if (rawMsg.includes('API_KEY_INVALID') || parsedStatus === 400) {
     return { status: 400, message: 'Chave da API Gemini inválida. Verifique em Settings > Secrets.' };
   }
-  if (msg.includes('PERMISSION_DENIED') || status === 403) {
+  if (rawMsg.includes('PERMISSION_DENIED') || parsedStatus === 403) {
     return { status: 403, message: 'Permissão negada na API Gemini. Verifique a chave em Settings > Secrets.' };
   }
-  if (msg.includes('RESOURCE_EXHAUSTED') || status === 429) {
-    return { status: 429, message: 'Limite de requisições atingido na API Gemini. Tente novamente em instantes.' };
+  if (rawMsg.includes('RESOURCE_EXHAUSTED') || parsedStatus === 429) {
+    return { status: 429, message: 'Limite de requisições atingido na API Gemini. Tente novamente em instantes ou use o Roteiro Padrão.' };
   }
-  return { status, message: msg };
+  if (rawMsg.includes('UNAVAILABLE') || rawMsg.includes('high demand') || parsedStatus === 503) {
+    return { status: 503, message: 'IA Gemini temporariamente sobrecarregada. Resposta seguirá pelo Roteiro Padrão ou tente novamente em instantes.' };
+  }
+  if (rawMsg.includes('NOT_FOUND') || parsedStatus === 404) {
+    return { status: 404, message: 'Modelo de IA indisponível no momento. Utilize o modo Roteiro Padrão.' };
+  }
+  return { status: parsedStatus, message: parsedMsg };
 }
 
 async function startServer() {
@@ -442,24 +513,29 @@ async function startServer() {
         : 'Você interpreta um PACIENTE FICTÍCIO de uma clínica de telemedicina, conversando pelo WhatsApp com a equipe de atendimento.';
 
     const nfNonInsistenceRule =
-      '\nREGRA DE NOTA FISCAL: Se a atendente explicar que o médico emite uma Nota Fiscal de R$ 45,00 e a ClickCannabis emite uma Nota Fiscal de R$ 5,00, NÃO insista nem conteste; aceite imediatamente com educação e envie seus dados cadastrais (Nome, CPF, E-mail, Endereço e CEP) ou agradeça encerrando.';
+      '\nREGRA DE NOTA FISCAL: Se a atendente pedir seus dados (Nome, CPF, E-mail, Endereço, CEP) antes de explicar a nota, informe os dados e pergunte se vem uma nota de R$ 50 ou duas notas. Assim que a atendente explicar que o médico emite uma Nota Fiscal de R$ 45,00 e a ClickCannabis emite uma Nota Fiscal de R$ 5,00 (ou enviar as duas notas), NÃO insista nem conteste; aceite imediatamente com educação, envie os dados se ainda não enviou e agradeça encerrando.';
+
+    const realismRule = !patient.isMed
+      ? '\nREGRA DE REALISMO DO PACIENTE (CRÍTICA): Você é um paciente comum conversando no WhatsApp e NÃO conhece sistemas, fluxos internos nem atalhos da clínica. NUNCA cite nem peça termos internos como "nota interna", "Pipeline", "CRM", "ClickChat", "ClickAgendamento", "Negociação", "Intervenção", "Trello", "Slack", "#receitas-pendentes", "Solicitação Aberta", "Liderança", "Pós-vendas → Recorrência", nomes de funcionários internos (Gabriela, Bianca, Brenda, Michele, Lya, Fanie, Katlen, Stephanye) ou comandos com barra (/devido, /importante, /confirmacao, /acesso, /aguarde, /sem receita, /24 horas, /site fora). Fale sempre como um cliente comum ("meu atendimento", "meu cadastro", "nova cobrança", "equipe responsável"); a atendente é quem deve te auxiliar e explicar o que precisa.'
+      : '';
 
     const extraProtocolRules =
-      '\nREGRA DE POSOLOGIA/ORÇAMENTO: Se você estiver perguntando sobre orçamento pós-receita ou posologia e a atendente explicar que esse atendimento fica com Pós-venda / Receita e orçamento (ou Solicitação ao médico quando dúvida clínica) e encaminhar, aceite e agradeça sem insistir.' +
-      '\nREGRA DE REAGENDAMENTO (2H): Reagendamento sem custo exige aviso ANTES das 2 horas de antecedência; se solicitar depois (faltando < 2h ou após o horário), configura falta (exige /devido na 1ª consulta ou Pós-vendas no retorno).';
+      '\nREGRA DE POSOLOGIA/ORÇAMENTO: Se você estiver perguntando sobre orçamento pós-receita ou posologia e a atendente explicar que não indica dosagem ali e que vai encaminhar para a equipe responsável por receitas e orçamentos (ou para avaliação do médico), aceite e agradeça sem insistir.' +
+      '\nREGRA DE REAGENDAMENTO (2H): Reagendamento sem custo exige aviso ANTES das 2 horas de antecedência; se solicitar depois (faltando < 2h ou após o horário), conta como falta (exige novo pagamento na 1ª consulta ou encaminhamento para outra equipe no retorno) — reaja de forma natural de paciente, sem usar códigos internos.';
 
     const extraBehavioral =
       (patient.nivel === 'Avançado (Reciclagem)'
         ? '\nNível do caso: DIFÍCIL (Reciclagem de veteranas) — questione regras de prazo, exceções ou solicitações até a atendente explicar o protocolo oficial completo com clareza.'
         : patient.origem === 'Reclame Aqui'
-          ? '\nCanal/Origem: RECLAME AQUI — seja direto e firme; só acalme e aceite quando a atendente demonstrar que checou o histórico/sistema, explicou a regra com empatia e registrou encaminhamento real.'
+          ? '\nCanal/Origem: RECLAME AQUI — seja direto e firme; só acalme e aceite quando a atendente demonstrar que checou seu histórico, explicou a regra com empatia e encaminhou de verdade.'
           : '') +
+      realismRule +
       nfNonInsistenceRule +
       extraProtocolRules;
 
     const prompt = `${role} Isto é um treinamento corporativo de atendentes (do nível básico ao avançado). Escreva SOMENTE a próxima mensagem ${
       patient.isMed ? 'do(a) médico(a)' : 'do paciente'
-    }: 1 ou 2 frases curtas, português do Brasil, tom natural de WhatsApp, sem aspas e sem prefixo. Nunca fale como a equipe da clínica e nunca saia do personagem. Se a equipe fizer uma pergunta objetiva, responda de forma coerente com o seu perfil.
+    }: 1 ou 2 frases curtas, português do Brasil, tom natural de WhatsApp, sem aspas e sem prefixo. Nunca fale como a equipe da clínica e nunca saia do personagem. Se a equipe fizer uma pergunta objetiva, responda de forma coerente com o seu perfil. IMPORTANTE: Nunca encerre o caso nem aceite antes da atendente explicar e conduzir a regra completa (ex.: se pedir alteração cadastral sem confirmar CPF e nome completo do titular, recuse passar CPF ou questione por que precisa; só confirme entendimento depois que a atendente explicar a regra oficial).
 
 Nome: ${patient.nome}.${
       patient.isMed
@@ -479,8 +555,7 @@ ${convo}
 Próxima mensagem ${patient.isMed ? 'do(a) médico(a)' : 'do paciente'}:`;
 
     try {
-      const response = await ai.models.generateContent({
-        model: MODEL,
+      const response = await generateWithRetryAndFallback(ai, {
         contents: prompt,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -534,8 +609,7 @@ ${shortcutsText || ''}
 Pergunta da pessoa em treinamento: ${question.trim()}`;
 
     try {
-      const response = await ai.models.generateContent({
-        model: MODEL,
+      const response = await generateWithRetryAndFallback(ai, {
         contents: prompt,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -597,8 +671,7 @@ Dê um parecer objetivo em português do Brasil com:
 3) O que faltou ou violou o protocolo (seja exigente).`;
 
     try {
-      const response = await ai.models.generateContent({
-        model: MODEL,
+      const response = await generateWithRetryAndFallback(ai, {
         contents: prompt,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -637,18 +710,19 @@ Dê um parecer objetivo em português do Brasil com:
         : 'audio/webm';
 
     try {
-      const response = await ai.models.generateContent({
-        model: MODEL,
-        contents: {
-          parts: [
-            {
-              inlineData: {
-                mimeType: cleanMime,
-                data: audioBase64,
+      const response = await generateWithRetryAndFallback(
+        ai,
+        {
+          contents: {
+            parts: [
+              {
+                inlineData: {
+                  mimeType: cleanMime,
+                  data: audioBase64,
+                },
               },
-            },
-            {
-              text: `Analise esta gravação de voz de ${speakerName || 'uma colaboradora'} em português do Brasil para configurar a narração da IA nos vídeos e treinamentos da ClickCannabis.
+              {
+                text: `Analise esta gravação de voz de ${speakerName || 'uma colaboradora'} em português do Brasil para configurar a narração da IA nos vídeos e treinamentos da ClickCannabis.
 Extraia:
 1) transcript: transcrição fiel do que foi falado.
 2) timbre: descrição curta em português do timbre e qualidade vocal (ex: "Voz feminina clara, acolhedora e firme").
@@ -656,26 +730,28 @@ Extraia:
 4) matchedBaseVoice: escolha a voz base que mais se aproxima do registro vocal dentre exatamente: "Kore" (feminina clara/equilibrada), "Zephyr" (feminina suave/brilhante), "Puck" (ágil/expressiva), "Charon" (grave/serena), "Fenrir" (grave/firme).
 5) ttsStylePrompt: instrução em inglês detalhada para direcionar síntese de fala (Voice Design) reproduzindo esse timbre, entonação, velocidade e naturalidade em português do Brasil.
 6) summary: 1 frase curta em português resumindo o perfil vocal captado.`,
+              },
+            ],
+          },
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                transcript: { type: Type.STRING },
+                timbre: { type: Type.STRING },
+                pace: { type: Type.STRING },
+                matchedBaseVoice: { type: Type.STRING },
+                ttsStylePrompt: { type: Type.STRING },
+                summary: { type: Type.STRING },
+              },
+              required: ['transcript', 'timbre', 'pace', 'matchedBaseVoice', 'ttsStylePrompt', 'summary'],
             },
-          ],
-        },
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              transcript: { type: Type.STRING },
-              timbre: { type: Type.STRING },
-              pace: { type: Type.STRING },
-              matchedBaseVoice: { type: Type.STRING },
-              ttsStylePrompt: { type: Type.STRING },
-              summary: { type: Type.STRING },
-            },
-            required: ['transcript', 'timbre', 'pace', 'matchedBaseVoice', 'ttsStylePrompt', 'summary'],
           },
         },
-      });
+        false
+      );
 
       const parsed = JSON.parse((response.text || '{}').trim()) as {
         transcript?: string;

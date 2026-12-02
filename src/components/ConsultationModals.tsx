@@ -138,6 +138,7 @@ export function DoctorSchedulePicker({
   onChangeHora,
   onRequestLeadership,
   onAuthChange,
+  defaultAuthorizedFuture = false,
 }: {
   medico: string;
   currentMedico: string;
@@ -153,6 +154,7 @@ export function DoctorSchedulePicker({
     motivo: string;
   }) => void;
   onAuthChange?: (authorized: boolean) => void;
+  defaultAuthorizedFuture?: boolean;
 }) {
   const { today, todayKey, todaySl } = getTodayMeta();
   const tomorrow = new Date(today);
@@ -164,7 +166,7 @@ export function DoctorSchedulePicker({
   );
   const [futureAuthMode, setFutureAuthMode] = useState<
     'none' | 'lideranca_solicitada' | 'data_especifica'
-  >('none');
+  >(() => (defaultAuthorizedFuture ? 'data_especifica' : 'none'));
   const [leaderReason, setLeaderReason] = useState(
     'Paciente precisa reagendar para outro dia e solicitou abertura de agenda'
   );

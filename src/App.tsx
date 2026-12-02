@@ -113,18 +113,16 @@ export default function App() {
     if (!baseFilters.includes('Reciclagem · Casos Difíceis')) {
       baseFilters.push('Reciclagem · Casos Difíceis');
     }
-    const legacy4Ids = new Set(['rot_cpf', 'rot_ra_protocolo', 'rot_split_nf', 'rot_cfm_24h']);
     const savedRules = Array.isArray(saved.roteiroCustom) ? saved.roteiroCustom : null;
+    const defaultRulesById = new Map(
+      (DEFAULT_CONFIG.roteiroCustom || []).map((r) => [r.id, r])
+    );
     const mergedRoteiro = !savedRules
       ? DEFAULT_CONFIG.roteiroCustom
-      : savedRules.length <= 4 && savedRules.every((r) => legacy4Ids.has(r.id))
-        ? [
-            ...savedRules,
-            ...(DEFAULT_CONFIG.roteiroCustom || []).filter(
-              (d) => !savedRules.some((r) => r.id === d.id)
-            ),
-          ]
-        : savedRules;
+      : [
+          ...(DEFAULT_CONFIG.roteiroCustom || []),
+          ...savedRules.filter((r) => !defaultRulesById.has(r.id)),
+        ];
     return {
       ...DEFAULT_CONFIG,
       ...saved,
@@ -346,20 +344,18 @@ export default function App() {
           if (!mergedFilters.includes('Reciclagem · Casos Difíceis')) {
             mergedFilters.push('Reciclagem · Casos Difíceis');
           }
-          const legacy4Ids = new Set(['rot_cpf', 'rot_ra_protocolo', 'rot_split_nf', 'rot_cfm_24h']);
           const remoteRules = Array.isArray(remoteCfg.roteiroCustom)
             ? remoteCfg.roteiroCustom
             : null;
+          const defaultRulesById = new Map(
+            (DEFAULT_CONFIG.roteiroCustom || []).map((r) => [r.id, r])
+          );
           const mergedRemoteRoteiro = !remoteRules
-            ? prev.roteiroCustom
-            : remoteRules.length <= 4 && remoteRules.every((r) => legacy4Ids.has(r.id))
-              ? [
-                  ...remoteRules,
-                  ...(DEFAULT_CONFIG.roteiroCustom || []).filter(
-                    (d) => !remoteRules.some((r) => r.id === d.id)
-                  ),
-                ]
-              : remoteRules;
+            ? DEFAULT_CONFIG.roteiroCustom
+            : [
+                ...(DEFAULT_CONFIG.roteiroCustom || []),
+                ...remoteRules.filter((r) => !defaultRulesById.has(r.id)),
+              ];
           return {
             ...prev,
             ...remoteCfg,

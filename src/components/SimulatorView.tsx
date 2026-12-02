@@ -82,7 +82,7 @@ import {
   initials,
   isConversationClosed,
   isOperatorClosingMessage,
-  isPatientClosingReply,
+  isPatientResolutionAck,
   norm,
   normCmd,
   nowTime,
@@ -352,7 +352,35 @@ export function SimulatorView({
     return resolveScriptedReply(p, lastOp, cfg.roteiroCustom || []);
   };
 
-  const triggerPatientReply = async (targetCase: PatientCase, operatorClosed = false) => {
+  const deliverScriptedPatientReply = (
+    targetCase: PatientCase,
+    ctl: AbortController,
+    delayMs = 750,
+    fallbackToast?: string
+  ) => {
+    window.setTimeout(() => {
+      if (ctl.signal.aborted) return;
+      const scripted = getScriptedReply(targetCase);
+      updatePatient(targetCase.id, (p) => {
+        if (isConversationClosed(p.atend)) return { ...p, typing: false };
+        return {
+          ...p,
+          typing: false,
+          scriptIdx: scripted.nextIdx,
+          unread: p.id !== selectedId,
+          msgs: [
+            ...p.msgs,
+            { id: nextMsgId(), from: 'pac' as const, text: scripted.text, t: nowTime() },
+          ],
+        };
+      });
+      if (fallbackToast) {
+        onToast(fallbackToast);
+      }
+    }, delayMs);
+  };
+
+  const triggerPatientReply = async (targetCase: PatientCase) => {
     if (isConversationClosed(targetCase.atend)) return;
 
     if (
@@ -392,91 +420,59 @@ export function SimulatorView({
           }),
         });
 
-        const data = (await res.json()) as { reply?: string; error?: string };
-        if (!res.ok) {
-          updatePatient(targetCase.id, (p) => ({ ...p, typing: false }));
-          onToast(data.error || 'Erro ao gerar resposta da IA.');
+        const data = (await res.json().catch(() => ({}))) as { reply?: string; error?: string };
+        const reply = (data.reply || '').trim();
+        if (!res.ok || !reply) {
+          deliverScriptedPatientReply(
+            targetCase,
+            ctl,
+            250,
+            'IA indisponível no momento — resposta enviada via Roteiro Padrão.'
+          );
           return;
         }
 
-        const reply = (data.reply || '').trim();
-        const shouldClose = isPatientClosingReply(reply, false, operatorClosed);
-
         updatePatient(targetCase.id, (p) => {
           if (isConversationClosed(p.atend)) return { ...p, typing: false };
-          const msgs = [...p.msgs];
-          if (reply) {
-            msgs.push({ id: nextMsgId(), from: 'pac', text: reply, t: nowTime() });
-          }
-          if (shouldClose) {
-            msgs.push({
-              id: nextMsgId(),
-              from: 'evt',
-              text: 'Atendimento concluído · Conversa encerrada automaticamente.',
-              t: nowTime(),
-            });
-          }
           return {
             ...p,
             typing: false,
             unread: p.id !== selectedId,
-            atend: shouldClose ? 'Resolvido' : p.atend,
-            msgs,
+            msgs: [
+              ...p.msgs,
+              { id: nextMsgId(), from: 'pac', text: reply, t: nowTime() },
+            ],
           };
         });
-
-        if (shouldClose) {
-          signalDeptCompletion(targetCase.key);
-          onToast('Atendimento concluído e conversa encerrada automaticamente.');
-        }
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return;
-        updatePatient(targetCase.id, (p) => ({ ...p, typing: false }));
-        onToast('Falha de rede ao consultar IA. Você pode alternar para Roteiro Padrão.');
+        deliverScriptedPatientReply(
+          targetCase,
+          ctl,
+          250,
+          'Falha na IA — resposta enviada via Roteiro Padrão.'
+        );
       }
       return;
     }
 
-    window.setTimeout(() => {
-      if (ctl.signal.aborted) return;
-      const scripted = getScriptedReply(targetCase);
-      const shouldClose = isPatientClosingReply(
-        scripted.text,
-        scripted.isLast && targetCase.opCount >= 1,
-        operatorClosed
-      );
-      updatePatient(targetCase.id, (p) => {
-        if (isConversationClosed(p.atend)) return { ...p, typing: false };
-        const msgs = [
-          ...p.msgs,
-          { id: nextMsgId(), from: 'pac' as const, text: scripted.text, t: nowTime() },
-        ];
-        if (shouldClose) {
-          msgs.push({
-            id: nextMsgId(),
-            from: 'evt' as const,
-            text: 'Atendimento concluído · Conversa encerrada automaticamente.',
-            t: nowTime(),
-          });
-        }
-        return {
-          ...p,
-          typing: false,
-          scriptIdx: scripted.nextIdx,
-          unread: p.id !== selectedId,
-          atend: shouldClose ? 'Resolvido' : p.atend,
-          msgs,
-        };
-      });
-      if (shouldClose) {
-        signalDeptCompletion(targetCase.key);
-        onToast('Atendimento concluído e conversa encerrada automaticamente.');
-      }
-    }, 750);
+    deliverScriptedPatientReply(targetCase, ctl, 750);
   };
 
   const handleConcludeConversation = () => {
     if (!selected || isConversationClosed(selected.atend)) return;
+    if (selected.opCount === 0) {
+      onToast('Conduza toda a conversa com o paciente antes de encerrar o atendimento.');
+      return;
+    }
+    const lastChatMsg = [...selected.msgs].reverse().find((m) => m.from !== 'evt');
+    if (lastChatMsg?.from === 'pac') {
+      onToast(
+        'Envie sua mensagem final de encerramento para o paciente antes de concluir (a última mensagem deve ser da equipe).'
+      );
+      composerRef.current?.focus();
+      return;
+    }
     abortMapRef.current[selected.id]?.abort();
     updatePatient(selected.id, (p) => ({
       ...p,
@@ -487,13 +483,13 @@ export function SimulatorView({
         {
           id: nextMsgId(),
           from: 'evt',
-          text: 'Atendimento concluído pela colaboradora · Conversa encerrada.',
+          text: 'Atendimento concluído · Caso resolvido.',
           t: nowTime(),
         },
       ],
     }));
     signalDeptCompletion(selected.key);
-    onToast('Atendimento concluído e conversa encerrada.');
+    onToast('Atendimento concluído com sua mensagem final · Caso resolvido.');
   };
 
   const handleReopenConversation = () => {
@@ -521,7 +517,20 @@ export function SimulatorView({
     const text = shortcut ? fillTemplate(shortcut.texto, selected) : raw;
     const cmd = shortcut ? normCmd(shortcut.cmd) : null;
     const opClosed = isOperatorClosingMessage(text, cmd);
-    const immediateClose = cmd === '/faltou' || (opClosed && Boolean(selected.sc.silent));
+
+    const lastPacMsg = [...selected.msgs].reverse().find((m) => m.from === 'pac');
+    const scriptedDone =
+      (selected.scriptIdx?.r ?? -1) >= Math.max(0, (selected.sc.replies?.length || 1) - 1);
+    const pacAccepted = lastPacMsg ? isPatientResolutionAck(lastPacMsg.text) : false;
+    const conversationFinished =
+      cmd === '/faltou' ||
+      Boolean(selected.sc.silent && selected.opCount >= selected.sc.silent) ||
+      (selected.opCount >= 1 &&
+        Boolean(
+          lastPacMsg &&
+            (pacAccepted || (!useAiMode && scriptedDone && !lastPacMsg.text.includes('?')))
+        ));
+    const immediateClose = cmd === '/faltou' || (opClosed && conversationFinished);
 
     const newMsg = {
       id: nextMsgId(),
@@ -543,7 +552,7 @@ export function SimulatorView({
             {
               id: nextMsgId(),
               from: 'evt',
-              text: 'Atendimento concluído · Conversa encerrada automaticamente.',
+              text: 'Atendimento concluído · Caso resolvido.',
               t: nowTime(),
             },
           ]
@@ -565,11 +574,11 @@ export function SimulatorView({
 
     if (immediateClose) {
       signalDeptCompletion(selected.key);
-      onToast('Atendimento concluído e conversa encerrada automaticamente.');
+      onToast('Atendimento concluído com sua mensagem final · Caso resolvido.');
       return;
     }
 
-    void triggerPatientReply(nextCase, opClosed);
+    void triggerPatientReply(nextCase);
   };
 
   const handleFireEvent = (target: PatientCase) => {
@@ -680,6 +689,18 @@ export function SimulatorView({
     if (selected.atend !== nextAtend) {
       const closing = isConversationClosed(nextAtend);
       if (closing) {
+        if (selected.opCount === 0) {
+          onToast('Conduza toda a conversa com o paciente antes de encerrar o atendimento.');
+          return;
+        }
+        const lastChatMsg = [...selected.msgs].reverse().find((m) => m.from !== 'evt');
+        if (lastChatMsg?.from === 'pac') {
+          onToast(
+            'Envie sua mensagem final de encerramento para o paciente antes de concluir (a última mensagem deve ser da equipe).'
+          );
+          composerRef.current?.focus();
+          return;
+        }
         abortMapRef.current[selected.id]?.abort();
       }
       updatePatient(selected.id, (p) => ({
@@ -709,7 +730,7 @@ export function SimulatorView({
         };
         onToast(
           closing
-            ? 'Atendimento concluído e conversa encerrada.'
+            ? 'Atendimento concluído com sua mensagem final · Caso resolvido.'
             : `Chat movido para "${labels[ATEND_TAB[nextAtend]]}".`
         );
       }
@@ -757,7 +778,7 @@ export function SimulatorView({
     updatePatient(selected.id, () => nextCase);
     onToast(`${label} encaminhado no chat de ${selected.first}.`);
     if (!isConversationClosed(selected.atend)) {
-      void triggerPatientReply(nextCase, false);
+      void triggerPatientReply(nextCase);
     }
   };
 
@@ -808,7 +829,7 @@ export function SimulatorView({
     onSignalPractice('d1_2');
     onToast(`Consulta reagendada para ${payload.dataBr} às ${payload.hora}.`);
     if (payload.sendToChat && !isConversationClosed(selected.atend)) {
-      void triggerPatientReply(nextCase, false);
+      void triggerPatientReply(nextCase);
     }
   };
 
@@ -1260,34 +1281,51 @@ export function SimulatorView({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => {
-                if (!useAiMode && !aiConfigured) {
-                  onToast('GEMINI_API_KEY não configurada no servidor. Usando Roteiro Padrão.');
-                  return;
-                }
-                setUseAiMode((prev) => !prev);
-                onToast(
-                  !useAiMode
-                    ? 'IA Gemini ativada nas respostas simuladas.'
-                    : 'Modo Roteiro Padrão ativado.'
-                );
-              }}
-              title={
-                useAiMode
-                  ? 'Clique para alternar para Roteiro Padrão'
-                  : 'Clique para ativar respostas com IA Gemini'
-              }
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all shadow-xs whitespace-nowrap ${
-                useAiMode
-                  ? 'bg-gradient-to-r from-[#064e3b] via-[#15803d] to-[#22c55e] text-white'
-                  : 'bg-[var(--surface-2)] text-[var(--ink)] border border-[var(--line)] hover:border-[var(--accent)]'
-              }`}
+            <div
+              role="group"
+              aria-label="Modo de resposta do simulador"
+              className="inline-flex items-center rounded-full border border-[var(--line)] bg-[var(--surface-2)] p-0.5 shadow-2xs"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>{useAiMode ? 'Oi, eu sou a Ia✦' : 'Roteiro Padrão'}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!aiConfigured) {
+                    onToast('IA não configurada no servidor. Usando Roteiro Padrão.');
+                    return;
+                  }
+                  if (!useAiMode) {
+                    setUseAiMode(true);
+                    onToast('Modo IA ativado nas respostas simuladas.');
+                  }
+                }}
+                title="Respostas dinâmicas geradas por IA"
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-all whitespace-nowrap ${
+                  useAiMode && aiConfigured
+                    ? 'bg-gradient-to-r from-[#064e3b] via-[#15803d] to-[#22c55e] text-white shadow-2xs'
+                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>IA</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (useAiMode) {
+                    setUseAiMode(false);
+                    onToast('Modo Roteiro Padrão ativado.');
+                  }
+                }}
+                title="Alternar para respostas do Roteiro Padrão"
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-all whitespace-nowrap ${
+                  !useAiMode || !aiConfigured
+                    ? 'bg-[#16834a] text-white shadow-2xs'
+                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <span>Roteiro Padrão</span>
+              </button>
+            </div>
 
             <button
               type="button"
@@ -2709,6 +2747,35 @@ export function SimulatorView({
                   </div>
                 ) : (
                   <div className="px-3.5 pt-2 pb-2.5 border-t border-[var(--line)] bg-[var(--surface)] space-y-2 relative shrink-0">
+                    {(() => {
+                      const lastNonEvt = [...selected.msgs].reverse().find((m) => m.from !== 'evt');
+                      const pacAcked =
+                        selected.opCount >= 1 &&
+                        lastNonEvt?.from === 'pac' &&
+                        isPatientResolutionAck(lastNonEvt.text);
+                      if (!pacAcked) return null;
+                      return (
+                        <div className="rounded-lg border border-[#86efac] bg-[#f0fdf4] dark:border-[#1c593c] dark:bg-[#0d261a] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] text-[#14532d] dark:text-[#bbf7d0]">
+                          <span className="truncate font-medium">
+                            Paciente confirmou entendimento · Envie a mensagem final da equipe para concluir como Resolvido
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setComposerChannel('Whatsapp');
+                              setComposer(
+                                `Perfeito, ${selected.first}! Caso resolvido. Qualquer dúvida estamos à disposição. Tenha um ótimo dia!`
+                              );
+                              composerRef.current?.focus();
+                            }}
+                            className="rounded-md bg-[#16834a] text-white px-2.5 py-1 text-[11px] font-semibold shrink-0 hover:brightness-105"
+                          >
+                            Inserir despedida final
+                          </button>
+                        </div>
+                      );
+                    })()}
+
                     {showSuggestions && matchingShortcuts.length > 0 && (
                       <div className="absolute left-3.5 right-3.5 bottom-full mb-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl max-h-60 overflow-y-auto z-30 divide-y divide-[var(--line)]">
                         {matchingShortcuts.map((a, idx) => (

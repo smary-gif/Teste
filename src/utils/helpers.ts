@@ -219,12 +219,17 @@ export function isOperatorClosingMessage(text: string, cmd: string | null): bool
   const n = norm(text).trim();
   if (!n) return false;
   return (
-    /\b(encerrando|encerrado|atendimento concluido|finalizando|finalizado|fico a disposicao|estamos a disposicao|qualquer duvida.{0,25}(chamar|disposicao|aqui)|tenha um (otimo|bom|excelente) (dia|atendimento|retorno)|excelente (dia|tarde|noite|semana)|otimo (dia|atendimento)|ate logo|ate mais)\b/i.test(
+    /\b(encerrando|encerrado|encerramos|atendimento concluido|finalizando o atendimento|finalizado o atendimento|caso resolvido|fico a disposicao|estamos a disposicao|qualquer duvida.{0,30}(chamar|disposicao|aqui)|tenha um (otimo|bom|excelente) (dia|atendimento|retorno)|excelente (dia|tarde|noite|semana)|otimo (dia|atendimento)|ate logo|ate mais|tchau|obrigad[oa] pelo contato)\b/i.test(
       n
-    ) ||
-    (!n.includes('?') &&
-      /\b(bom dia|boa tarde|boa noite|tchau|obrigad[oa] pelo contato)\b/i.test(n) &&
-      n.length > 18)
+    )
+  );
+}
+
+export function isPatientResolutionAck(replyText: string): boolean {
+  const n = norm(replyText).trim();
+  if (!n || n.includes('?')) return false;
+  return /\b(muito obrigad[oa]|obrigad[oa]|perfeito|combinado|tudo certo|entendi|entendido|compreendi|fico no aguardo|agradeco|ate a consulta|ate logo|tchau)\b/i.test(
+    n
   );
 }
 
@@ -234,15 +239,8 @@ export function isPatientClosingReply(
   operatorClosed: boolean
 ): boolean {
   if (operatorClosed) return true;
-  const n = norm(replyText).trim();
-  if (!n) return false;
-  if (isLastScriptedReply && !n.includes('?')) return true;
-  return (
-    !n.includes('?') &&
-    /\b(muito obrigad[oa]|obrigad[oa] pela ajuda|perfeito,?\s*obrigad[oa]|combinado,?\s*obrigad[oa]|certo,?\s*obrigad[oa]|tudo certo,?\s*obrigad[oa]|entendi,?\s*(muito )?obrigad[oa]|vou seguir assim|ate a consulta|ate logo|tchau)\b/i.test(
-      n
-    )
-  );
+  if (isLastScriptedReply && !norm(replyText).includes('?')) return true;
+  return isPatientResolutionAck(replyText);
 }
 
 export function fillTemplate(template: string, p: PatientCase): string {
