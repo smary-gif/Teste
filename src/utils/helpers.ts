@@ -45,6 +45,122 @@ export function fmtTs(ts: number): string {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} às ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+const WEEKDAYS_PT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const MONTHS_PT = [
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+];
+
+export function formatShortWeekdayDateBr(d: Date): string {
+  return `${WEEKDAYS_PT[d.getDay()]}, ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+}
+
+export function formatLongDatePt(d: Date = new Date()): string {
+  return `${d.getDate()} de ${MONTHS_PT[d.getMonth()]} de ${d.getFullYear()}`;
+}
+
+export function addMinutesToNow(minutesOffset: number, base: Date = new Date()) {
+  const d = new Date(base.getTime() + minutesOffset * 60_000);
+  const y = d.getFullYear();
+  const m = pad(d.getMonth() + 1);
+  const day = pad(d.getDate());
+  const hh = pad(d.getHours());
+  const mm = pad(d.getMinutes());
+  return {
+    dateObj: d,
+    dateKey: `${y}-${m}-${day}`,
+    dataBr: `${day}-${m}-${y}`,
+    dataSl: `${day}/${m}/${y}`,
+    hora: `${hh}:${mm}`,
+    shortWeekdayLabel: `${formatShortWeekdayDateBr(d)} às ${hh}:${mm}`,
+  };
+}
+
+export function parseConsultationDateTime(
+  dateStr: string | null | undefined,
+  horaStr: string | null | undefined
+): Date | null {
+  const rawDate = String(dateStr || '').trim();
+  const rawHora = String(horaStr || '').trim();
+  if (!rawDate || !rawHora) return null;
+  const hMatch = /^(\d{1,2}):(\d{2})$/.exec(rawHora);
+  if (!hMatch) return null;
+  const hh = Number(hMatch[1]);
+  const mm = Number(hMatch[2]);
+  if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+
+  let y = 0;
+  let m = 0;
+  let d = 0;
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rawDate);
+  const br = /^(\d{2})[/-](\d{2})[/-](\d{4})$/.exec(rawDate);
+  if (iso) {
+    y = Number(iso[1]);
+    m = Number(iso[2]);
+    d = Number(iso[3]);
+  } else if (br) {
+    d = Number(br[1]);
+    m = Number(br[2]);
+    y = Number(br[3]);
+  } else {
+    return null;
+  }
+  const dt = new Date(y, m - 1, d, hh, mm, 0, 0);
+  if (Number.isNaN(dt.getTime())) return null;
+  return dt;
+}
+
+export function hasConsultationTimePassed(
+  dateStr: string | null | undefined,
+  horaStr: string | null | undefined,
+  now: Date = new Date()
+): boolean {
+  const dt = parseConsultationDateTime(dateStr, horaStr);
+  if (!dt) return false;
+  return dt.getTime() < now.getTime();
+}
+
+export function isAwaitingConsultationStatus(status: string | null | undefined): boolean {
+  const s = norm(status).trim();
+  return s === 'pendente' || s === 'aguardando' || s === 'aguardando consulta';
+}
+
+export function resolveEffectiveConsultationStatus(
+  status: string,
+  dateStr: string | null | undefined,
+  horaStr: string | null | undefined,
+  now: Date = new Date()
+): string {
+  if (isAwaitingConsultationStatus(status) && hasConsultationTimePassed(dateStr, horaStr, now)) {
+    return 'Realizada';
+  }
+  return status;
+}
+
+export function normalizeConsultationTipo(
+  raw: string | null | undefined,
+  fallbackSeed = 0
+): 'Primeira consulta' | 'Recorrência' {
+  const s = norm(raw);
+  if (s.includes('primeir') || s.includes('novo lead') || s.includes('1a')) {
+    return 'Primeira consulta';
+  }
+  if (s.includes('recorr') || s.includes('retorn') || s.includes('consulta medica')) {
+    return 'Recorrência';
+  }
+  return fallbackSeed % 2 === 0 ? 'Primeira consulta' : 'Recorrência';
+}
+
 export function initials(name: string): string {
   return String(name || 'TR')
     .replace(/^Dra?\.\s*/i, '')

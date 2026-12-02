@@ -39,7 +39,13 @@ import {
 } from 'lucide-react';
 import { MEDS } from '../data/defaults';
 import type { PatientCase, SolStatus } from '../types';
-import { getTodayMeta, initials } from '../utils/helpers';
+import {
+  formatLongDatePt,
+  getTodayMeta,
+  initials,
+  normalizeConsultationTipo,
+  resolveEffectiveConsultationStatus,
+} from '../utils/helpers';
 import {
   buildConsultationLinks,
   DoctorSchedulePicker,
@@ -209,8 +215,21 @@ export function NegotiationModal({
 
   // Active sub-mode inside Consultas pane
   const [subPanel, setSubPanel] = useState<
-    null | 'reagendar' | 'medico' | 'status' | 'nota' | 'cancelar'
+    null | 'nova_consulta' | 'reagendar' | 'medico' | 'status' | 'nota' | 'cancelar'
   >(null);
+  const [novaStep, setNovaStep] = useState<1 | 2>(1);
+  const [novaIdioma, setNovaIdioma] = useState<string>('');
+  const [novaTipoPaciente, setNovaTipoPaciente] = useState<string>('');
+  const [novaSexoMedico, setNovaSexoMedico] = useState<'Todos' | 'Feminino' | 'Masculino'>('Todos');
+  const [novaMedico, setNovaMedico] = useState<string>('');
+  const [novaAnamnese, setNovaAnamnese] = useState<string>(() =>
+    normalizeConsultationTipo(patient.tipo, patient.k) === 'Recorrência'
+      ? 'Anamnese de recorrência'
+      : 'Primeira anamnese'
+  );
+  const [novaPagamento, setNovaPagamento] = useState<'' | 'sem_pagamento' | 'pago'>('');
+  const [novaDataEspecifica, setNovaDataEspecifica] = useState(false);
+
   const [receitaTarget, setReceitaTarget] = useState<{
     num: string;
     medico: string;
@@ -244,6 +263,25 @@ export function NegotiationModal({
   const [scheduleAuthorized, setScheduleAuthorized] = useState(true);
   const [notifyChat, setNotifyChat] = useState(true);
 
+  const openNovaConsulta = () => {
+    setNovaStep(1);
+    setNovaIdioma('');
+    setNovaTipoPaciente('');
+    setNovaSexoMedico('Todos');
+    setNovaMedico('');
+    setNovaAnamnese(
+      normalizeConsultationTipo(patient.tipo, patient.k) === 'Recorrência'
+        ? 'Anamnese de recorrência'
+        : 'Primeira anamnese'
+    );
+    setNovaPagamento('');
+    setNovaDataEspecifica(false);
+    setNewDateKey(todayKey);
+    setScheduleAuthorized(true);
+    setNotifyChat(true);
+    setSubPanel('nova_consulta');
+  };
+
   const [statusChoice, setStatusChoice] = useState(patient.status || 'Aguardando consulta');
   const [noteInput, setNoteInput] = useState('');
   const [noteType, setNoteType] = useState('Nota');
@@ -256,10 +294,18 @@ export function NegotiationModal({
     patient.status === 'Aguardando agendamento' ||
     (patient.key === 'agendamento' && patient.status === 'Pendente');
 
+  const effectivePatientStatus = resolveEffectiveConsultationStatus(
+    patient.status,
+    patient.data,
+    patient.hora
+  );
+
   const activeStatusDisplay =
-    patient.status === 'Pendente' || patient.status === 'Aguardando'
+    effectivePatientStatus === 'Pendente' || effectivePatientStatus === 'Aguardando'
       ? 'Aguardando consulta'
-      : patient.status;
+      : effectivePatientStatus;
+
+  const normalizedConsultTipo = normalizeConsultationTipo(patient.tipo, patient.k);
 
   const consultas = [
     ...(!isAwaitingScheduling
@@ -271,7 +317,7 @@ export function NegotiationModal({
             agendadoEm: `${patient.data.replaceAll('-', '/')} às ${String(
               Math.max(8, (Number(patient.hora.split(':')[0]) || 14) - 3)
             ).padStart(2, '0')}:${String((patient.k * 13) % 60).padStart(2, '0')}`,
-            tipo: patient.tipo || 'Consulta Médica',
+            tipo: normalizedConsultTipo,
             medico: patient.medico,
             status: activeStatusDisplay,
             obs: `Consulta agendada para ${patient.data.replaceAll('-', '/')} às ${patient.hora}.`,
@@ -283,6 +329,7 @@ export function NegotiationModal({
       const hora = histIdx % 2 === 0 ? '15:40' : '16:40';
       return {
         ...c,
+        tipo: normalizeConsultationTipo(c.tipo, patient.k + histIdx),
         hora,
         agendadoEm: `${c.data} às ${histIdx % 2 === 0 ? '10:18' : '11:42'}`,
         status: 'Consulta realizada',
@@ -594,6 +641,516 @@ export function NegotiationModal({
 
           {/* RIGHT WORKSPACE */}
           <section className="flex flex-col min-w-0 space-y-3">
+            {/* Nova consulta 2-step wizard (matching reference screenshots) */}
+            {tab === 'consultas' && subPanel === 'nova_consulta' && !patient.isMed && (() => {
+              const filteredDoctors = medOptions.filter((m) => {
+                if (novaSexoMedico === 'Feminino') return /^Dra\./i.test(m.trim());
+                if (novaSexoMedico === 'Masculino') return /^Dr\./i.test(m.trim());
+                return true;
+              });
+              const resolvedDateKey = novaDataEspecifica ? newDateKey : todayKey;
+              const autoTodaySlots = novaMedico
+                ? getDoctorSlotsForDate(novaMedico, resolvedDateKey).slots
+                : [];
+              const resolvedHora = novaDataEspecifica
+                ? newHora
+                : autoTodaySlots[0] || '15:00';
+              const step1Ready = Boolean(
+                novaIdioma &&
+                  novaTipoPaciente &&
+                  novaMedico &&
+                  novaAnamnese &&
+                  novaPagamento &&
+                  (!novaDataEspecifica || scheduleAuthorized)
+              );
+
+              return (
+                <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden text-xs shadow-sm flex flex-col">
+                  {/* Top Header */}
+                  <div className="px-5 py-4 border-b border-[var(--line)] flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          novaStep === 2 ? setNovaStep(1) : setSubPanel(null)
+                        }
+                        aria-label="Voltar"
+                        className="mt-0.5 h-7 w-7 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--ink)]"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <div>
+                        <h3 className="text-lg font-bold text-[var(--ink)] leading-tight">
+                          Nova consulta
+                        </h3>
+                        <p className="text-[11px] text-[var(--muted)] mt-0.5">
+                          Data de criação: {formatLongDatePt()}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSubPanel(null)}
+                      aria-label="Fechar nova consulta"
+                      className="h-7 w-7 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  {/* Stepper (1 Agendar — 2 Revisar) */}
+                  <div className="px-5 py-3.5 flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setNovaStep(1)}
+                      className="inline-flex items-center gap-2 font-semibold"
+                    >
+                      <span className="h-6 w-6 rounded-full bg-[var(--accent)] text-[var(--accent-ink)] text-[11px] font-bold grid place-items-center">
+                        {novaStep === 2 ? <Check className="h-3.5 w-3.5" /> : '1'}
+                      </span>
+                      <span className="text-[var(--accent)]">Agendar</span>
+                    </button>
+                    <div className="flex-1 h-px bg-[var(--line)]" />
+                    <div className="inline-flex items-center gap-2 font-semibold">
+                      <span
+                        className={`h-6 w-6 rounded-full text-[11px] font-bold grid place-items-center ${
+                          novaStep === 2
+                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                            : 'bg-[var(--surface-2)] text-[var(--muted)] border border-[var(--line)]'
+                        }`}
+                      >
+                        2
+                      </span>
+                      <span
+                        className={
+                          novaStep === 2 ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
+                        }
+                      >
+                        Revisar
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Patient bar */}
+                  <div className="px-5 pb-3.5 border-b border-[var(--line)] flex items-center gap-3">
+                    <div className="h-9 w-9 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] font-bold text-xs grid place-items-center shrink-0">
+                      {initials(profileName)}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[var(--ink)] truncate">{profileName}</p>
+                      <span className="text-[11px] text-[var(--muted)] font-mono-num">
+                        {patient.proc}
+                      </span>
+                    </div>
+                  </div>
+
+                  {novaStep === 1 ? (
+                    <div className="p-5 space-y-5 max-h-[54vh] overflow-y-auto">
+                      {/* Dados da consulta */}
+                      <div className="space-y-3.5">
+                        <div>
+                          <h4 className="text-sm font-bold text-[var(--ink)]">Dados da consulta</h4>
+                          <p className="text-[11px] text-[var(--muted)]">
+                            Informe os dados abaixo para agendar a consulta
+                          </p>
+                        </div>
+
+                        <label className="block space-y-1">
+                          <span className="font-semibold text-[var(--ink)] block">Idioma</span>
+                          <select
+                            value={novaIdioma}
+                            onChange={(e) => setNovaIdioma(e.target.value)}
+                            className={`w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 focus:outline-none focus:border-[var(--accent)] ${
+                              novaIdioma ? 'text-[var(--ink)]' : 'text-[var(--muted)]'
+                            }`}
+                          >
+                            <option value="">Selecione o idioma da consulta</option>
+                            <option value="Português">Português</option>
+                            <option value="Inglês">Inglês</option>
+                            <option value="Espanhol">Espanhol</option>
+                          </select>
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="font-semibold text-[var(--ink)] block">
+                            Tipo de paciente
+                          </span>
+                          <select
+                            value={novaTipoPaciente}
+                            onChange={(e) => {
+                              const nextTipo = e.target.value;
+                              setNovaTipoPaciente(nextTipo);
+                              if (nextTipo === 'Recorrência') {
+                                setNovaAnamnese('Anamnese de recorrência');
+                              } else if (nextTipo === 'Pediátrico') {
+                                setNovaAnamnese('Anamnese pediátrica');
+                              } else if (nextTipo === 'Primeira consulta') {
+                                setNovaAnamnese('Primeira anamnese');
+                              }
+                            }}
+                            className={`w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 focus:outline-none focus:border-[var(--accent)] ${
+                              novaTipoPaciente ? 'text-[var(--ink)]' : 'text-[var(--muted)]'
+                            }`}
+                          >
+                            <option value="">Selecione o tipo de paciente</option>
+                            <option value="Primeira consulta">Primeira consulta</option>
+                            <option value="Recorrência">Recorrência</option>
+                            <option value="Pediátrico">Pediátrico</option>
+                          </select>
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="font-semibold text-[var(--ink)] block">
+                            Sexo do(a) médico(a)
+                          </span>
+                          <select
+                            value={novaSexoMedico}
+                            onChange={(e) => {
+                              const nextSexo = e.target.value as
+                                | 'Todos'
+                                | 'Feminino'
+                                | 'Masculino';
+                              setNovaSexoMedico(nextSexo);
+                              if (novaMedico) {
+                                const stillValid = medOptions
+                                  .filter((m) =>
+                                    nextSexo === 'Feminino'
+                                      ? /^Dra\./i.test(m.trim())
+                                      : nextSexo === 'Masculino'
+                                        ? /^Dr\./i.test(m.trim())
+                                        : true
+                                  )
+                                  .includes(novaMedico);
+                                if (!stillValid) setNovaMedico('');
+                              }
+                            }}
+                            className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                          >
+                            <option value="Todos">Todos</option>
+                            <option value="Feminino">Feminino</option>
+                            <option value="Masculino">Masculino</option>
+                          </select>
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="font-semibold text-[var(--ink)] block">
+                            Médico responsável
+                          </span>
+                          <select
+                            value={novaMedico}
+                            onChange={(e) => {
+                              const doc = e.target.value;
+                              setNovaMedico(doc);
+                              if (doc) {
+                                setNewMedico(doc);
+                                const slots = getDoctorSlotsForDate(doc, newDateKey).slots;
+                                if (slots.length) setNewHora(slots[0]);
+                              }
+                            }}
+                            className={`w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 focus:outline-none focus:border-[var(--accent)] ${
+                              novaMedico ? 'text-[var(--ink)]' : 'text-[var(--muted)]'
+                            }`}
+                          >
+                            <option value="">Selecione um médico</option>
+                            {filteredDoctors.map((doc) => (
+                              <option key={doc} value={doc}>
+                                {doc}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <div className="space-y-1">
+                          <span className="font-semibold text-[var(--ink)] block">
+                            Tipo de anamnese <span className="text-red-500">*</span>
+                          </span>
+                          {novaAnamnese ? (
+                            <div className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 flex items-center justify-between gap-2 text-[var(--ink)]">
+                              <span>{novaAnamnese}</span>
+                              <button
+                                type="button"
+                                onClick={() => setNovaAnamnese('')}
+                                aria-label="Limpar tipo de anamnese"
+                                className="text-[var(--muted)] hover:text-[var(--ink)]"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <select
+                              value={novaAnamnese}
+                              onChange={(e) => setNovaAnamnese(e.target.value)}
+                              className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 text-[var(--muted)] focus:outline-none focus:border-[var(--accent)]"
+                            >
+                              <option value="">Selecione o tipo de anamnese</option>
+                              <option value="Primeira anamnese">Primeira anamnese</option>
+                              <option value="Anamnese de recorrência">
+                                Anamnese de recorrência
+                              </option>
+                              <option value="Anamnese pediátrica">Anamnese pediátrica</option>
+                            </select>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Pagamento */}
+                      <div className="pt-4 border-t border-[var(--line)] space-y-3">
+                        <div>
+                          <h4 className="text-sm font-bold text-[var(--ink)]">Pagamento</h4>
+                          <p className="text-[11px] text-[var(--muted)]">
+                            Indique o pagamento desta consulta ou se ela será isenta de pagamento.
+                          </p>
+                        </div>
+
+                        <div className="space-y-2">
+                          <label
+                            className={`flex items-center gap-3 rounded-xl border px-3.5 py-3 cursor-pointer transition-colors ${
+                              novaPagamento === 'sem_pagamento'
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]/40'
+                                : 'border-[var(--line)] bg-[var(--surface)] hover:border-[var(--accent)]/60'
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="nova-pagamento"
+                              checked={novaPagamento === 'sem_pagamento'}
+                              onChange={() => setNovaPagamento('sem_pagamento')}
+                              className="accent-[var(--accent)] h-4 w-4"
+                            />
+                            <span className="font-medium text-sm text-[var(--ink)]">
+                              Sem pagamento
+                            </span>
+                          </label>
+
+                          <label
+                            className={`flex items-center gap-3 rounded-xl border px-3.5 py-3 cursor-pointer transition-colors ${
+                              novaPagamento === 'pago'
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]/40'
+                                : 'border-[var(--line)] bg-[var(--surface)] hover:border-[var(--accent)]/60'
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="nova-pagamento"
+                              checked={novaPagamento === 'pago'}
+                              onChange={() => setNovaPagamento('pago')}
+                              className="accent-[var(--accent)] h-4 w-4"
+                            />
+                            <span className="font-medium text-sm text-[var(--ink)]">
+                              Pagamento confirmado (R$ 50,00)
+                            </span>
+                          </label>
+                        </div>
+                      </div>
+
+                      {/* Informar data específica */}
+                      <div className="pt-4 border-t border-[var(--line)] space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <h4 className="text-sm font-bold text-[var(--ink)]">
+                              Informar data específica
+                            </h4>
+                            <p className="text-[11px] text-[var(--muted)] leading-relaxed mt-0.5">
+                              O dia selecionado deve ser da preferência do paciente, ative esta opção
+                              e informe a data no calendário abaixo
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={novaDataEspecifica}
+                            aria-label="Informar data específica"
+                            onClick={() => {
+                              setNovaDataEspecifica((prev) => {
+                                const next = !prev;
+                                if (!next) {
+                                  setNewDateKey(todayKey);
+                                  setScheduleAuthorized(true);
+                                }
+                                return next;
+                              });
+                            }}
+                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                              novaDataEspecifica
+                                ? 'bg-[var(--accent)]'
+                                : 'bg-[var(--line)]'
+                            }`}
+                          >
+                            <span
+                              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition ${
+                                novaDataEspecifica ? 'translate-x-5' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
+                        </div>
+
+                        {novaDataEspecifica && (
+                          <div className="pt-2">
+                            <DoctorSchedulePicker
+                              medico={novaMedico || newMedico}
+                              currentMedico={patient.medico}
+                              dateKey={newDateKey}
+                              hora={newHora}
+                              onChangeMedico={(m) => {
+                                setNovaMedico(m);
+                                setNewMedico(m);
+                              }}
+                              onChangeDateKey={setNewDateKey}
+                              onChangeHora={setNewHora}
+                              onAuthChange={setScheduleAuthorized}
+                              onRequestLeadership={(info) => {
+                                onAddNote?.(
+                                  `Solicitação enviada à Liderança (Katlen Pfeifer / Stephanye / Iris) para abrir agenda de ${info.medico} em ${info.dataBr}: ${info.motivo}`,
+                                  'Nota'
+                                );
+                                onToast(
+                                  `Solicitação enviada à Liderança para liberar agenda de ${info.medico} em ${info.dataBr}.`
+                                );
+                              }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    /* Step 2: Revisar */
+                    <div className="p-5 space-y-4 max-h-[54vh] overflow-y-auto">
+                      <div>
+                        <h4 className="text-sm font-bold text-[var(--ink)]">
+                          Revisar nova consulta
+                        </h4>
+                        <p className="text-[11px] text-[var(--muted)]">
+                          Confira os dados antes de confirmar o agendamento
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4 space-y-2.5">
+                        <div className="grid sm:grid-cols-2 gap-3">
+                          <div>
+                            <span className="text-[11px] text-[var(--muted)] block">Paciente</span>
+                            <strong className="text-[var(--ink)]">{profileName}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[11px] text-[var(--muted)] block">Idioma</span>
+                            <strong className="text-[var(--ink)]">{novaIdioma}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[11px] text-[var(--muted)] block">
+                              Tipo de paciente
+                            </span>
+                            <strong className="text-[var(--ink)]">{novaTipoPaciente}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[11px] text-[var(--muted)] block">
+                              Médico responsável
+                            </span>
+                            <strong className="text-[var(--ink)]">{novaMedico}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[11px] text-[var(--muted)] block">
+                              Tipo de anamnese
+                            </span>
+                            <strong className="text-[var(--ink)]">{novaAnamnese}</strong>
+                          </div>
+                          <div>
+                            <span className="text-[11px] text-[var(--muted)] block">
+                              Pagamento
+                            </span>
+                            <strong className="text-[var(--ink)]">
+                              {novaPagamento === 'sem_pagamento'
+                                ? 'Sem pagamento'
+                                : 'Pagamento confirmado (R$ 50,00)'}
+                            </strong>
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-[var(--line)]">
+                          <span className="text-[11px] text-[var(--muted)] block">
+                            Data e horário da consulta
+                          </span>
+                          <strong className="font-mono-num text-[var(--accent)]">
+                            {formatDateKeyToBr(resolvedDateKey).replaceAll('-', '/')} às{' '}
+                            {resolvedHora}
+                          </strong>
+                        </div>
+                      </div>
+
+                      <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={notifyChat}
+                          onChange={(e) => setNotifyChat(e.target.checked)}
+                          className="accent-[var(--accent)]"
+                        />
+                        <span>Encaminhar confirmação da consulta no chat do paciente</span>
+                      </label>
+                    </div>
+                  )}
+
+                  {/* Footer */}
+                  <div className="px-5 py-3.5 border-t border-[var(--line)] bg-[var(--surface)] flex items-center gap-2.5">
+                    {novaStep === 1 ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setSubPanel(null)}
+                          className="rounded-xl border border-[var(--accent)] text-[var(--accent)] px-5 py-2.5 font-semibold hover:bg-[var(--accent-soft)]"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!step1Ready}
+                          onClick={() => setNovaStep(2)}
+                          className={`rounded-xl px-5 py-2.5 font-semibold transition-colors ${
+                            step1Ready
+                              ? 'bg-[var(--accent)] text-[var(--accent-ink)] hover:brightness-105'
+                              : 'bg-[#6f7271] text-white/90 cursor-not-allowed opacity-85'
+                          }`}
+                        >
+                          Continuar
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setNovaStep(1)}
+                          className="rounded-xl border border-[var(--accent)] text-[var(--accent)] px-5 py-2.5 font-semibold hover:bg-[var(--accent-soft)]"
+                        >
+                          Voltar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const dataBr = formatDateKeyToBr(resolvedDateKey);
+                            onReschedule?.({
+                              dateKey: resolvedDateKey,
+                              dataBr,
+                              hora: resolvedHora,
+                              medico: novaMedico,
+                              sendToChat: notifyChat,
+                            });
+                            onAddNote?.(
+                              `Nova consulta agendada (${novaTipoPaciente} · ${novaIdioma} · ${novaAnamnese} · ${
+                                novaPagamento === 'sem_pagamento' ? 'Sem pagamento' : 'Pago R$ 50'
+                              }) com ${novaMedico} para ${dataBr.replaceAll('-', '/')} às ${resolvedHora}.`,
+                              'Nota'
+                            );
+                            setSubPanel(null);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-5 py-2.5 font-semibold hover:brightness-105"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Confirmar consulta
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Sub-panels inside Consultas: Reagendar, Alterar Médico, Status, Nota, Cancelar */}
             {tab === 'consultas' && subPanel === 'reagendar' && !patient.isMed && (
               <div className="rounded-2xl border border-[var(--accent)] bg-[var(--surface)] p-5 space-y-4 text-xs shadow-sm">
@@ -937,7 +1494,7 @@ export function NegotiationModal({
                     {!patient.isMed && onReschedule && (
                       <button
                         type="button"
-                        onClick={() => setSubPanel('reagendar')}
+                        onClick={openNovaConsulta}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-2 text-xs font-semibold hover:brightness-105"
                       >
                         <Plus className="h-3.5 w-3.5" />
@@ -1011,7 +1568,7 @@ export function NegotiationModal({
                       {!patient.isMed && onReschedule && isAwaitingScheduling && (
                         <button
                           type="button"
-                          onClick={() => setSubPanel('reagendar')}
+                          onClick={openNovaConsulta}
                           className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-2 text-xs font-semibold hover:brightness-105"
                         >
                           <Plus className="h-3.5 w-3.5" />
@@ -1038,7 +1595,7 @@ export function NegotiationModal({
                               {c.status}
                             </StatusBadge>
                             <StatusBadge tone="info">
-                              {c.tipo === 'Consulta Médica' ? 'Recorrência' : c.tipo}
+                              {normalizeConsultationTipo(c.tipo, patient.k)}
                             </StatusBadge>
                           </div>
                         </div>
@@ -1595,7 +2152,7 @@ export function NegotiationModal({
                         <StatusBadge tone="ok">Pagamento confirmado</StatusBadge>
                       </div>
                       <span className="inline-block text-[11px] font-semibold text-violet-600 dark:text-violet-300">
-                        {patient.tipo === 'Primeira' ? 'Novo Lead' : 'Recorrência'}
+                        {normalizedConsultTipo === 'Primeira consulta' ? 'Novo Lead' : 'Recorrência'}
                       </span>
                       <div className="space-y-1">
                         <span className="text-[11px] text-[var(--muted)] block">Valor total</span>
@@ -2349,7 +2906,7 @@ export function NegotiationModal({
                       Uso prévio de Cannabis medicinal
                     </span>
                     <strong className="text-xs">
-                      {patient.tipo === 'Recorrência' ? 'Sim · Em acompanhamento' : 'Não · Primeira avaliação'}
+                      {normalizedConsultTipo === 'Recorrência' ? 'Sim · Em acompanhamento' : 'Não · Primeira avaliação'}
                     </strong>
                   </div>
                   <div>

@@ -1003,7 +1003,6 @@ export default function App() {
         if (form.mode === 'new') {
           return {
             ...p,
-            tipo: form.motivo,
             sol: {
               tipo: form.motivo,
               medico: form.medico,
@@ -1049,7 +1048,6 @@ export default function App() {
         }
         return {
           ...p,
-          tipo: form.motivo,
           msgs: extraMsgs,
           sol: {
             ...existing,

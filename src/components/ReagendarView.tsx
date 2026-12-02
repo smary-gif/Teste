@@ -11,7 +11,13 @@ import {
 } from 'lucide-react';
 import { MEDS } from '../data/defaults';
 import type { ConsultationRow, PatientCase } from '../types';
-import { norm } from '../utils/helpers';
+import {
+  addMinutesToNow,
+  formatShortWeekdayDateBr,
+  getTodayMeta,
+  norm,
+  parseConsultationDateTime,
+} from '../utils/helpers';
 import { getDoctorSlotsForDate } from './ConsultationModals';
 
 export type ReagendarOrigin = 'Pedido do paciente' | 'Horário fechado';
@@ -45,15 +51,63 @@ interface ReagendarViewProps {
   onToast: (msg: string) => void;
 }
 
+function formatRelativeTimeBadge(dataStr: string, horaStr: string, now: Date): string {
+  const dt = parseConsultationDateTime(dataStr, horaStr);
+  if (!dt) return `às ${horaStr}`;
+  const diffMin = Math.round((dt.getTime() - now.getTime()) / 60_000);
+  if (diffMin > 0 && diffMin < 120) {
+    if (diffMin < 60) return `em ${diffMin} min`;
+    const h = Math.floor(diffMin / 60);
+    const m = diffMin % 60;
+    return m > 0 ? `em ${h}h ${m}min` : `em ${h}h`;
+  }
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dtStart = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
+  const diffDays = Math.round((dtStart - todayStart) / 86_400_000);
+  if (diffDays === 0) return `hoje às ${horaStr}`;
+  if (diffDays === 1) return `amanhã às ${horaStr}`;
+  if (diffDays > 1) return `${formatShortWeekdayDateBr(dt).split(',')[0]} às ${horaStr}`;
+  return `ontem às ${horaStr}`;
+}
+
 function buildInitialQueue(
   patients: PatientCase[],
   consultations: ConsultationRow[]
 ): ReagendarQueueItem[] {
+  const now = new Date();
   const reagPatients = patients.filter(
     (p) => p.key === 'reagendamento' || p.status === 'Reagendada'
   );
-  const firstPatient = reagPatients[0] || patients[0] || null;
-  const secondPatient = reagPatients[1] || patients[1] || firstPatient;
+  const urgentPatient =
+    reagPatients.find((p) => {
+      const dt = parseConsultationDateTime(p.data, p.hora);
+      if (!dt) return false;
+      const diff = (dt.getTime() - now.getTime()) / 60_000;
+      return diff > 0 && diff < 120;
+    }) ||
+    reagPatients[1] ||
+    reagPatients[0] ||
+    patients[0] ||
+    null;
+
+  const urgentDt = urgentPatient
+    ? parseConsultationDateTime(urgentPatient.data, urgentPatient.hora)
+    : null;
+  const fallbackUrgent = addMinutesToNow(57, now);
+  const urgentScheduleLabel = urgentPatient && urgentDt
+    ? `${formatShortWeekdayDateBr(urgentDt)} às ${urgentPatient.hora}`
+    : fallbackUrgent.shortWeekdayLabel;
+  const urgentTimeBadge = urgentPatient && urgentDt
+    ? formatRelativeTimeBadge(urgentPatient.data, urgentPatient.hora, now)
+    : 'em 57 min';
+
+  const tomorrowDate = new Date(now);
+  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+  const inTwoDaysDate = new Date(now);
+  inTwoDaysDate.setDate(inTwoDaysDate.getDate() + 2);
+  const tomShort = formatShortWeekdayDateBr(tomorrowDate);
+  const day2Short = formatShortWeekdayDateBr(inTwoDaysDate);
+  const day2Weekday = day2Short.split(',')[0];
 
   const extraSeeds: Array<{
     patientName: string;
@@ -61,58 +115,62 @@ function buildInitialQueue(
     scheduleLabel: string;
     doctorName: string;
     origin: ReagendarOrigin;
+    linkedPatient?: PatientCase;
   }> = [
     {
       patientName: 'Maria Jose de Lira Dias',
       timeBadge: 'amanhã às 11:00',
-      scheduleLabel: 'dom, 29/11 às 11:00',
-      doctorName: 'Dr João Lombardi',
+      scheduleLabel: `${tomShort} às 11:00`,
+      doctorName: MEDS[3] || 'Dr. Otávio Linhares',
       origin: 'Horário fechado',
+      linkedPatient: reagPatients[14] || reagPatients[0],
     },
     {
       patientName: 'Carlos Eduardo Mendonça',
       timeBadge: 'amanhã às 14:20',
-      scheduleLabel: 'dom, 29/11 às 14:20',
+      scheduleLabel: `${tomShort} às 14:20`,
       doctorName: MEDS[1] || 'Dr. Marcos Albuquerque',
       origin: 'Horário fechado',
+      linkedPatient: reagPatients[15] || reagPatients[2],
     },
     {
       patientName: 'Fernanda Beatriz Nogueira',
-      timeBadge: 'seg às 09:40',
-      scheduleLabel: 'seg, 30/11 às 09:40',
+      timeBadge: `${day2Weekday} às 09:40`,
+      scheduleLabel: `${day2Short} às 09:40`,
       doctorName: MEDS[0] || 'Dra. Helena Vasconcelos',
       origin: 'Pedido do paciente',
+      linkedPatient: reagPatients[3],
     },
     {
       patientName: 'Rafael Henrique Costa',
-      timeBadge: 'seg às 15:00',
-      scheduleLabel: 'seg, 30/11 às 15:00',
+      timeBadge: `${day2Weekday} às 15:00`,
+      scheduleLabel: `${day2Short} às 15:00`,
       doctorName: MEDS[2] || 'Dra. Paula Rezende',
       origin: 'Horário fechado',
+      linkedPatient: reagPatients[10],
     },
   ];
 
   const items: ReagendarQueueItem[] = [
     {
       id: 'reag_urgent_1',
-      patientId: firstPatient?.id || null,
+      patientId: urgentPatient?.id || null,
       bucket: '2h',
-      timeBadge: 'em 57 min',
-      patientName: 'Camila Pereira de Farias Monteiro',
+      timeBadge: urgentTimeBadge,
+      patientName: urgentPatient?.nome || 'Camila Pereira de Farias Monteiro',
       origin: 'Pedido do paciente',
-      scheduleLabel: 'sáb, 28/11 às 19:00',
-      doctorName: 'Isadora Almeida Ferreira',
+      scheduleLabel: urgentScheduleLabel,
+      doctorName: urgentPatient?.medico || MEDS[0] || 'Dra. Helena Vasconcelos',
       status: 'A contatar',
       createdOrder: 1,
     },
   ];
 
   extraSeeds.forEach((seed, idx) => {
-    const matchedPatient = reagPatients[idx];
     const matchedConsult = consultations[idx];
     items.push({
       id: `reag_next_${idx + 1}`,
-      patientId: matchedPatient?.id || matchedConsult?.pid || secondPatient?.id || null,
+      patientId: seed.linkedPatient?.id || matchedConsult?.pid || null,
       consultationId: matchedConsult?.id,
       bucket: 'proximos',
       timeBadge: seed.timeBadge,
@@ -125,20 +183,37 @@ function buildInitialQueue(
     });
   });
 
-  reagPatients.slice(0, 4).forEach((p, idx) => {
-    items.push({
-      id: `reag_sim_${p.id}`,
-      patientId: p.id,
-      bucket: 'proximos',
-      timeBadge: `em ${idx + 2} dias às ${p.hora}`,
-      patientName: p.nome,
-      origin: idx % 2 === 0 ? 'Pedido do paciente' : 'Horário fechado',
-      scheduleLabel: `${p.data.replaceAll('-', '/')} às ${p.hora}`,
-      doctorName: p.medico,
-      status: 'A contatar',
-      createdOrder: 10 + idx,
+  reagPatients
+    .filter((p) => p.id !== urgentPatient?.id)
+    .slice(0, 4)
+    .forEach((p, idx) => {
+      const dt = parseConsultationDateTime(p.data, p.hora);
+      const diffMin = dt ? Math.round((dt.getTime() - now.getTime()) / 60_000) : 200;
+      const bucket: ReagendarQueueItem['bucket'] =
+        diffMin > 0 && diffMin < 120
+          ? '2h'
+          : dt &&
+              dt.getFullYear() === now.getFullYear() &&
+              dt.getMonth() === now.getMonth() &&
+              dt.getDate() === now.getDate() &&
+              diffMin >= 120
+            ? 'hoje'
+            : 'proximos';
+      items.push({
+        id: `reag_sim_${p.id}`,
+        patientId: p.id,
+        bucket,
+        timeBadge: formatRelativeTimeBadge(p.data, p.hora, now),
+        patientName: p.nome,
+        origin: idx % 2 === 0 ? 'Pedido do paciente' : 'Horário fechado',
+        scheduleLabel: dt
+          ? `${formatShortWeekdayDateBr(dt)} às ${p.hora}`
+          : `${p.data.replaceAll('-', '/')} às ${p.hora}`,
+        doctorName: p.medico,
+        status: 'A contatar',
+        createdOrder: 10 + idx,
+      });
     });
-  });
 
   return items;
 }
@@ -152,6 +227,7 @@ export function ReagendarView({
   onUpdateConsultation,
   onToast,
 }: ReagendarViewProps) {
+  const { todayKey, todayBr } = getTodayMeta();
   const [items, setItems] = useState<ReagendarQueueItem[]>(() =>
     buildInitialQueue(patients, consultations)
   );
@@ -166,7 +242,7 @@ export function ReagendarView({
   const [openCallId, setOpenCallId] = useState<string | null>(null);
   const [rescheduleItem, setRescheduleItem] = useState<ReagendarQueueItem | null>(null);
   const [reschedDoc, setReschedDoc] = useState<string>(MEDS[0]);
-  const [reschedDate, setReschedDate] = useState<string>('2026-11-30');
+  const [reschedDate, setReschedDate] = useState<string>(todayKey);
   const [reschedHora, setReschedHora] = useState<string>('10:00');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -240,7 +316,7 @@ export function ReagendarView({
       nome: item.patientName,
       medico: item.doctorName,
       hora: item.scheduleLabel.split('às ')[1] || base.hora,
-      data: '28-11-2026',
+      data: todayBr,
     };
   };
 
@@ -250,7 +326,7 @@ export function ReagendarView({
       return;
     }
     setReschedDoc(MEDS.includes(item.doctorName) ? item.doctorName : MEDS[0]);
-    setReschedDate('2026-11-30');
+    setReschedDate(todayKey);
     setReschedHora('10:00');
     setRescheduleItem(item);
   };

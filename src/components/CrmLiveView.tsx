@@ -344,10 +344,10 @@ export function CrmLiveView({
       if (doctorFilter !== 'Todos' && e.patient.medico !== doctorFilter) {
         return false;
       }
-      if (scopeFilter === 'primeira' && e.patient.tipo !== 'Primeira') {
+      if (scopeFilter === 'primeira' && !norm(e.patient.tipo).includes('primeir')) {
         return false;
       }
-      if (scopeFilter === 'recorrencia' && e.patient.tipo !== 'Recorrência') {
+      if (scopeFilter === 'recorrencia' && !norm(e.patient.tipo).includes('recorr')) {
         return false;
       }
       return true;

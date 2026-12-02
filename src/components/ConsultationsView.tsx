@@ -42,7 +42,14 @@ import {
 } from 'lucide-react';
 import { MEDS } from '../data/defaults';
 import type { AppView, ConsultationRow } from '../types';
-import { getTodayMeta, initials, norm, nowTime, pad } from '../utils/helpers';
+import {
+  getTodayMeta,
+  initials,
+  norm,
+  nowTime,
+  pad,
+  resolveEffectiveConsultationStatus,
+} from '../utils/helpers';
 import {
   buildConsultationLinks,
   CancelConsultationModal,
@@ -203,7 +210,7 @@ function getTipoDisplay(rowTipo: string): {
 }
 
 export function ConsultationsView({
-  rows,
+  rows: rawRows,
   chatTargets = [],
   onUpdateRow,
   onForwardToChat,
@@ -217,6 +224,14 @@ export function ConsultationsView({
   operatorName = 'Stephanye Mary',
   onToast,
 }: ConsultationsViewProps) {
+  const rows = useMemo(
+    () =>
+      rawRows.map((r) => ({
+        ...r,
+        status: resolveEffectiveConsultationStatus(r.status, r.dateKey || r.dataBr, r.hora),
+      })),
+    [rawRows]
+  );
   const { today, todayKey } = getTodayMeta();
   const [activeMenu, setActiveMenu] = useState<ConsultMenuKey>('todas');
   const [consultasOpen, setConsultasOpen] = useState(true);

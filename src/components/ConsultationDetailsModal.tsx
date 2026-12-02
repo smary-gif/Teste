@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 
 export interface ConsultationClinicalMeta {
+  hasClinicalRecord: boolean;
   hasReceita: boolean;
   motivoSemReceita: string;
   queixaPrincipal: string;
@@ -78,31 +79,35 @@ export function resolveConsultationClinicalMeta(params: {
     statusTone = 'amber';
   }
 
-  let hasReceita = true;
+  const hasClinicalRecord =
+    (stLower.includes('realiz') || stLower.includes('acontec')) &&
+    !stLower.includes('não') &&
+    !stLower.includes('nao');
+
+  let hasReceita = false;
   let motivoSemReceita = '';
 
-  if (stLower.includes('não realiz') || stLower.includes('cancel')) {
-    hasReceita = false;
-    motivoSemReceita = 'Consulta não realizada / cancelada — sem emissão de prescrição médica.';
-  } else if (stLower.includes('pend') || stLower.includes('aguard')) {
-    hasReceita = false;
-    motivoSemReceita = 'Aguardando realização da consulta médica para avaliação de prescrição.';
-  } else if (((numeric * 7 + statusLabel.length) % 3) === 0) {
-    hasReceita = false;
-    motivoSemReceita = MOTIVOS_SEM_PRESCRICAO[numeric % MOTIVOS_SEM_PRESCRICAO.length];
+  if (hasClinicalRecord) {
+    if (((numeric * 7 + statusLabel.length) % 3) === 0) {
+      hasReceita = false;
+      motivoSemReceita = MOTIVOS_SEM_PRESCRICAO[numeric % MOTIVOS_SEM_PRESCRICAO.length];
+    } else {
+      hasReceita = true;
+    }
   }
 
-  const queixaPrincipal = QUEIXAS[numeric % QUEIXAS.length];
+  const queixaPrincipal = hasClinicalRecord ? QUEIXAS[numeric % QUEIXAS.length] : '';
   const hda = HDAS[numeric % HDAS.length];
 
   return {
+    hasClinicalRecord,
     hasReceita,
     motivoSemReceita,
     queixaPrincipal,
-    hdaShort: hda.short,
-    hdaFull: hda.full,
-    historiaPregressa: hda.historia,
-    conduta: hda.conduta,
+    hdaShort: hasClinicalRecord ? hda.short : '',
+    hdaFull: hasClinicalRecord ? hda.full : '',
+    historiaPregressa: hasClinicalRecord ? hda.historia : '',
+    conduta: hasClinicalRecord ? hda.conduta : '',
     statusLabel,
     statusTone,
   };
@@ -243,43 +248,67 @@ export function ConsultationDetailsModal({
                   <strong className="block text-sm font-semibold text-[var(--ink)]">
                     Prontuário Médico
                   </strong>
-                  <div className="space-y-1 text-[var(--muted)] leading-relaxed">
-                    <p>
-                      <span className="font-semibold text-[var(--ink)]/80">#QUEIXA PRINCIPAL:</span>{' '}
-                      {meta.queixaPrincipal}
-                    </p>
-                    <p>
-                      <span className="font-semibold text-[var(--ink)]/80">#HDA:</span>{' '}
-                      {fullProntuario ? meta.hdaFull : meta.hdaShort}
-                    </p>
-                    {fullProntuario && (
-                      <>
+                  {meta.hasClinicalRecord ? (
+                    <>
+                      <div className="space-y-1 text-[var(--muted)] leading-relaxed">
                         <p>
                           <span className="font-semibold text-[var(--ink)]/80">
-                            #HISTÓRIA PATOLÓGICA:
+                            #QUEIXA PRINCIPAL:
                           </span>{' '}
-                          {meta.historiaPregressa}
+                          {meta.queixaPrincipal}
                         </p>
                         <p>
-                          <span className="font-semibold text-[var(--ink)]/80">#CONDUTA:</span>{' '}
-                          {meta.conduta}
+                          <span className="font-semibold text-[var(--ink)]/80">#HDA:</span>{' '}
+                          {fullProntuario ? meta.hdaFull : meta.hdaShort}
                         </p>
-                      </>
-                    )}
-                  </div>
-                  <div className="pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setFullProntuario((v) => !v)}
-                      className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-bold text-[var(--ink)] hover:border-[var(--accent)] shadow-2xs"
-                    >
-                      {fullProntuario ? 'Ocultar prontuário completo' : 'Ver prontuário completo'}
-                    </button>
-                  </div>
+                        {fullProntuario && (
+                          <>
+                            <p>
+                              <span className="font-semibold text-[var(--ink)]/80">
+                                #HISTÓRIA PATOLÓGICA:
+                              </span>{' '}
+                              {meta.historiaPregressa}
+                            </p>
+                            <p>
+                              <span className="font-semibold text-[var(--ink)]/80">#CONDUTA:</span>{' '}
+                              {meta.conduta}
+                            </p>
+                          </>
+                        )}
+                      </div>
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setFullProntuario((v) => !v)}
+                          className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-bold text-[var(--ink)] hover:border-[var(--accent)] shadow-2xs"
+                        >
+                          {fullProntuario ? 'Ocultar prontuário completo' : 'Ver prontuário completo'}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="space-y-1 text-[var(--muted)] leading-relaxed">
+                      <p>
+                        <span className="font-semibold text-[var(--ink)]/70">
+                          #QUEIXA PRINCIPAL:
+                        </span>{' '}
+                        <span className="italic">—</span>
+                      </p>
+                      <p>
+                        <span className="font-semibold text-[var(--ink)]/70">#HDA:</span>{' '}
+                        <span className="italic">—</span>
+                      </p>
+                      <p className="text-[11px] text-[var(--muted)] pt-1">
+                        {meta.statusLabel === 'Não aconteceu' || meta.statusLabel === 'Cancelada'
+                          ? 'Sem registro clínico — consulta não foi realizada.'
+                          : 'Em branco — ainda não houve atendimento para esta consulta.'}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
-                {/* Box 2: Motivo sem prescrição (ONLY when consulta é sem receita e em Todas as consultas) */}
-                {showPrescriptionInfo && !meta.hasReceita && (
+                {/* Box 2: Motivo sem prescrição (ONLY when consulta realizada é sem receita) */}
+                {showPrescriptionInfo && meta.hasClinicalRecord && !meta.hasReceita && (
                   <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)]/75 p-4 space-y-1.5 text-xs">
                     <strong className="block text-sm font-semibold text-[var(--ink)]">
                       Motivo sem prescrição
@@ -293,7 +322,9 @@ export function ConsultationDetailsModal({
                     <strong className="block text-[var(--accent)]">Resumo da Anamnese</strong>
                     <p className="text-[var(--ink)] leading-relaxed">
                       {anamneseSummary ||
-                        `Anamnese vinculada a ${paciente} (${displayNum}): queixa de ${meta.queixaPrincipal}; histórico clínico validado antes da consulta.`}
+                        (meta.queixaPrincipal
+                          ? `Anamnese vinculada a ${paciente} (${displayNum}): queixa de ${meta.queixaPrincipal}; histórico clínico validado antes da consulta.`
+                          : `Anamnese pré-consulta vinculada a ${paciente} (${displayNum}).`)}
                     </p>
                   </div>
                 )}

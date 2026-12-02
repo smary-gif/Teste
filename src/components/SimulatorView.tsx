@@ -83,6 +83,7 @@ import {
   isConversationClosed,
   isOperatorClosingMessage,
   isPatientClosingReply,
+  norm,
   normCmd,
   nowTime,
   shortDept,
@@ -296,8 +297,8 @@ export function SimulatorView({
       if (tagFilter === 'Críticos (Trainee)' && !p.critico) return false;
       if (tagFilter === 'Reclame Aqui' && p.origem !== 'Reclame Aqui') return false;
       if (tagFilter === 'Reciclagem (Difícil)' && p.nivel !== 'Avançado (Reciclagem)') return false;
-      if (tagFilter === 'Primeira vez' && p.tipo !== 'Primeira') return false;
-      if (tagFilter === 'Recorrência' && p.tipo !== 'Recorrência') return false;
+      if (tagFilter === 'Primeira vez' && !norm(p.tipo).includes('primeir')) return false;
+      if (tagFilter === 'Recorrência' && !norm(p.tipo).includes('recorr')) return false;
       if (tagFilter === 'Solicitação' && p.key !== 'solicitacoes') return false;
       if (tagFilter === 'Médicos' && !p.isMed) return false;
       if (quickIconFilter === 'unread' && !p.unread) return false;

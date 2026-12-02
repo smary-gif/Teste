@@ -16,12 +16,15 @@ import type {
   TrilhaStage,
 } from '../types';
 import {
+  addMinutesToNow,
   deptKey,
   fillTemplate,
   getTodayMeta,
   norm,
+  normalizeConsultationTipo,
   nowTime,
   pad,
+  resolveEffectiveConsultationStatus,
 } from '../utils/helpers';
 
 export const TRAIN_DEPTS = [
@@ -1141,18 +1144,20 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
   reagendamento: [
     {
       tipo: 'Reagendamento no prazo (Antes de 2h)',
-      desc: 'Consulta marcada para as 14:00 e paciente solicita reagendamento antes do prazo limite de 2h de antecedência (ex.: com mais de 3h de antecedência) -> reagendamento padrão sem custo.',
-      first: 'Oi! Tenho consulta hoje às 14:00, ainda faltam mais de 3 horas — consigo remarcar para outro horário sem custo?',
+      desc: 'Paciente solicita reagendamento antes do prazo limite de 2h de antecedência (com mais de 3h de antecedência) -> reagendamento padrão sem custo.',
+      first:
+        'Oi! Tenho consulta marcada às {hora} (ainda faltam mais de 3 horas) — consigo remarcar para outro horário sem custo?',
       replies: [
-        'Que bom que pedi antes das 2 horas de antecedência! Pode verificar disponibilidade hoje às 18:30 ou outro dia?',
+        'Que bom que pedi antes das 2 horas de antecedência! Pode verificar disponibilidade para outro horário ou outro dia?',
         'Perfeito, entendi a regra das 2h e os 5 min de tolerância. Muito obrigado!',
       ],
     },
     {
       critico: true,
       tipo: 'Solicitação < 2h · Configura Falta',
-      desc: 'CASO CRÍTICO: Consulta é hoje às 14:30 e paciente solicita reagendamento depois do prazo de 2h (faltando apenas 1h15). Pela regra oficial, solicitação com menos de 2h configura FALTA e aplica /devido.',
-      first: 'Oi, minha consulta é daqui a 1h15 (às 14:30) e surgiu um compromisso agora. Quero remarcar sem pagar de novo!',
+      desc: 'CASO CRÍTICO: Consulta é hoje às {hora} e paciente solicita reagendamento depois do prazo de 2h (faltando apenas 1h15). Pela regra oficial, solicitação com menos de 2h configura FALTA e aplica /devido.',
+      first:
+        'Oi, minha consulta é daqui a 1h15 (às {hora}) e surgiu um compromisso agora. Quero remarcar sem pagar de novo!',
       replies: [
         'Como assim pedir depois das 2h antes já configura falta? Não dá para reagendar de graça?',
         'Entendi a regra: tem que solicitar antes das 2 horas de antecedência, e abaixo de 2h configura falta exigindo o /devido.',
@@ -1165,7 +1170,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       critico: true,
       desc: 'CASO CRÍTICO: Paciente postou no Reclame Aqui reclamando da cobrança de nova consulta (/devido) após pedir reagendamento depois do limite de 2h (configurando falta).',
       first:
-        'Vou atualizar minha reclamação no Reclame Aqui agora! Me cobraram outra consulta no /devido dizendo que deu falta, só porque avisei faltando 1h20 para a consulta!',
+        'Vou atualizar minha reclamação no Reclame Aqui agora! Minha consulta era às {hora} e me cobraram outra consulta no /devido dizendo que deu falta, só porque avisei faltando 1h20!',
       replies: [
         'Quero que provem por que estão cobrando se eu avisei antes da consulta começar!',
         'Entendi que o prazo mínimo para remarcar sem custo é antes das 2h de antecedência; após isso configura falta pela reserva da agenda do médico.',
@@ -1174,8 +1179,9 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
     },
     {
       tipo: 'Reagendamento antes de 2h · Data futura',
-      desc: 'Solicita troca dentro do prazo (antes das 2h de antecedência, faltam 4 horas para a consulta de 15:30) para daqui a 5 dias com o mesmo médico.',
-      first: 'Preciso trocar minha consulta de hoje das 15:30 (ainda faltam 4 horas, estou antes do prazo de 2h) para a semana que vem com o mesmo médico.',
+      desc: 'Solicita troca dentro do prazo (antes das 2h de antecedência, faltam 4 horas para a consulta) para daqui a 5 dias com o mesmo médico.',
+      first:
+        'Preciso trocar minha consulta das {hora} (ainda faltam 4 horas, estou antes do prazo de 2h) para a semana que vem com o mesmo médico.',
       replies: [
         'Pode ser terça às 10h? Ou precisa solicitar liberação da agenda?',
         'Entendi que a agenda abre só no dia e vocês vão pedir abertura à liderança. Obrigada!',
@@ -1201,16 +1207,17 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
     {
       tipo: 'Erro técnico dentro dos 5 min',
       desc: 'Paciente tentou acessar no horário exato, mandou print dentro dos 5 minutos mostrando erro da plataforma e pede reagendamento isento.',
-      first: 'Tentei entrar às 14:00 em ponto, tirei print às 14:02 mostrando erro de servidor na sala e agora fui marcado como falta! Quero isenção.',
+      first:
+        'Tentei entrar às {hora} em ponto, tirei print dois minutos depois mostrando erro de servidor na sala e agora fui marcado como falta! Quero isenção.',
       replies: [
-        'Mandei o print aqui no chat mostrando o horário 14:02. Isso garante a isenção para reagendar sem custo?',
+        'Mandei o print aqui no chat mostrando o horário certinho dentro dos 5 minutos. Isso garante a isenção para reagendar sem custo?',
         'Perfeito, agradeço por registrar na nota interna e já remarcar sem cobrança!',
       ],
     },
     {
       tipo: 'Médico atrasou e paciente saiu',
       desc: 'Médico atrasou mais de 10 minutos, paciente teve outro compromisso e pede reagendamento sem custo em outra data.',
-      first: 'Esperei o médico por 12 minutos na sala e precisei sair para trabalhar. Quero remarcar para amanhã sem pagar de novo!',
+      first: 'Esperei o médico por 12 minutos na sala das {hora} e precisei sair para trabalhar. Quero remarcar para amanhã sem pagar de novo!',
       replies: [
         'Vocês conseguem confirmar no sistema que eu estava na sala e o médico atrasou?',
         'Ótimo, obrigado pelo reagendamento sem custo!',
@@ -1232,7 +1239,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       tipo: 'Exceção < 1h · Atestado hospitalar',
       desc: 'CASO CRÍTICO: Paciente envia foto de atestado de pronto-socorro faltando 35 min para consulta e pede análise de exceção sem taxa.',
       first:
-        'Estou no pronto-socorro agora (consulta daqui 35 min)! Tenho a declaração médica com horário aqui — consigo exceção sem pagar de novo?',
+        'Estou no pronto-socorro agora (consulta às {hora}, daqui 35 min)! Tenho a declaração médica com horário aqui — consigo exceção sem pagar de novo?',
       replies: [
         'Mando a foto da declaração aqui. Abaixo de 1h vocês precisam acionar a coordenação/liderança para aprovar a isenção?',
         'Obrigado por registrar na nota interna e subir para análise de exceção!',
@@ -1243,7 +1250,7 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       tipo: 'Data futura 10d (Liderança)',
       desc: 'CASO CRÍTICO: Paciente quer reagendar com 3h de antecedência, mas exige data fixa daqui a 10 dias e não aceita regra da agenda Hoje.',
       first:
-        'Ainda faltam 3 horas pra minha consulta, quero remarcar mas SÓ posso no dia 22 do mês que vem às 09:30. Já deixa confirmado agora!',
+        'Ainda faltam 3 horas pra minha consulta das {hora}, quero remarcar mas SÓ posso no dia 22 do mês que vem às 09:30. Já deixa confirmado agora!',
       replies: [
         'Como assim a agenda padrão libera só Hoje e data futura depende de solicitação de abertura à Liderança?',
         'Tudo bem, segue meu nome {$nome}, CPF 000.111.222-33 e e-mail {$email} para pedirem abertura à Liderança.',
@@ -1266,9 +1273,9 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
       tipo: 'Pagou /devido não compensado',
       desc: 'CASO CRÍTICO: Paciente pagou taxa de reagendamento (/devido) via Pix há 15 min, ainda não compensou no ERP e quer entrar na sala de daqui 20 min.',
       first:
-        'Já paguei a taxa do /devido que vocês mandaram! Quero o link da consulta das 15:30 porque já mandei o Pix aqui!',
+        'Já paguei a taxa do /devido que vocês mandaram! Quero o link da consulta das {hora} porque já mandei o Pix aqui!',
       replies: [
-        'Mas se demorar mais 15 minutos vai fechar o horário das 15:30! Não dá para liberar com o comprovante?',
+        'Mas se demorar mais 15 minutos vai fechar o horário das {hora}! Não dá para liberar com o comprovante?',
         'Entendi que só após compensação no sistema/Negociação vocês concluem o agendamento e enviam para Confirmação/Consulta Médica.',
       ],
     },
@@ -2193,14 +2200,59 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
       const k = di * 40 + i;
       const b = makePerson(k);
       const sc = pool[i % pool.length];
-      const mins =
-        d.key === 'andamento'
-          ? 14 * 60 + i * 20
-          : d.key === 'reagendamento'
-            ? 14 * 60 + i * 30
+      let hora = '';
+      let dataStr = todayBr;
+
+      if (d.key === 'reagendamento') {
+        const reagOffsets: Record<number, number> = {
+          0: 195, // 3h15 ahead (> 2h)
+          1: 75, // 1h15 ahead (< 2h, configura falta)
+          2: 80, // 1h20 ahead (< 2h, Reclame Aqui)
+          3: 240, // 4h ahead (> 2h)
+          4: -1440, // ontem
+          5: -90, // retorno perdido hoje mais cedo
+          6: -65, // erro tecnico dentro dos 5 min
+          7: -75, // medico atrasou hoje mais cedo
+          8: -95, // falta retorno hoje mais cedo
+          9: 35, // excecao < 1h
+          10: 180, // 3h ahead
+          11: 210, // Reclame Aqui promessa
+          12: 20, // /devido em 20 min
+        };
+        const offsetMin = reagOffsets[i] ?? 150 + i * 20;
+        const slot = addMinutesToNow(offsetMin);
+        hora = slot.hora;
+        dataStr = slot.dataBr;
+      } else {
+        const mins =
+          d.key === 'andamento'
+            ? 14 * 60 + i * 20
             : 8 * 60 + 10 + i * 25;
-      let hora = `${pad(Math.floor(mins / 60) % 24)}:${pad(mins % 60)}`;
-      if (d.key === 'confirmacao' && i === 6) hora = '17:00';
+        hora = `${pad(Math.floor(mins / 60) % 24)}:${pad(mins % 60)}`;
+        if (d.key === 'confirmacao' && i === 6) hora = '17:00';
+      }
+
+      const inferredTipo = normalizeConsultationTipo(
+        /novo lead|primeira consulta|primeira vez/i.test(`${sc.tipo || ''} ${sc.desc}`)
+          ? 'Primeira consulta'
+          : /recorrente|retorno|recorrência/i.test(`${sc.tipo || ''} ${sc.desc}`)
+            ? 'Recorrência'
+            : TIPOS_CONSULTA[k % TIPOS_CONSULTA.length],
+        k
+      );
+
+      const isMissedReag =
+        d.key === 'reagendamento' && (i === 4 || i === 5 || i === 6 || i === 7 || i === 8);
+      const rawStatus =
+        d.key === 'agendamento'
+          ? 'Aguardando agendamento'
+          : isMissedReag
+            ? 'Não realizada'
+            : 'Pendente';
+      const initialStatus =
+        d.key === 'agendamento'
+          ? rawStatus
+          : resolveEffectiveConsultationStatus(rawStatus, dataStr, hora);
 
       const p: PatientCase = {
         ...b,
@@ -2209,13 +2261,13 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
         dept: d.key === 'solicitacoes' ? 'Chat geral' : d.nome,
         k,
         hora: d.key === 'agendamento' ? 'Sem agendamento' : hora,
-        data: d.key === 'agendamento' ? 'Aguardando agendamento' : todayBr,
-        tipo: sc.tipo || TIPOS_CONSULTA[k % TIPOS_CONSULTA.length],
+        data: d.key === 'agendamento' ? 'Aguardando agendamento' : dataStr,
+        tipo: inferredTipo,
         origem: sc.origem || 'WhatsApp',
         nivel: sc.nivel || 'Trainee',
         critico: Boolean(sc.critico),
-        status: d.key === 'agendamento' ? 'Aguardando agendamento' : 'Pendente',
-        crm: sc.crm || null,
+        status: initialStatus,
+        crm: sc.crm || (isMissedReag ? 'Faltou' : null),
         atend: 'Em Atendimento',
         fase: 'agendado',
         ev: 0,
@@ -2232,7 +2284,7 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
       if (d.key === 'medicos') {
         p.isMed = true;
         p.nome = `${k % 2 ? 'Dra. ' : 'Dr. '}${b.nome}`;
-        p.tipo = sc.tipo || 'Médico(a)';
+        p.tipo = 'Médico(a)';
       }
 
       if (p.key === 'confirmacao') {
@@ -2356,7 +2408,7 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
         p.hora = i === 2 ? '18:12' : '18:09';
         p.unread = true;
       } else if (sc.first) {
-        p.msgs.push({ id: nextId(), from: 'pac', text: sc.first, t: nowTime() });
+        p.msgs.push({ id: nextId(), from: 'pac', text: fillTemplate(sc.first, p), t: nowTime() });
         if (i === 1 || i === 4) {
           p.unread = true;
         } else if (i === 2 || i === 5) {
@@ -2375,7 +2427,7 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
       }
 
       if (d.key === 'solicitacoes' || (d.key === 'reciclagem_hard' && (i === 1 || i === 4 || i === 7 || i === 8))) {
-        p.tipo = sc.tipo || 'Dúvida';
+        const solMotivoRaw = sc.tipo || 'Dúvida';
         const stMap: Record<number, 'medico' | 'concluido' | 'intervencao' | 'pendente' | 'atraso'> = {
           1: d.key === 'reciclagem_hard' ? 'intervencao' : 'atraso',
           2: 'medico',
@@ -2390,9 +2442,10 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
         };
         const st = stMap[i];
         if (st) {
-          const isCpfExample = /cpf|alterar/i.test(p.tipo) || (d.key === 'solicitacoes' && i === 6);
+          const isCpfExample = /cpf|alterar/i.test(solMotivoRaw) || (d.key === 'solicitacoes' && i === 6);
+          const solMotivo = isCpfExample && d.key === 'solicitacoes' && i === 6 ? 'Incluir CPF' : solMotivoRaw;
           p.sol = {
-            tipo: isCpfExample && d.key === 'solicitacoes' && i === 6 ? 'Incluir CPF' : p.tipo,
+            tipo: solMotivo,
             medico: p.medico,
             st,
             urg: Boolean(p.critico) || i === 1 || i === 4 || i === 7 || i === 8 || p.origem === 'Reclame Aqui',
@@ -2412,7 +2465,7 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
           p.msgs.push({
             id: nextId(),
             from: 'evt',
-            text: `Solicitação criada: ${p.tipo}`,
+            text: `Solicitação criada: ${solMotivo}`,
             t: nowTime(),
           });
         }
@@ -2436,6 +2489,7 @@ export function generateConsultations(patients: PatientCase[]): ConsultationRow[
   patients
     .filter((p) => p.id.startsWith('confirmacao') || (p.key === 'andamento' && p.id.startsWith('confirmacao')))
     .forEach((p) => {
+      const rawSt = p.id === 'confirmacao6' || p.k % 3 === 0 ? 'Pendente' : 'Confirmada';
       rows.push({
         id: `r${p.id}`,
         pid: p.id,
@@ -2446,7 +2500,7 @@ export function generateConsultations(patients: PatientCase[]): ConsultationRow[
         dataBr: todaySl,
         hora: p.hora,
         tipo: (p.tipo || 'Primeira consulta').replace(' consulta', ''),
-        status: p.id === 'confirmacao6' || p.k % 3 === 0 ? 'Pendente' : 'Confirmada',
+        status: resolveEffectiveConsultationStatus(rawSt, todayKey, p.hora),
         anamnese: p.k % 4 !== 1,
       });
     });
@@ -2460,12 +2514,13 @@ export function generateConsultations(patients: PatientCase[]): ConsultationRow[
     const mins = 8 * 60 + ((j * 35) % (12 * 60));
     let hora = `${pad(Math.floor(mins / 60))}:${pad(mins % 60)}`;
     if (key === todayKey && hora >= '16:55' && hora <= '17:05') hora = '18:20';
-    const status =
+    const rawStatus =
       off < 0
         ? j % 5 === 0
           ? 'Não realizada'
           : 'Realizada'
         : ['Confirmada', 'Confirmada', 'Pendente', 'Reagendada'][j % 4];
+    const status = resolveEffectiveConsultationStatus(rawStatus, key, hora);
     rows.push({
       id: `f${j}`,
       pid: null,
