@@ -440,12 +440,15 @@ async function startServer() {
         ? 'Você interpreta um PACIENTE FICTÍCIO exigente com reclamação aberta ou iminente no Reclame Aqui, cobrando solução concreta, prazos reais e postura firme no atendimento pelo WhatsApp.'
         : 'Você interpreta um PACIENTE FICTÍCIO de uma clínica de telemedicina, conversando pelo WhatsApp com a equipe de atendimento.';
 
+    const nfNonInsistenceRule =
+      '\nREGRA DE NOTA FISCAL: Se a atendente explicar que o médico emite uma Nota Fiscal de R$ 45,00 e a ClickCannabis emite uma Nota Fiscal de R$ 5,00, NÃO insista nem conteste; aceite imediatamente com educação e envie seus dados cadastrais (Nome, CPF, E-mail, Endereço e CEP) ou agradeça encerrando.';
+
     const extraBehavioral =
-      patient.nivel === 'Avançado (Reciclagem)'
-        ? '\nNível do caso: DIFÍCIL (Reciclagem de veteranas) — questione regras de prazo, exceções, Split NF ou solicitações até a atendente explicar o protocolo oficial completo com clareza.'
+      (patient.nivel === 'Avançado (Reciclagem)'
+        ? '\nNível do caso: DIFÍCIL (Reciclagem de veteranas) — questione regras de prazo, exceções ou solicitações até a atendente explicar o protocolo oficial completo com clareza.'
         : patient.origem === 'Reclame Aqui'
           ? '\nCanal/Origem: RECLAME AQUI — seja direto e firme; só acalme e aceite quando a atendente demonstrar que checou o histórico/sistema, explicou a regra com empatia e registrou encaminhamento real.'
-          : '';
+          : '') + nfNonInsistenceRule;
 
     const prompt = `${role} Isto é um treinamento corporativo de atendentes (do nível básico ao avançado). Escreva SOMENTE a próxima mensagem ${
       patient.isMed ? 'do(a) médico(a)' : 'do paciente'

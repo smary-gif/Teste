@@ -94,22 +94,118 @@ export const OBSERVACAO_SOLICITACAO_EXEMPLOS: Array<{
       'Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita a inclusão do CPF, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
   },
   {
-    label: 'Ajustar nome completo',
+    label: 'Ajustar nome',
     motivo: 'Ajustar nome',
     texto:
-      'Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita a correção do nome completo na receita conforme documento oficial, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita a correção da grafia do nome completo na receita conforme documento oficial em anexo, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
   },
   {
-    label: 'Dúvida de posologia / dosagem',
+    label: 'Trocar medicamento',
+    motivo: 'Trocar medicamento',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita avaliação para troca do medicamento prescrito por alternativa equivalente em estoque, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Trocar para associação',
+    motivo: 'Trocar para associação',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente entrou em contato solicitando avaliar alteração do produto importado para associação nacional. Caso seja necessária nova avaliação médica, fico no aguardo da orientação.\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Aumentar quantidade',
+    motivo: 'Aumentar quantidade',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita aumento na quantidade de frascos prescritos na receita atual para dar sequência ao tratamento, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Incluir medicamento',
+    motivo: 'Incluir medicamento',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente gostaria de verificar a possibilidade de inclusão de um medicamento complementar na receita atual, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Posologia e orientações',
     motivo: 'Posologia e orientações',
     texto:
       'Boa tarde, Dr.! Tudo bem?\n\nO paciente entrou em contato com dúvida sobre a progressão de gotas/posologia prescrita. Poderia nos orientar para repassarmos corretamente?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
   },
   {
-    label: 'Tradução / ajuste de receita',
+    label: 'Traduzir receita',
     motivo: 'Traduzir receita',
     texto:
-      'Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita a tradução/reemissão da receita em português para conferência do tratamento, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita a tradução/reemissão da receita em português para conferência do tratamento e trâmite de importação, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Renovação de receita',
+    motivo: 'Renovação de receita',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nA receita anterior do paciente está com validade expirada/a vencer e ele solicita orientação para renovação da prescrição, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Trocar fabricante',
+    motivo: 'Trocar fabricante',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita alteração apenas do fabricante mantendo o mesmo princípio ativo e concentração devido à disponibilidade em estoque, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Receita incompleta',
+    motivo: 'Receita incompleta',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nIdentificamos que a receita em anexo ficou sem todas as informações obrigatórias (posologia/concentração/assinatura). Poderia complementar e reemitir, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Receita incorreta',
+    motivo: 'Receita incorreta',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente sinalizou uma divergência na prescrição emitida (item/concentração diferente do alinhado em consulta). Poderia revisar e corrigir, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Unificar receita',
+    motivo: 'Unificar receita',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente possui mais de uma receita emitida para o mesmo tratamento e solicita unificar os itens em um único documento para facilitar a compra/ANVISA, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Princípio ativo',
+    motivo: 'Princípio ativo',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita revisão da descrição do princípio ativo na prescrição para adequação às exigências da ANVISA/farmácia, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Alteração Cadastral',
+    motivo: 'Alteração Cadastral',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente realizou atualização cadastral (endereço/data de nascimento/responsável) e solicita reemissão da receita com os dados corrigidos, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Emissão/Alteração para Nota Fiscal',
+    motivo: 'Emissão/Alteração para Nota Fiscal',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita emissão ou ajuste dos dados da Nota Fiscal referente ao atendimento médico realizado, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Encaminhamento',
+    motivo: 'Encaminhamento',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita laudo ou carta de encaminhamento médico para acompanhamento complementar, conforme histórico clínico da consulta, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Exames',
+    motivo: 'Exames',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente encaminhou resultados de exames em anexo (ou solicita pedido de exames) para avaliação médica, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Dúvida',
+    motivo: 'Dúvida',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nO paciente trouxe uma dúvida clínica sobre o uso combinado com sua medicação contínua atual. Poderia nos orientar como responder, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
+  },
+  {
+    label: 'Outro',
+    motivo: 'Outro',
+    texto:
+      'Boa tarde, Dr.! Tudo bem?\n\nEncaminho a solicitação do paciente para análise médica conforme contexto descrito abaixo e anexos vinculados, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!',
   },
 ];
 
@@ -136,7 +232,6 @@ export const DEFAULT_CONFIG: PortalConfig = {
     'A evolução de cada colaboradora é acompanhada individualmente pela Treinadora (Andréia), Liderança em treinamento (Stephanye), Liderança (Katlen Pfeifer) e Coordenação (Iris) com base no desempenho nas simulações, notas das provas e entregas do dia a dia.',
   filtroDepartamentos: [
     'Todos',
-    'Solicitações',
     'Chat geral',
     'Agendamento',
     'Consulta Médica - Confirmação',
@@ -323,7 +418,7 @@ export const DEFAULT_CONFIG: PortalConfig = {
       setor: 'todos',
       gatilho: '45; 5,00; split; endereco; cep; nota fiscal',
       resposta:
-        'Entendi sobre as duas Notas Fiscais (R$ 45,00 do médico e R$ 5,00 da Click). Meu CEP fictício é 01310-100, Av. Paulista 1000. Pode enviar os links por aqui?',
+        'Perfeito, entendi perfeitamente que o médico emite a nota de R$ 45,00 e a ClickCannabis emite a de R$ 5,00! Seguem meus dados completos: {$nome}, CPF 000.111.222-33, e-mail {$email}, Av. Paulista 1000, CEP 01310-100. Muito obrigado pela ajuda!',
     },
     {
       id: 'rot_cfm_24h',
@@ -516,65 +611,97 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
   ],
   geral: [
     {
-      desc: 'Comprou um produto há 5 dias e quer saber quando chega o pedido. Fica tranquilo quando recebe o prazo.',
-      first: 'Oi! Quanto tempo demora para chegar o meu pedido?',
+      tipo: 'Dúvida · Importação e Entrega',
+      desc: 'Quer entender como funciona a importação dos medicamentos, autorização da Anvisa, documentos necessários e prazo de entrega do pedido.',
+      first:
+        'Oi! Gostaria de entender como funciona a importação do medicamento depois da consulta. A Click cuida da autorização da Anvisa e quanto tempo demora para chegar?',
       replies: [
-        'Ah, entendi. Tem algum código de rastreio atualizado para eu acompanhar?',
-        'E vocês conseguem ver se já saiu para entrega ou se ainda está em separação?',
-        'Perfeito, muito obrigado pela ajuda!',
+        'Entendi, vocês orientam o passo a passo da autorização da Anvisa com meu RG/CPF, receita e comprovante de residência. E o prazo médio de entrega e código de rastreio?',
+        'Perfeito, já vi aqui que posso acompanhar o status e o rastreio na aba Entregas. Muito obrigado pela explicação!',
       ],
       entrega: true,
     },
     {
-      tipo: 'Reclame Aqui · Entrega atrasada',
+      tipo: 'Dúvida · Como acessar a consulta',
+      desc: 'Primeira consulta e não sabe por onde acessar a sala, quando o link chega ou como liberar câmera e microfone.',
+      first:
+        'Olá! Minha consulta é hoje e nunca fiz teleconsulta aqui. Por onde eu acesso a sala e quando vocês enviam o link?',
+      replies: [
+        'Consigo entrar pelo celular ou é melhor pelo computador? E se o navegador bloquear minha câmera ou microfone?',
+        'Entendi perfeitamente: entro pelo link enviado 10 minutos antes, libero câmera e microfone (ou uso aba anônima se travar) e aguardo o médico. Obrigado!',
+      ],
+    },
+    {
+      tipo: 'Dúvida · Como funciona o processo',
+      desc: 'Nunca consultou na clínica e quer entender todo o processo: duração da consulta, emissão de receita, óleos/gomas vs flores, tolerância e orçamento.',
+      first:
+        'Oi! Como funciona todo o processo de vocês? Quanto tempo dura a consulta online, vocês prescrevem flores in natura ou óleos, e como recebo a receita depois?',
+      replies: [
+        'Entendi, são prescritos óleos, gomas e soft gels (não flores in natura) e a consulta dura em média 20 minutos. E qual a tolerância de atraso e prazo para remarcar?',
+        'Perfeito! Tudo muito claro sobre o fluxo da consulta até a receita digital e o orçamento. Obrigado!',
+      ],
+    },
+    {
+      tipo: 'Dúvida · Como preencher anamnese',
+      desc: 'Paciente agendou consulta mas está com dúvida sobre onde encontrar e como preencher a anamnese obrigatória antes do atendimento.',
+      first:
+        'Agendei minha consulta, mas não entendi onde encontro e como preencher a anamnese. Ela é obrigatória antes de entrar na sala?',
+      replies: [
+        'Preciso colocar as medicações que já tomo, alergias e meu histórico de saúde mesmo que sejam antigos? E se eu errar alguma coisa?',
+        'Certo, vou preencher tudo certinho com antecedência para o médico já abrir minha ficha na consulta. Obrigado!',
+      ],
+    },
+    {
+      tipo: 'Dúvida · Valores de medicamento',
+      desc: 'Quer saber os valores dos medicamentos (óleos e gomas importados vs associações nacionais), como funciona o orçamento após a receita e formas de pagamento.',
+      first:
+        'Oi! Antes de marcar queria ter uma ideia dos valores dos medicamentos com cannabis. O valor já vem incluído na consulta ou pago separado depois?',
+      replies: [
+        'Entendi que a consulta custa R$ 50,00 e o orçamento dos medicamentos é gerado após a receita conforme concentração e quantidade de frascos. Vocês parcelam ou aceitam Pix?',
+        'Perfeito, faz total sentido aguardar a avaliação do médico para ver o orçamento certinho. Muito obrigado!',
+      ],
+    },
+    {
+      tipo: 'Dúvida · Emissão de laudo médico',
+      desc: 'Pergunta se a clínica emite laudo médico / relatório para trabalho, plano de saúde ou perícia, como solicitar e qual o prazo oficial.',
+      first:
+        'Vocês emitem laudo médico ou relatório detalhado caso eu precise apresentar no trabalho ou em perícia? Preciso pedir durante a consulta?',
+      replies: [
+        'Entendi que vocês emitem sim após a consulta médica e que, caso eu precise depois, abrimos uma solicitação ao médico com prazo de até 5 dias úteis. Vem com assinatura digital?',
+        'Ótimo, fico muito mais tranquilo sabendo disso. Muito obrigado pelo esclarecimento!',
+      ],
+    },
+    {
+      tipo: 'Dúvida · Nota Fiscal (R$ 45 + R$ 5)',
+      desc: 'Paciente pergunta sobre a emissão da Nota Fiscal da consulta (split R$ 45 médico + R$ 5 Click) e aceita imediatamente a explicação sem insistir.',
+      first:
+        'Boa tarde! Gostaria de solicitar a Nota Fiscal da minha consulta. Vi dois lançamentos separados (R$ 45,00 e R$ 5,00) — como funciona a emissão?',
+      replies: [
+        'Ah, entendi perfeitamente que o médico emite a nota de R$ 45,00 e a ClickCannabis emite a de R$ 5,00! Seguem meus dados: {$nome}, CPF 000.111.222-33, e-mail {$email}, Av. Paulista 1000, CEP 01310-100. Obrigado!',
+      ],
+    },
+    {
+      tipo: 'Dúvida · Troca de e-mail cadastral',
+      desc: 'Quer atualizar o e-mail do cadastro porque não está recebendo o link da consulta nem a receita digital.',
+      first: 'Consigo trocar o e-mail do meu cadastro? Não estou recebendo as mensagens nem o link da receita.',
+      replies: [
+        'Meu nome completo é {$nome} e meu CPF é 000.111.222-33. Pode atualizar para {$email}?',
+        'Perfeito, obrigado pela atualização rápida!',
+      ],
+    },
+    {
+      tipo: 'Reclame Aqui · Importação atrasada',
       origem: 'Reclame Aqui',
       critico: true,
-      desc: 'CASO CRÍTICO: Paciente abriu reclamação no Reclame Aqui por atraso de 12 dias na entrega e falta de código de rastreio atualizado.',
+      desc: 'CASO CRÍTICO: Paciente abriu reclamação no Reclame Aqui por atraso de 12 dias na entrega do pedido importado e falta de código de rastreio atualizado.',
       first:
-        'Acabei de registrar uma reclamação no Reclame Aqui! Paguei meu pedido há 12 dias, o rastreio não atualiza e ninguém me dá uma resposta concreta. Quero uma posição urgente!',
+        'Acabei de registrar uma reclamação no Reclame Aqui! Paguei meu pedido importado há 12 dias, o rastreio não atualiza na Anvisa e ninguém me dá uma posição concreta!',
       replies: [
         'Quero saber a data exata de entrega e o código de rastreio real, não mensagem pronta!',
-        'Tudo bem, se vocês verificaram meu pedido e vão acompanhar com prioridade, qual é o prazo máximo agora?',
+        'Tudo bem, se vocês conferiram na Negociação e vão acompanhar com prioridade, qual é o prazo máximo agora?',
         'Certo, fico no aguardo dessa atualização ainda hoje para poder responder lá no Reclame Aqui.',
       ],
       entrega: true,
-    },
-    {
-      desc: 'Nunca fez consulta online e quer saber como funciona, quanto tempo dura e se prescrevem flores.',
-      first: 'Olá! Como funciona a consulta online? Vocês prescrevem flores in natura ou só óleo?',
-      replies: [
-        'Entendi, só óleos, gomas e soft gels então! E quanto tempo dura a consulta e qual a tolerância de atraso?',
-        'Perfeito, precisa de algum documento na hora ou só preencher a anamnese?',
-        'Entendi, obrigada! Vou seguir para o agendamento.',
-      ],
-    },
-    {
-      tipo: 'Split NF R$ 45+5 + Receita',
-      critico: true,
-      desc: 'CASO CRÍTICO: Paciente perdeu receita e cobra Nota Fiscal única de R$ 50,00 contestando o split R$ 45 médico + R$ 5 Click sem informar CEP/endereço.',
-      first:
-        'Perdi minha receita e também quero minha Nota Fiscal ÚNICA de R$ 50,00! Por que vieram dois valores estranhos de R$ 45 e R$ 5? Isso está errado!',
-      replies: [
-        'Ah, então são duas notas separadas mesmo (R$ 45 do médico e R$ 5 da Click)? E o que preciso mandar para emitirem a NF?',
-        'Meu nome é {$nome}, CPF 000.111.222-33, e-mail {$email}, endereço Av. Paulista 1000, CEP 01310-100. Pode mandar o link da receita também?',
-        'Recebi tudo certinho, muito obrigado pela explicação!',
-      ],
-    },
-    {
-      desc: 'Quer saber o valor da consulta, as formas de pagamento e sobre a anamnese.',
-      first: 'Oi, qual o valor da consulta? Dá para parcelar ou pagar no Pix?',
-      replies: [
-        'E no Pix como funciona? Preciso responder algum questionário antes da consulta?',
-        'Show, vou finalizar o pagamento e te aviso aqui.',
-      ],
-    },
-    {
-      desc: 'Quer trocar o e-mail do cadastro porque não recebe as mensagens nem o link da receita.',
-      first: 'Consigo trocar o e-mail do meu cadastro? Não estou recebendo nada.',
-      replies: [
-        'O novo e-mail é o mesmo do meu cadastro atualizado; precisa do meu CPF para confirmar?',
-        'Obrigada pela atualização!',
-      ],
     },
     {
       tipo: 'Titularidade / Convidado',
@@ -633,18 +760,6 @@ export const SCENARIOS: Record<string, PatientScenario[]> = {
         'Não dá para a equipe comercial ajustar o produto da receita sem passar pelo médico?',
         'Entendi, qualquer alteração clínica depende de avaliação/solicitação médica e não pode ser alterada manualmente pelo chat.',
       ],
-    },
-    {
-      tipo: 'Anvisa / Alfândega + Rastreio',
-      critico: true,
-      desc: 'CASO CRÍTICO: Pedido importado está retido em conferência aduaneira/Anvisa e paciente cobra liberação imediata no chat.',
-      first:
-        'Meu pedido está parado na fiscalização da Anvisa há 6 dias! O que vocês estão esperando para liberar minha encomenda hoje?',
-      replies: [
-        'Vocês conseguem conferir na Negociação se falta algum documento meu ou autorização da Anvisa?',
-        'Certo, fico aguardando a atualização do rastreio e da documentação por aqui.',
-      ],
-      entrega: true,
     },
     {
       tipo: 'Resultado de exame + Erro sistema',
@@ -1702,16 +1817,59 @@ export function resolveScriptedReply(
       reply:
         'Perfeito! Entendi que o médico tem até 3 dias úteis para avaliar o exame e que vocês marcaram como Solicitação Aberta.',
     },
-    // Dados cadastrais / Split NF / Endereço e CEP
+    // Dúvidas gerais da consulta: como acessar, processo, anamnese, valores, importação e laudo
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('laudo') || opNorm.includes('relatorio') || opNorm.includes('5 dias uteis')),
+      reply:
+        'Entendi perfeitamente que vocês emitem laudo médico com assinatura digital via solicitação ao médico em até 5 dias úteis. Muito obrigado!',
+      isClosing: true,
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('importa') || opNorm.includes('anvisa') || opNorm.includes('alfandega') || opNorm.includes('rastreio')),
+      reply:
+        'Compreendi certinho como funciona a autorização da Anvisa, os documentos e o prazo de importação/rastreio. Muito obrigado pela ajuda!',
+      isClosing: true,
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('orcamento') || opNorm.includes('valores') || opNorm.includes('frasco') || opNorm.includes('associacao') || opNorm.includes('parcela') || opNorm.includes('pix')),
+      reply:
+        'Entendi sobre os valores dos medicamentos, o orçamento gerado após a receita e as formas de pagamento. Muito obrigado pelo esclarecimento!',
+      isClosing: true,
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        (opNorm.includes('anamnese') && (opNorm.includes('preencher') || opNorm.includes('link') || opNorm.includes('obrigatoria') || opNorm.includes('historico'))),
+      reply:
+        'Perfeito, já localizei onde preencher a anamnese completa antes do horário da consulta. Muito obrigado!',
+      isClosing: true,
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        ((opNorm.includes('10 min') && opNorm.includes('link')) || opNorm.includes('como acessar') || opNorm.includes('celular ou computador')),
+      reply:
+        'Tudo certo! Vou entrar pelo link enviado 10 minutos antes e liberar câmera e microfone certinho. Obrigado!',
+      isClosing: true,
+    },
+    // Dados cadastrais / Split NF / Endereço e CEP (nunca insistir em NF quando explicado 45 + 5)
     {
       match: () =>
         !p.isMed &&
         (opNorm.includes('45') ||
           opNorm.includes('5,00') ||
+          opNorm.includes('5 reais') ||
           opNorm.includes('split') ||
           opNorm.includes('duas notas') ||
-          (opNorm.includes('nota fiscal') && (opNorm.includes('cep') || opNorm.includes('endereco')))),
-      reply: `Entendi que são duas Notas Fiscais separadas (R$ 45,00 do médico e R$ 5,00 da Click). Seguem meus dados: ${p.nome}, CPF 000.111.222-33, e-mail ${p.email}, CEP 01310-100, Av. Paulista 1000.`,
+          opNorm.includes('nota fiscal')),
+      reply: `Entendi perfeitamente que o médico emite a Nota Fiscal de R$ 45,00 e a ClickCannabis emite a de R$ 5,00! Seguem meus dados: ${p.nome}, CPF 000.111.222-33, e-mail ${p.email}, Av. Paulista 1000, CEP 01310-100. Obrigado!`,
+      isClosing: true,
     },
     {
       match: () =>
@@ -2015,7 +2173,7 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
         ...b,
         id: `${d.key}${i}`,
         key: d.key,
-        dept: d.nome,
+        dept: d.key === 'solicitacoes' ? 'Chat geral' : d.nome,
         k,
         hora,
         data: todayBr,

@@ -1451,7 +1451,9 @@ export function SimulatorView({
                           role="listbox"
                           className="absolute left-2.5 right-2.5 top-10 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 z-30 max-h-64 overflow-y-auto"
                         >
-                          {cfg.filtroDepartamentos.map((opt) => {
+                          {cfg.filtroDepartamentos
+                            .filter((opt) => deptKey(opt) !== 'solicitacoes')
+                            .map((opt) => {
                             const k = deptKey(opt);
                             const isLockedDept = k === 'reciclagem_hard' && !reciclagemUnlocked;
                             const coachAttr = !markedCoachDepts.has(k) ? `dd-${k}` : undefined;
@@ -1599,7 +1601,6 @@ export function SimulatorView({
                         'Reciclagem (Difícil)',
                         'Primeira vez',
                         'Recorrência',
-                        'Solicitação',
                         'Médicos',
                       ].map(
                         (tg) => {

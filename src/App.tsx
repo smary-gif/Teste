@@ -185,8 +185,8 @@ export default function App() {
   const [consultations, setConsultations] = useState<ConsultationRow[]>(() =>
     generateConsultations(patients)
   );
-  const [selectedId, setSelectedId] = useState<string>('solicitacoes0');
-  const [deptFilter, setDeptFilter] = useState<string>('Solicitações');
+  const [selectedId, setSelectedId] = useState<string>('geral0');
+  const [deptFilter, setDeptFilter] = useState<string>('Chat geral');
   const [listTab, setListTab] = useState<AtendTabKey>('abertos');
   const [aiConfigured, setAiConfigured] = useState<boolean>(false);
   const [googleUser, setGoogleUser] = useState<GoogleAuthProfile | null>(null);
@@ -753,9 +753,9 @@ export default function App() {
     const freshPatients = generatePatients(cfg);
     setPatients(freshPatients);
     setConsultations(generateConsultations(freshPatients));
-    setDeptFilter('Solicitações');
+    setDeptFilter('Chat geral');
     setListTab('abertos');
-    setSelectedId('solicitacoes0');
+    setSelectedId('geral0');
     showToast('Simulação reiniciada.');
   };
 
@@ -873,7 +873,7 @@ export default function App() {
     const freshPatients = generatePatients(cfg);
     setPatients(freshPatients);
     setConsultations(generateConsultations(freshPatients));
-    setDeptFilter('Solicitações');
+    setDeptFilter('Chat geral');
     setListTab('abertos');
 
     const tour = buildTourSteps(tourKey, freshPatients);
@@ -1128,6 +1128,119 @@ export default function App() {
       }
     },
     [patients, showToast]
+  );
+
+  const ensurePatientForConsultationRow = useCallback(
+    (row: ConsultationRow): string => {
+      if (row.pid && patients.some((p) => p.id === row.pid)) {
+        return row.pid;
+      }
+      const existingByProc = patients.find(
+        (p) => !p.isMed && (p.id === `consult_${row.id}` || p.proc === row.proc)
+      );
+      if (existingByProc) {
+        if (row.pid !== existingByProc.id) {
+          setConsultations((prev) =>
+            prev.map((r) => (r.id === row.id ? { ...r, pid: existingByProc.id } : r))
+          );
+        }
+        return existingByProc.id;
+      }
+
+      const newId = `consult_${row.id}`;
+      const numSeed = Number(row.proc.replace(/\D/g, '')) || 501;
+      const first = row.nome.split(' ')[0] || row.nome;
+      const cleanProc = row.proc.replace('#', '').toLowerCase() || '00501';
+      const emailSlug = row.nome
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '.')
+        .replace(/^\.+|\.+$/g, '');
+      const statusLower = row.status.toLowerCase();
+      const crmStatus: PatientCase['crm'] = statusLower.includes('não realizada')
+        ? 'Faltou'
+        : 'Em andamento';
+
+      const synthesized: PatientCase = {
+        id: newId,
+        key: 'confirmacao',
+        dept: 'Confirmação',
+        k: numSeed,
+        first,
+        nome: row.nome,
+        proc: row.proc,
+        tel: `(00) 9${String(9000 + (numSeed % 999)).padStart(4, '0')}-${String(numSeed).slice(-4).padStart(4, '0')}`,
+        medico: row.medico,
+        link: `https://sala.clickcannabis.com/consulta/${cleanProc}`,
+        email: `${emailSlug || 'paciente'}@exemplo-ficticio.com`,
+        hora: row.hora,
+        data: row.dataBr.replaceAll('/', '-'),
+        tipo: row.tipo.includes('Primeira') ? 'Primeira consulta' : 'Recorrência',
+        origem: 'WhatsApp',
+        nivel: 'Trainee',
+        critico: false,
+        status: row.status,
+        crm: crmStatus,
+        atend: 'Em Atendimento',
+        fase: 'confirmacao',
+        ev: 0,
+        sc: {
+          tipo: row.tipo,
+          desc: `Atendimento vinculado à consulta ${row.proc} (${row.dataBr} às ${row.hora}) com ${row.medico}.`,
+          first: `Olá! Gostaria de verificar informações sobre minha consulta das ${row.hora} com ${row.medico}.`,
+          replies: [
+            'Tudo certo por aqui, obrigado(a) pelo retorno!',
+            'Perfeito, já recebi as informações da minha consulta.',
+          ],
+        },
+        msgs: [
+          {
+            id: `synth_sys_${Date.now()}`,
+            from: 'sys',
+            text: `Olá, ${first}! Sua consulta (${row.proc}) com ${row.medico} está registrada para ${row.dataBr} às ${row.hora}.`,
+            t: '07:00',
+          },
+          {
+            id: `synth_pac_${Date.now() + 1}`,
+            from: 'pac',
+            text: `Bom dia! Quero confirmar / tirar uma dúvida sobre minha consulta (${row.proc}).`,
+            t: row.hora,
+          },
+        ],
+        notas: [],
+        opCount: 0,
+        typing: false,
+        unread: false,
+        hist: {
+          consultas: [
+            {
+              num: `#${280100 + (numSeed % 900)}`,
+              data: '18/09/2026',
+              tipo: 'Primeira consulta',
+              medico: row.medico,
+              obs: 'Consulta anterior concluída e registrada em prontuário.',
+            },
+          ],
+          entregas: [
+            {
+              pedido: `#PED-${2040 + (numSeed % 300)}`,
+              data: '22/09/2026',
+              itens: 'cbdMD Tincture CBD Full Spectrum 200mg',
+              status: 'Entregue',
+            },
+          ],
+        },
+        medMsgs: [],
+      };
+
+      setPatients((prev) => [synthesized, ...prev]);
+      setConsultations((prev) =>
+        prev.map((r) => (r.id === row.id ? { ...r, pid: newId } : r))
+      );
+      return newId;
+    },
+    [patients]
   );
 
   const handleUpdateConsultation = useCallback(
@@ -1609,7 +1722,44 @@ export default function App() {
               onStartConfirmTour={() => handleStartTour('confirmacao')}
               onAccessChat={(pid) => {
                 handleOpenPatientFromOutside(pid);
-                showToast('Chat de confirmação aberto.');
+                showToast('Chat do paciente aberto.');
+              }}
+              onAccessChatRow={(row) => {
+                const pid = ensurePatientForConsultationRow(row);
+                const existing = patients.find((x) => x.id === pid);
+                setDeptFilter(existing ? existing.dept : 'Todos');
+                setSelectedId(pid);
+                setListTab(existing ? ATEND_TAB[existing.atend] : 'abertos');
+                setView('simulacao');
+                showToast(`Chat de ${row.nome} aberto no ClickChat.`);
+              }}
+              onOpenNegotiation={(row) => {
+                const pid = ensurePatientForConsultationRow(row);
+                setCrmNegPatientId(pid);
+              }}
+              onForwardRowRecipe={(row, text, label) => {
+                const pid = ensurePatientForConsultationRow(row);
+                setPatients((prev) =>
+                  prev.map((p) =>
+                    p.id !== pid
+                      ? p
+                      : {
+                          ...p,
+                          opCount: p.opCount + 1,
+                          msgs: [
+                            ...p.msgs,
+                            {
+                              id: `fwd_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+                              from: 'op',
+                              label,
+                              text,
+                              t: nowTime(),
+                            },
+                          ],
+                        }
+                  )
+                );
+                showToast(`${label} encaminhado no chat de ${row.nome.split(' ')[0]}.`);
               }}
               onGoView={handleSelectView}
               onOpenQuickSim={handleOpenQuickSim}
@@ -1781,6 +1931,10 @@ export default function App() {
           patients={patients}
           onClose={() => setSolDrawerForm(null)}
           onSave={handleSaveSolicitation}
+          onOpenChat={(pid) => {
+            setSolDrawerForm(null);
+            handleOpenPatientFromOutside(pid);
+          }}
           onForwardToChat={(pid, text, label) => handleForwardToChat(pid, text, label, false)}
           onToast={showToast}
         />

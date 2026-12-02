@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Columns3,
   Copy,
   CreditCard,
@@ -15,6 +16,7 @@ import {
   Filter,
   FolderOpen,
   IdCard,
+  Info,
   LayoutDashboard,
   Link2,
   MoreVertical,
@@ -47,6 +49,10 @@ import {
   ConsultationDetailsModal,
   resolveConsultationClinicalMeta,
 } from './ConsultationDetailsModal';
+import {
+  DocumentValidationModal,
+  type DocAttachmentItem,
+} from './DocumentValidationModal';
 import { PrescriptionViewerModal } from './PrescriptionViewerModal';
 import { getConsultationTone, StatusBadge } from './StatusBadge';
 
@@ -122,7 +128,44 @@ export function NegotiationModal({
   const [pagamentosSubTab, setPagamentosSubTab] = useState<'consultas' | 'orcamentos'>('consultas');
   const [docSubTab, setDocSubTab] = useState<'documentos' | 'links' | 'dialogos'>('documentos');
   const [docFilter, setDocFilter] = useState<'todos' | 'arquivados' | 'invalidos'>('todos');
-  const [previewDocTitle, setPreviewDocTitle] = useState<string | null>(null);
+  const [docValidatedOpen, setDocValidatedOpen] = useState(true);
+  const [docPendingOpen, setDocPendingOpen] = useState(true);
+  const [docSelectMode, setDocSelectMode] = useState(false);
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+  const [docMenuId, setDocMenuId] = useState<string | null>(null);
+  const [validatingDocId, setValidatingDocId] = useState<string | null>(null);
+  const [docItems, setDocItems] = useState<DocAttachmentItem[]>(() => [
+    {
+      id: `doc_val_${patient.id}`,
+      title: `Receita - ${patient.nome}`,
+      date: '30/01/2026',
+      size: '0.64MB',
+      category: 'Receita médica',
+      fileType: 'PDF',
+      status: 'validado',
+      isRecipe: true,
+      confirmed: true,
+      validatedMeds: [
+        {
+          id: 'cbdmd_01',
+          brand: 'cbdMD',
+          name: '#01 Full Spectrum CBD 30ml',
+          spectrum: 'Full Spectrum',
+          qty: 3,
+        },
+      ],
+    },
+    {
+      id: `doc_pend_${patient.id}`,
+      title: `Receita - ${patient.nome}`,
+      date: patient.data.replaceAll('-', '/'),
+      size: '0.64MB',
+      category: 'Receita médica',
+      fileType: 'PDF',
+      status: 'pendente',
+      isRecipe: true,
+    },
+  ]);
   const [entregaFilter, setEntregaFilter] = useState<
     'todas' | 'aguardando' | 'em_andamento' | 'entregues'
   >('todas');
@@ -971,11 +1014,6 @@ export function NegotiationModal({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <h3 className="text-base font-bold">Consulta Médica - {c.num}</h3>
                           <div className="flex items-center gap-2">
-                            {consultSubMode === 'consultas' && consultStatusFilter === 'todas' && (
-                              <StatusBadge tone={c.clinicalMeta.hasReceita ? 'ok' : 'warn'}>
-                                {c.clinicalMeta.hasReceita ? 'Com receita' : 'Sem receita'}
-                              </StatusBadge>
-                            )}
                             <StatusBadge
                               tone={
                                 c.status === 'Aguardando consulta'
@@ -1002,18 +1040,6 @@ export function NegotiationModal({
                             <span className="text-[var(--muted)] block text-[11px]">Paciente</span>
                             <span className="font-medium text-sm">{patient.nome}</span>
                           </div>
-                          {consultSubMode === 'consultas' &&
-                            consultStatusFilter === 'todas' &&
-                            !c.clinicalMeta.hasReceita && (
-                              <div className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)]/70 px-3 py-2 text-[11px]">
-                                <strong className="text-[var(--ink)] block">
-                                  Motivo sem prescrição
-                                </strong>
-                                <span className="text-[var(--muted)]">
-                                  {c.clinicalMeta.motivoSemReceita}
-                                </span>
-                              </div>
-                            )}
                         </div>
 
                         <div className="text-center pt-1">
@@ -1675,34 +1701,176 @@ export function NegotiationModal({
               </div>
             )}
 
-            {/* DOCUMENTAÇÃO TAB (matching image_dbf164d3.png) */}
+            {/* DOCUMENTAÇÃO TAB (matching image_d837ccfe.png + validation modal) */}
             {tab === 'documentacao' && (() => {
-              const attachments = [
-                {
-                  title: `Receita - ${patient.nome}`,
-                  meta: `${patient.data.replaceAll('-', '/')} · PDF · 0.34MB · Receita Mevo`,
-                  status: 'Validado',
-                  isRecipe: true,
-                },
-                {
-                  title: `Anvisa - ${patient.nome}`,
-                  meta: `13/09/2025 · PDF · 0.14MB · Anvisa`,
-                  status: 'Validado',
-                  isRecipe: false,
-                },
-                {
-                  title: `Comp CPF - ${patient.nome}`,
-                  meta: `13/09/2025 · PDF · 0.08MB · Situação Cadastral`,
-                  status: 'Validado',
-                  isRecipe: false,
-                },
-                {
-                  title: `Comp Resi - ${patient.nome}`,
-                  meta: `13/09/2025 · PDF · 0.08MB · Comprovante de residência`,
-                  status: 'Validado',
-                  isRecipe: false,
-                },
-              ];
+              const validados = docItems.filter((d) => d.status === 'validado');
+              const pendentes = docItems.filter((d) => d.status === 'pendente');
+              const arquivados = docItems.filter((d) => d.status === 'arquivado');
+              const invalidos = docItems.filter((d) => d.status === 'invalido');
+              const todosCount = validados.length + pendentes.length;
+
+              const toggleSelectDoc = (id: string) => {
+                setSelectedDocIds((prev) =>
+                  prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                );
+              };
+
+              const updateDoc = (id: string, patch: Partial<DocAttachmentItem>) => {
+                setDocItems((prev) =>
+                  prev.map((d) => (d.id === id ? { ...d, ...patch } : d))
+                );
+              };
+
+              const renderDocCard = (doc: DocAttachmentItem) => {
+                const isSelected = selectedDocIds.includes(doc.id);
+                const statusBadge =
+                  doc.status === 'validado' ? (
+                    <span className="inline-flex items-center rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold">
+                      Validado
+                    </span>
+                  ) : doc.status === 'pendente' ? (
+                    <span className="inline-flex items-center rounded-full bg-[var(--surface-2)] text-[var(--muted)] border border-[var(--line)] px-2 py-0.5 text-[10px] font-semibold">
+                      Validação pendente
+                    </span>
+                  ) : doc.status === 'invalido' ? (
+                    <span className="inline-flex items-center rounded-full bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 text-[10px] font-semibold">
+                      Inválido
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center rounded-full bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold">
+                      Arquivado
+                    </span>
+                  );
+
+                return (
+                  <div
+                    key={doc.id}
+                    className="relative rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-3 flex flex-wrap items-center justify-between gap-3 hover:border-[var(--accent)]/60 transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {docSelectMode && (
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectDoc(doc.id)}
+                          aria-label={`Selecionar ${doc.title}`}
+                          className="h-4 w-4 rounded accent-[var(--accent)] shrink-0"
+                        />
+                      )}
+                      <div className="h-9 w-9 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] grid place-items-center text-[var(--muted)] shrink-0">
+                        <FileText className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <strong className="truncate text-xs text-[var(--ink)]">{doc.title}</strong>
+                          <Info className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--muted)]">
+                          <span className="font-mono-num">{doc.date}</span>
+                          <span>•</span>
+                          <span>{doc.fileType}</span>
+                          <span>•</span>
+                          <span className="font-mono-num">{doc.size}</span>
+                          <span>•</span>
+                          <span>{doc.category}</span>
+                          {statusBadge}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 relative">
+                      <button
+                        type="button"
+                        onClick={() => setValidatingDocId(doc.id)}
+                        className="text-xs font-semibold text-[#16a34a] hover:underline whitespace-nowrap"
+                      >
+                        {doc.status === 'pendente' ? 'Validar documento' : 'Ver documento'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDocMenuId((cur) => (cur === doc.id ? null : doc.id))}
+                        aria-label={`Opções de ${doc.title}`}
+                        className="h-7 w-7 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                      >
+                        <MoreVertical className="h-3.5 w-3.5" />
+                      </button>
+
+                      {docMenuId === doc.id && (
+                        <>
+                          <div
+                            className="fixed inset-0 z-20"
+                            onClick={() => setDocMenuId(null)}
+                          />
+                          <div className="absolute right-0 top-8 z-30 w-48 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 text-xs space-y-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDocMenuId(null);
+                                setValidatingDocId(doc.id);
+                              }}
+                              className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)] font-semibold"
+                            >
+                              {doc.status === 'pendente' ? 'Validar receita' : 'Revisar validação'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDocMenuId(null);
+                                onForwardToChat?.(
+                                  `Olá, ${patient.first}! Segue a cópia do documento (${doc.title}) disponível em seu cadastro ClickCannabis.`,
+                                  doc.title
+                                );
+                              }}
+                              className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)]"
+                            >
+                              Encaminhar no chat
+                            </button>
+                            {doc.status !== 'arquivado' ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDocMenuId(null);
+                                  updateDoc(doc.id, { status: 'arquivado' });
+                                  onToast('Documento arquivado.');
+                                }}
+                                className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)]"
+                              >
+                                Arquivar
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDocMenuId(null);
+                                  updateDoc(doc.id, { status: 'pendente' });
+                                  onToast('Documento restaurado para validação pendente.');
+                                }}
+                                className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)]"
+                              >
+                                Restaurar
+                              </button>
+                            )}
+                            {doc.status !== 'invalido' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDocMenuId(null);
+                                  updateDoc(doc.id, { status: 'invalido' });
+                                  onToast('Documento marcado como inválido.');
+                                }}
+                                className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-red-50 text-red-600"
+                              >
+                                Invalidar
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              };
+
               return (
                 <div className="space-y-4 text-xs">
                   <div>
@@ -1752,106 +1920,161 @@ export function NegotiationModal({
                           accept=".pdf,.png,.jpg,.jpeg"
                           onChange={(e) => {
                             const f = e.target.files?.[0];
-                            if (f) onToast(`Documento "${f.name}" anexado ao cadastro.`);
+                            if (f) {
+                              const mb = Math.max(0.05, f.size / (1024 * 1024)).toFixed(2);
+                              const ext = f.name.split('.').pop()?.toUpperCase() || 'PDF';
+                              setDocItems((prev) => [
+                                ...prev,
+                                {
+                                  id: `doc_up_${Date.now()}`,
+                                  title: f.name.replace(/\.[^.]+$/, ''),
+                                  date: patient.data.replaceAll('-', '/'),
+                                  size: `${mb}MB`,
+                                  category: 'Receita médica',
+                                  fileType: ext,
+                                  status: 'pendente',
+                                  isRecipe: true,
+                                },
+                              ]);
+                              setDocPendingOpen(true);
+                              onToast(`Documento "${f.name}" anexado em Validação pendente.`);
+                            }
                           }}
                         />
                       </label>
 
-                      <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 space-y-3">
+                      <div className="space-y-3">
                         <div className="flex items-center justify-between">
                           <div>
                             <strong className="text-sm block">Anexos</strong>
                             <span className="text-[11px] text-[var(--muted)]">
-                              {attachments.length} Anexos
+                              {todosCount} Anexos
                             </span>
-                          </div>
-                          <div className="inline-flex rounded-lg border border-[var(--line)] p-0.5">
-                            {(['todos', 'arquivados', 'invalidos'] as const).map((f) => (
-                              <button
-                                key={f}
-                                type="button"
-                                onClick={() => setDocFilter(f)}
-                                className={`px-2.5 py-1 rounded-md capitalize ${
-                                  docFilter === f
-                                    ? 'bg-[var(--surface-2)] font-semibold'
-                                    : 'text-[var(--muted)]'
-                                }`}
-                              >
-                                {f === 'invalidos' ? 'Inválidos' : f}
-                              </button>
-                            ))}
                           </div>
                         </div>
 
-                        {docFilter === 'todos' ? (
-                          <div className="space-y-2">
-                            {attachments.map((doc) => (
-                              <div
-                                key={doc.title}
-                                className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 flex flex-wrap items-center justify-between gap-2"
+                        <div className="flex items-center justify-between border-b border-[var(--line)]">
+                          <div className="flex items-center gap-5">
+                            {(
+                              [
+                                ['todos', 'Todos'],
+                                ['arquivados', 'Arquivados'],
+                                ['invalidos', 'Inválidos'],
+                              ] as const
+                            ).map(([k, lbl]) => (
+                              <button
+                                key={k}
+                                type="button"
+                                onClick={() => setDocFilter(k)}
+                                className={`pb-2 text-xs font-semibold border-b-2 transition-colors ${
+                                  docFilter === k
+                                    ? 'border-[#16a34a] text-[var(--ink)]'
+                                    : 'border-transparent text-[var(--muted)] hover:text-[var(--ink)]'
+                                }`}
                               >
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-2">
-                                    <strong className="truncate">{doc.title}</strong>
-                                    <StatusBadge tone="ok">{doc.status}</StatusBadge>
-                                  </div>
-                                  <span className="text-[11px] text-[var(--muted)] block">
-                                    {doc.meta}
-                                  </span>
-                                </div>
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (doc.isRecipe) {
-                                        setReceitaTarget({
-                                          num: `#${284500 + patient.k}`,
-                                          medico: patient.medico,
-                                          data: patient.data.replaceAll('-', '/'),
-                                          tipo: patient.tipo,
-                                        });
-                                      } else {
-                                        setPreviewDocTitle(doc.title);
-                                      }
-                                    }}
-                                    className="font-semibold text-[var(--accent)] hover:underline"
-                                  >
-                                    Ver documento
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      onForwardToChat?.(
-                                        `Olá, ${patient.first}! Segue a cópia do documento (${doc.title}) disponível em seu cadastro ClickCannabis.`,
-                                        doc.title
-                                      )
-                                    }
-                                    className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
-                                  >
-                                    Encaminhar
-                                  </button>
-                                </div>
-                              </div>
+                                {lbl}
+                              </button>
                             ))}
                           </div>
-                        ) : (
-                          <p className="text-center text-[var(--muted)] py-4">
-                            Nenhum documento nesta aba.
-                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDocSelectMode((v) => !v);
+                              setSelectedDocIds([]);
+                            }}
+                            className="pb-2 text-xs font-semibold text-[var(--ink)] hover:text-[var(--accent)]"
+                          >
+                            {docSelectMode ? 'Cancelar seleção' : 'Selecionar'}
+                          </button>
+                        </div>
+
+                        {docFilter === 'todos' && (
+                          <div className="space-y-4">
+                            {/* Validado (n) */}
+                            <div className="space-y-2">
+                              <button
+                                type="button"
+                                onClick={() => setDocValidatedOpen((v) => !v)}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)]"
+                              >
+                                {docValidatedOpen ? (
+                                  <ChevronUp className="h-3.5 w-3.5" />
+                                ) : (
+                                  <ChevronDown className="h-3.5 w-3.5" />
+                                )}
+                                <span>Validado ({validados.length})</span>
+                              </button>
+                              {docValidatedOpen && (
+                                <div className="space-y-2">
+                                  {validados.length ? (
+                                    validados.map(renderDocCard)
+                                  ) : (
+                                    <p className="text-[11px] text-[var(--muted)] pl-5">
+                                      Nenhum documento validado ainda.
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Validação pendente (n) com ponto vermelho */}
+                            <div className="space-y-2">
+                              <button
+                                type="button"
+                                onClick={() => setDocPendingOpen((v) => !v)}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)]"
+                              >
+                                {docPendingOpen ? (
+                                  <ChevronUp className="h-3.5 w-3.5" />
+                                ) : (
+                                  <ChevronDown className="h-3.5 w-3.5" />
+                                )}
+                                <span className="inline-flex items-start gap-0.5">
+                                  <span>Validação pendente ({pendentes.length})</span>
+                                  {pendentes.length > 0 && (
+                                    <span
+                                      className="h-1.5 w-1.5 rounded-full bg-red-500 mt-0.5"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                </span>
+                              </button>
+                              {docPendingOpen && (
+                                <div className="space-y-2">
+                                  {pendentes.length ? (
+                                    pendentes.map(renderDocCard)
+                                  ) : (
+                                    <p className="text-[11px] text-[var(--muted)] pl-5">
+                                      Nenhuma validação pendente.
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
                         )}
 
-                        {previewDocTitle && (
-                          <div className="rounded-xl border border-[var(--accent)] bg-[var(--surface-2)] p-3 flex items-center justify-between gap-2">
-                            <span>
-                              Visualizando anexo validado: <strong>{previewDocTitle}</strong>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setPreviewDocTitle(null)}
-                              className="text-[var(--muted)] hover:text-[var(--ink)] font-semibold"
-                            >
-                              Fechar
-                            </button>
+                        {docFilter === 'arquivados' && (
+                          <div className="space-y-2">
+                            {arquivados.length ? (
+                              arquivados.map(renderDocCard)
+                            ) : (
+                              <p className="text-center text-[var(--muted)] py-4">
+                                Nenhum documento arquivado nesta aba.
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                        {docFilter === 'invalidos' && (
+                          <div className="space-y-2">
+                            {invalidos.length ? (
+                              invalidos.map(renderDocCard)
+                            ) : (
+                              <p className="text-center text-[var(--muted)] py-4">
+                                Nenhum documento inválido nesta aba.
+                              </p>
+                            )}
                           </div>
                         )}
                       </div>
@@ -2356,6 +2579,9 @@ export function NegotiationModal({
           status={detailTarget.status}
           tipo={detailTarget.tipo}
           seed={patient.k}
+          showPrescriptionInfo={
+            consultSubMode === 'consultas' && consultStatusFilter === 'todas'
+          }
           onClose={() => setDetailTarget(null)}
           onOpenPrescription={
             detailTarget.hasReceita
@@ -2393,6 +2619,41 @@ export function NegotiationModal({
           }
         />
       )}
+
+      {validatingDocId && (() => {
+        const targetDoc = docItems.find((d) => d.id === validatingDocId);
+        if (!targetDoc) return null;
+        return (
+          <DocumentValidationModal
+            doc={targetDoc}
+            patient={patient}
+            onClose={() => setValidatingDocId(null)}
+            onSaveDraft={(docId, patch) => {
+              setDocItems((prev) =>
+                prev.map((d) => (d.id === docId ? { ...d, ...patch } : d))
+              );
+              onToast('Alterações do documento salvas.');
+            }}
+            onValidate={(docId, patch) => {
+              setDocItems((prev) =>
+                prev.map((d) => (d.id === docId ? { ...d, ...patch, status: 'validado' } : d))
+              );
+              setValidatingDocId(null);
+              setDocValidatedOpen(true);
+              onToast('Receita médica validada com sucesso!');
+            }}
+            onInvalidate={(docId, patch) => {
+              setDocItems((prev) =>
+                prev.map((d) => (d.id === docId ? { ...d, ...patch, status: 'invalido' } : d))
+              );
+              setValidatingDocId(null);
+              onToast('Documento marcado como inválido.');
+            }}
+            onForwardToChat={onForwardToChat}
+            onToast={onToast}
+          />
+        );
+      })()}
     </div>
   );
 }

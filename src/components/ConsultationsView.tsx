@@ -99,6 +99,9 @@ interface ConsultationsViewProps {
   ) => void;
   onStartConfirmTour: () => void;
   onAccessChat: (patientId: string) => void;
+  onAccessChatRow?: (row: ConsultationRow) => void;
+  onOpenNegotiation?: (row: ConsultationRow) => void;
+  onForwardRowRecipe?: (row: ConsultationRow, text: string, label: string) => void;
   onGoView: (view: AppView) => void;
   onOpenQuickSim?: (deptKey?: string, patientId?: string) => void;
   operatorName?: string;
@@ -206,6 +209,9 @@ export function ConsultationsView({
   onForwardToChat,
   onStartConfirmTour,
   onAccessChat,
+  onAccessChatRow,
+  onOpenNegotiation,
+  onForwardRowRecipe,
   onGoView,
   onOpenQuickSim,
   operatorName = 'Stephanye Mary',
@@ -2325,45 +2331,23 @@ export function ConsultationsView({
                                         className="fixed inset-0 z-20"
                                         onClick={() => setPipelinePopId(null)}
                                       />
-                                      <div className="absolute right-2 top-8 z-30 w-48 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 text-xs space-y-0.5">
+                                      <div className="absolute right-2 top-8 z-30 w-44 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 text-xs">
                                         <button
                                           type="button"
                                           onClick={() => {
                                             setPipelinePopId(null);
-                                            if (r.pid) {
+                                            if (onAccessChatRow) {
+                                              onAccessChatRow(r);
+                                            } else if (r.pid) {
                                               onAccessChat(r.pid);
                                             } else {
-                                              onToast(
-                                                'Paciente sem chat ativo vinculado — abra no Simulador.'
-                                              );
+                                              onToast('Abrindo atendimento do paciente...');
                                             }
                                           }}
                                           className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)] font-semibold text-left"
                                         >
-                                          <MessageSquare className="h-3.5 w-3.5 text-[var(--muted)]" />
-                                          Chat do paciente
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setPipelinePopId(null);
-                                            setRecipeModalRow(r);
-                                          }}
-                                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)] text-left"
-                                        >
-                                          <FileText className="h-3.5 w-3.5 text-[var(--accent)]" />
-                                          Ver / encaminhar receita
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setPipelinePopId(null);
-                                            setActiveModal({ type: 'historico', rowId: r.id });
-                                          }}
-                                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)] text-left"
-                                        >
-                                          <History className="h-3.5 w-3.5 text-[var(--muted)]" />
-                                          Ver histórico
+                                          <MessageSquare className="h-3.5 w-3.5 text-[var(--accent)]" />
+                                          Abrir chat
                                         </button>
                                       </div>
                                     </>
@@ -2372,7 +2356,13 @@ export function ConsultationsView({
                                   <div className="flex items-center justify-between gap-2">
                                     <button
                                       type="button"
-                                      onClick={() => setActiveModal({ type: 'historico', rowId: r.id })}
+                                      onClick={() => {
+                                        if (onOpenNegotiation) {
+                                          onOpenNegotiation(r);
+                                        } else {
+                                          setActiveModal({ type: 'historico', rowId: r.id });
+                                        }
+                                      }}
                                       className="font-bold text-[12px] text-left truncate hover:text-[var(--accent)]"
                                     >
                                       {r.nome}
@@ -3558,8 +3548,14 @@ export function ConsultationsView({
                             <td className="px-3 py-2.5">
                               <button
                                 type="button"
-                                onClick={() => setActiveModal({ type: 'historico', rowId: r.id })}
-                                title="Ver histórico e detalhes do paciente"
+                                onClick={() => {
+                                  if (onOpenNegotiation) {
+                                    onOpenNegotiation(r);
+                                  } else {
+                                    setActiveModal({ type: 'historico', rowId: r.id });
+                                  }
+                                }}
+                                title="Abrir Negociação do paciente"
                                 className="flex items-center gap-2.5 text-left group"
                               >
                                 <span className="h-7 w-7 rounded-full bg-[var(--sunk)] text-[var(--accent)] font-bold text-[10px] grid place-items-center shrink-0">
@@ -3577,31 +3573,16 @@ export function ConsultationsView({
                             </td>
 
                             <td className="px-3 py-2.5">
-                              <button
-                                type="button"
-                                onClick={() => setActiveModal({ type: 'medico', rowId: r.id })}
-                                title="Clique para alterar ou consultar médico"
-                                className="flex items-center gap-2 text-left hover:text-[var(--accent)] transition-colors"
-                              >
+                              <div className="flex items-center gap-2 text-left">
                                 <span className="h-6 w-6 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[var(--muted)] font-bold text-[10px] grid place-items-center shrink-0">
                                   {initials(r.medico)}
                                 </span>
                                 <span className="truncate max-w-[175px]">{r.medico}</span>
-                              </button>
+                              </div>
                             </td>
 
                             <td className="px-3 py-2.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const nextTipo: ConsultTipoFilter =
-                                    tipoFilter === tipoInfo.kind ? 'todos' : tipoInfo.kind;
-                                  setTipoFilter(nextTipo);
-                                  setPage(1);
-                                }}
-                                title="Clique para filtrar por este tipo de consulta"
-                                className="inline-flex items-center gap-1.5 text-left hover:text-[var(--accent)] transition-colors"
-                              >
+                              <div className="inline-flex items-center gap-1.5 text-left">
                                 {tipoInfo.kind === 'primeira' ? (
                                   <UserPlus className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
                                 ) : (
@@ -3613,54 +3594,36 @@ export function ConsultationsView({
                                     {tipoInfo.sub}
                                   </span>
                                 </span>
-                              </button>
+                              </div>
                             </td>
 
                             <td className="px-3 py-2.5">
-                              <button
-                                type="button"
-                                onClick={() => setActiveModal({ type: 'status', rowId: r.id })}
-                                title="Clique para alterar o status"
-                                className="hover:opacity-85 transition-opacity"
-                              >
-                                <StatusBadge tone={getConsultationTone(r.status)}>
-                                  {r.status}
-                                </StatusBadge>
-                              </button>
+                              <StatusBadge tone={getConsultationTone(r.status)}>
+                                {r.status}
+                              </StatusBadge>
                             </td>
 
                             <td className="px-3 py-2.5">
-                              <button
-                                type="button"
-                                onClick={() => setActiveModal({ type: 'reagendar', rowId: r.id })}
-                                title="Clique para reagendar horário"
-                                className="font-mono-num hover:text-[var(--accent)] transition-colors whitespace-nowrap"
-                              >
+                              <span className="font-mono-num whitespace-nowrap">
                                 {r.dataBr} às {r.hora}
-                              </button>
+                              </span>
                             </td>
 
                             <td className="px-3 py-2.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setProntuarioId(r.id);
-                                  selectMenu('anamnese');
-                                }}
-                                title="Abrir ficha de anamnese"
-                                className="hover:opacity-85 transition-opacity"
-                              >
-                                <StatusBadge tone={anamOk ? 'ok' : 'bad'}>
-                                  {anamOk ? 'Preenchida' : 'Não preenchida'}
-                                </StatusBadge>
-                              </button>
+                              <StatusBadge tone={anamOk ? 'ok' : 'bad'}>
+                                {anamOk ? 'Preenchida' : 'Não preenchida'}
+                              </StatusBadge>
                             </td>
 
                             <td className="px-3 py-2.5">
-                              {activeMenu === 'acompanhar' && r.pid ? (
+                              {activeMenu === 'acompanhar' ? (
                                 <button
                                   type="button"
-                                  onClick={() => onAccessChat(r.pid!)}
+                                  onClick={() =>
+                                    onAccessChatRow
+                                      ? onAccessChatRow(r)
+                                      : r.pid && onAccessChat(r.pid)
+                                  }
                                   className="text-[var(--accent)] font-semibold hover:underline whitespace-nowrap"
                                 >
                                   Acessar chat
@@ -3702,13 +3665,11 @@ export function ConsultationsView({
                                       data-coach={isTarget ? 'acessar-chat' : undefined}
                                       onClick={() => {
                                         setRowMenuId(null);
-                                        if (!r.pid) {
-                                          onToast(
-                                            'Esta consulta não possui chat ativo vinculado — use Simulador para praticar.'
-                                          );
-                                          return;
+                                        if (onAccessChatRow) {
+                                          onAccessChatRow(r);
+                                        } else if (r.pid) {
+                                          onAccessChat(r.pid);
                                         }
-                                        onAccessChat(r.pid);
                                       }}
                                       className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)] font-semibold"
                                     >
@@ -3718,6 +3679,20 @@ export function ConsultationsView({
                                       </span>
                                       <ChevronRight className="h-3.5 w-3.5 text-[var(--muted)]" />
                                     </button>
+
+                                    {onOpenNegotiation && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setRowMenuId(null);
+                                          onOpenNegotiation(r);
+                                        }}
+                                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)]"
+                                      >
+                                        <User className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                        Abrir Negociação
+                                      </button>
+                                    )}
 
                                     <button
                                       type="button"
@@ -3732,39 +3707,37 @@ export function ConsultationsView({
                                       Ver anamnese
                                     </button>
 
-                                    {activeMenu === 'todas' && (
-                                      <>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setRowMenuId(null);
-                                            setDetailModalRow(r);
-                                          }}
-                                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)] font-semibold"
-                                        >
-                                          <FileText className="h-3.5 w-3.5 text-[var(--accent)]" />
-                                          Detalhes da consulta
-                                        </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRowMenuId(null);
+                                        setDetailModalRow(r);
+                                      }}
+                                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--accent-soft)] font-semibold"
+                                    >
+                                      <FileText className="h-3.5 w-3.5 text-[var(--accent)]" />
+                                      Detalhes da consulta
+                                    </button>
 
-                                        <button
-                                          type="button"
-                                          disabled={!clinicalMeta.hasReceita}
-                                          onClick={() => {
-                                            setRowMenuId(null);
-                                            setRecipeModalRow(r);
-                                          }}
-                                          className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg ${
-                                            clinicalMeta.hasReceita
-                                              ? 'hover:bg-[var(--accent-soft)] font-semibold'
-                                              : 'text-[var(--muted)] opacity-55 cursor-not-allowed'
-                                          }`}
-                                        >
-                                          <FileText className="h-3.5 w-3.5 text-[var(--accent)]" />
-                                          {clinicalMeta.hasReceita
-                                            ? 'Ver / encaminhar receita'
-                                            : 'Sem receita emitida'}
-                                        </button>
-                                      </>
+                                    {activeMenu === 'todas' && (
+                                      <button
+                                        type="button"
+                                        disabled={!clinicalMeta.hasReceita}
+                                        onClick={() => {
+                                          setRowMenuId(null);
+                                          setRecipeModalRow(r);
+                                        }}
+                                        className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg ${
+                                          clinicalMeta.hasReceita
+                                            ? 'hover:bg-[var(--accent-soft)] font-semibold'
+                                            : 'text-[var(--muted)] opacity-55 cursor-not-allowed'
+                                        }`}
+                                      >
+                                        <FileText className="h-3.5 w-3.5 text-[var(--accent)]" />
+                                        {clinicalMeta.hasReceita
+                                          ? 'Ver / encaminhar receita'
+                                          : 'Sem receita emitida'}
+                                      </button>
                                     )}
 
                                     <button
@@ -4093,6 +4066,7 @@ export function ConsultationsView({
           paciente={detailModalRow.nome}
           status={detailModalRow.status}
           tipo={detailModalRow.tipo}
+          showPrescriptionInfo={activeMenu === 'todas'}
           onClose={() => setDetailModalRow(null)}
           onOpenPrescription={() => {
             const targetRow = detailModalRow;
@@ -4130,7 +4104,11 @@ export function ConsultationsView({
               ? (text, label) => {
                   onForwardToChat(recipeModalRow.pid!, text, label, false);
                 }
-              : undefined
+              : onForwardRowRecipe
+                ? (text, label) => {
+                    onForwardRowRecipe(recipeModalRow, text, label);
+                  }
+                : undefined
           }
         />
       )}

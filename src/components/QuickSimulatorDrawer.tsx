@@ -118,7 +118,8 @@ export function QuickSimulatorDrawer({
         return;
       }
     }
-    const requestedDept = initialDeptKey || deptKeyState || 'geral';
+    const rawRequested = initialDeptKey || deptKeyState || 'geral';
+    const requestedDept = rawRequested === 'solicitacoes' ? 'geral' : rawRequested;
     const targetDept =
       requestedDept === 'reciclagem_hard' && !reciclagemUnlocked ? 'geral' : requestedDept;
     setDeptKeyState(targetDept);
@@ -653,7 +654,7 @@ export function QuickSimulatorDrawer({
             aria-label="Subsetor do simulador rápido"
             className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)]"
           >
-            {TRAIN_DEPTS.map((d) => {
+            {TRAIN_DEPTS.filter((d) => d.key !== 'solicitacoes').map((d) => {
               const isLockedDept = d.key === 'reciclagem_hard' && !reciclagemUnlocked;
               return (
                 <option key={d.key} value={d.key} disabled={isLockedDept}>

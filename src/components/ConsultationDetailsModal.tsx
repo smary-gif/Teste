@@ -118,6 +118,7 @@ interface ConsultationDetailsModalProps {
   tipo?: string;
   seed?: number;
   anamneseSummary?: string;
+  showPrescriptionInfo?: boolean;
   onClose: () => void;
   onOpenPrescription?: () => void;
   onOpenAnamnese?: () => void;
@@ -133,6 +134,7 @@ export function ConsultationDetailsModal({
   tipo,
   seed,
   anamneseSummary,
+  showPrescriptionInfo = true,
   onClose,
   onOpenPrescription,
   onOpenAnamnese,
@@ -276,8 +278,8 @@ export function ConsultationDetailsModal({
                   </div>
                 </div>
 
-                {/* Box 2: Motivo sem prescrição (ONLY when consulta é sem receita) */}
-                {!meta.hasReceita && (
+                {/* Box 2: Motivo sem prescrição (ONLY when consulta é sem receita e em Todas as consultas) */}
+                {showPrescriptionInfo && !meta.hasReceita && (
                   <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)]/75 p-4 space-y-1.5 text-xs">
                     <strong className="block text-sm font-semibold text-[var(--ink)]">
                       Motivo sem prescrição
@@ -297,22 +299,28 @@ export function ConsultationDetailsModal({
                 )}
 
                 {/* Bottom 2 Buttons */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <button
-                    type="button"
-                    disabled={!meta.hasReceita}
-                    onClick={() => {
-                      if (!meta.hasReceita) return;
-                      onOpenPrescription?.();
-                    }}
-                    className={`rounded-lg py-2.5 px-4 text-xs font-semibold transition-colors ${
-                      meta.hasReceita
-                        ? 'border border-[#15803d] text-[#15803d] dark:border-[#34d399] dark:text-[#34d399] hover:bg-[var(--accent-soft)]'
-                        : 'border border-[var(--line)] text-[var(--muted)]/45 bg-[var(--surface)] cursor-not-allowed'
-                    }`}
-                  >
-                    Ver receita médica
-                  </button>
+                <div
+                  className={`grid grid-cols-1 ${
+                    showPrescriptionInfo ? 'sm:grid-cols-2' : ''
+                  } gap-3 pt-1`}
+                >
+                  {showPrescriptionInfo && (
+                    <button
+                      type="button"
+                      disabled={!meta.hasReceita}
+                      onClick={() => {
+                        if (!meta.hasReceita) return;
+                        onOpenPrescription?.();
+                      }}
+                      className={`rounded-lg py-2.5 px-4 text-xs font-semibold transition-colors ${
+                        meta.hasReceita
+                          ? 'border border-[#15803d] text-[#15803d] dark:border-[#34d399] dark:text-[#34d399] hover:bg-[var(--accent-soft)]'
+                          : 'border border-[var(--line)] text-[var(--muted)]/45 bg-[var(--surface)] cursor-not-allowed'
+                      }`}
+                    >
+                      Ver receita médica
+                    </button>
+                  )}
 
                   <button
                     type="button"

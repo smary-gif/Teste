@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Eye, Paperclip, Search, Sparkles, X } from 'lucide-react';
+import { Check, ChevronDown, Eye, MessageSquare, Paperclip, Search, Sparkles, X } from 'lucide-react';
 import { MEDS, OBSERVACAO_SOLICITACAO_EXEMPLOS, SOL_TIPOS } from '../data/defaults';
 import type { PatientCase, SolAttachment } from '../types';
 import { sanitizeRichHtml, stripHtmlCount } from '../utils/helpers';
@@ -21,6 +21,7 @@ interface SolicitationDrawerProps {
   patients: PatientCase[];
   onClose: () => void;
   onSave: (form: SolFormState) => void;
+  onOpenChat?: (patientId: string) => void;
   onForwardToChat?: (patientId: string, text: string, label: string) => void;
   onToast: (msg: string) => void;
 }
@@ -30,6 +31,7 @@ export function SolicitationDrawer({
   patients,
   onClose,
   onSave,
+  onOpenChat,
   onForwardToChat,
   onToast,
 }: SolicitationDrawerProps) {
@@ -38,6 +40,7 @@ export function SolicitationDrawer({
   const [previewRecipeOpen, setPreviewRecipeOpen] = useState(false);
   const [motivoOpen, setMotivoOpen] = useState(false);
   const [motivoSearch, setMotivoSearch] = useState('');
+  const [showAllExamples, setShowAllExamples] = useState(false);
   const obsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -153,14 +156,26 @@ export function SolicitationDrawer({
               Revise as informações da sua solicitação.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar"
-            className="h-9 w-9 rounded-lg border border-[var(--line)] grid place-items-center hover:border-[var(--accent)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {onOpenChat && currentPatient && (
+              <button
+                type="button"
+                onClick={() => onOpenChat(currentPatient.id)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-xs font-semibold hover:border-[var(--accent)] hover:text-[var(--accent)]"
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                Abrir chat do paciente
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar"
+              className="h-9 w-9 rounded-lg border border-[var(--line)] grid place-items-center hover:border-[var(--accent)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
@@ -408,33 +423,68 @@ export function SolicitationDrawer({
                   <strong className="text-xs block">
                     Observações <span className="text-[var(--danger)]">*</span>
                   </strong>
-                  <span className="text-[10px] text-[var(--muted)] inline-flex items-center gap-1">
-                    <Sparkles className="h-3 w-3 text-[var(--accent)]" />
-                    Modelos prontos para o médico
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] text-[var(--muted)] inline-flex items-center gap-1">
+                      <Sparkles className="h-3 w-3 text-[var(--accent)]" />
+                      Modelos por motivo ({OBSERVACAO_SOLICITACAO_EXEMPLOS.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllExamples((v) => !v)}
+                      className="text-[11px] font-semibold text-[var(--accent)] hover:underline"
+                    >
+                      {showAllExamples
+                        ? 'Mostrar menos'
+                        : `Ver todos (${OBSERVACAO_SOLICITACAO_EXEMPLOS.length})`}
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {OBSERVACAO_SOLICITACAO_EXEMPLOS.map((ex, idx) => (
-                    <button
-                      key={ex.label}
-                      type="button"
-                      onClick={() => applyObsTemplate(ex)}
-                      className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
-                        idx === 0
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-95'
-                          : 'border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink)] hover:border-[var(--accent)]'
-                      }`}
-                    >
-                      {ex.label}
-                    </button>
-                  ))}
-                </div>
+                {(() => {
+                  const matched = form.motivo
+                    ? OBSERVACAO_SOLICITACAO_EXEMPLOS.find((ex) => ex.motivo === form.motivo)
+                    : undefined;
+                  const ordered = matched
+                    ? [
+                        matched,
+                        ...OBSERVACAO_SOLICITACAO_EXEMPLOS.filter((ex) => ex.motivo !== matched.motivo),
+                      ]
+                    : OBSERVACAO_SOLICITACAO_EXEMPLOS;
+                  const visibleExamples = showAllExamples ? ordered : ordered.slice(0, 6);
+
+                  return (
+                    <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-0.5">
+                      {visibleExamples.map((ex) => {
+                        const isHighlight =
+                          (matched && ex.motivo === matched.motivo) ||
+                          (!matched && ex.motivo === 'Incluir CPF');
+                        return (
+                          <button
+                            key={ex.label}
+                            type="button"
+                            onClick={() => applyObsTemplate(ex)}
+                            className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
+                              isHighlight
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-95'
+                                : 'border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink)] hover:border-[var(--accent)]'
+                            }`}
+                          >
+                            {ex.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
 
                 <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] focus-within:border-[var(--accent)] relative">
                   {obsChars === 0 && (
                     <div className="pointer-events-none absolute inset-x-2.5 top-2.5 text-xs text-[var(--muted)]/75 leading-relaxed whitespace-pre-line">
-                      Exemplo: Boa tarde, Dr.! Tudo bem?{'\n\n'}O paciente solicita a inclusão do CPF, por gentileza?{'\n\n'}Obrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!
+                      {(form.motivo
+                        ? OBSERVACAO_SOLICITACAO_EXEMPLOS.find((ex) => ex.motivo === form.motivo)
+                            ?.texto
+                        : undefined) ||
+                        'Exemplo: Boa tarde, Dr.! Tudo bem?\n\nO paciente solicita a inclusão do CPF, por gentileza?\n\nObrigada pelo apoio de sempre. Qualquer dúvida, fico à disposição!'}
                     </div>
                   )}
                   <div

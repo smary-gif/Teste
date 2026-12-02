@@ -135,7 +135,7 @@ export function SubsectorsView({
                   {showVideo ? 'Ocultar videoaula' : 'Assistir videoaula'}
                 </button>
               )}
-              {onOpenQuickSim && (
+              {onOpenQuickSim && tourKey !== 'solicitacoes' && (
                 <button
                   type="button"
                   onClick={() => onOpenQuickSim(tourKey || 'geral')}
