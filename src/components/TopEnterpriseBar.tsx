@@ -19,6 +19,9 @@ interface TopEnterpriseBarProps {
   onGoogleSignOut: () => void;
   isAdmin?: boolean;
   activeAdminLabel?: string | null;
+  adminSimPersona?: string;
+  onChangeAdminSimPersona?: (name: string) => void;
+  adminChoices?: string[];
   onOpenAdminMonitor?: () => void;
 }
 
@@ -36,6 +39,9 @@ export function TopEnterpriseBar({
   onGoogleSignOut,
   isAdmin = false,
   activeAdminLabel = null,
+  adminSimPersona,
+  onChangeAdminSimPersona,
+  adminChoices = [],
   onOpenAdminMonitor,
 }: TopEnterpriseBarProps) {
   const [adding, setAdding] = useState(false);
@@ -58,15 +64,49 @@ export function TopEnterpriseBar({
           <ClickCannabisLogo />
           <span className="hidden sm:inline text-[var(--line)]">/</span>
           {isAdmin && (
-            <button
-              type="button"
-              onClick={onOpenAdminMonitor}
-              title="Escolher colaboradora e ver desempenho e notas"
-              className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] border border-[var(--accent)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--accent)] whitespace-nowrap hover:brightness-95"
-            >
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-              ADM · {activeAdminLabel || 'Liderança'}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={onOpenAdminMonitor}
+                title="Escolher colaboradora e ver desempenho e notas"
+                className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] border border-[var(--accent)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--accent)] whitespace-nowrap hover:brightness-95"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                ADM · {activeAdminLabel || 'Liderança'}
+              </button>
+              {onChangeAdminSimPersona && (
+                <label
+                  title="Nome usado nos simuladores quando a ADM realiza testes"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--muted)]"
+                >
+                  <UserCheck className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+                  <span className="hidden lg:inline whitespace-nowrap">Testar como:</span>
+                  <select
+                    value={adminSimPersona || activeAdminLabel || adminChoices[0] || activeCollaborator}
+                    onChange={(e) => onChangeAdminSimPersona(e.target.value)}
+                    aria-label="Nome para testar simuladores"
+                    className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2 py-1 text-xs font-bold text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                  >
+                    {adminChoices.length > 0 && (
+                      <optgroup label="Administração (seu nome)">
+                        {adminChoices.map((adm) => (
+                          <option key={`adm_${adm}`} value={adm}>
+                            {adm} (ADM)
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <optgroup label="Colaboradoras">
+                      {collaborators.map((name) => (
+                        <option key={`col_${name}`} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </label>
+              )}
+            </>
           )}
           {!isAdmin &&
             (lockTraineeSwitch ? (

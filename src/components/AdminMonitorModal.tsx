@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  BarChart3,
   Bot,
   CalendarCheck,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Lock,
   RefreshCw,
   Search,
@@ -21,18 +23,26 @@ import {
   EMPTY_TRAINEE_PROGRESS,
   EQUIPE,
   RECICLAGEM_MIN,
+  TRAIN_DEPTS,
   TRN_MAXT,
   TRN_MIN,
 } from '../data/defaults';
 import type {
   AppView,
   CronoRecord,
+  PatientCase,
   ReciclagemPersonProgress,
+  SimulationCaseEval,
   TraineeProgressStore,
   TraineeStageKey,
   TrilhaStore,
 } from '../types';
-import { initials, norm } from '../utils/helpers';
+import {
+  computeSimPerformanceStats,
+  evaluateSimulationCase,
+  formatResponseTime,
+} from '../utils/evaluation';
+import { initials, isConversationClosed, norm } from '../utils/helpers';
 import { StatusBadge } from './StatusBadge';
 
 interface AdminMonitorModalProps {
@@ -40,6 +50,7 @@ interface AdminMonitorModalProps {
   onClose: () => void;
   activeAdminLabel: string | null;
   collaborators: string[];
+  adminTesterNames?: string[];
   activeCollaborator: string;
   onSelectCollaborator: (name: string) => void;
   traineeByPerson: Record<string, TraineeProgressStore>;
@@ -51,6 +62,9 @@ interface AdminMonitorModalProps {
   onToggleOpsAccess: (personName: string, nextUnlocked: boolean) => void;
   reciclagemAccessOverrides?: Record<string, 'unlocked' | 'locked'>;
   onToggleReciclagemAccess?: (personName: string, nextUnlocked: boolean) => void;
+  simEvaluationsByPerson?: Record<string, SimulationCaseEval[]>;
+  patients?: PatientCase[];
+  onEvaluateSimulation?: (evalResult: SimulationCaseEval) => void;
   onRefreshSync: () => Promise<void>;
   onGoView: (view: AppView) => void;
 }
@@ -62,11 +76,19 @@ const STAGE_META: Array<{ key: TraineeStageKey; label: string; min: number; maxT
   { key: 'final', label: 'Prova Final Hard', min: TRN_MIN.final, maxTries: TRN_MAXT.final },
 ];
 
+const RUBRIC_GUIDE = [
+  { name: 'Respondeu o que o contato perguntou', max: 40, desc: 'Verifica se todas as perguntas e regras solicitadas pelo paciente ou médico foram respondidas corretamente.' },
+  { name: 'Acolhimento e clareza sem jargão', max: 25, desc: 'Saudação cordial, explicação objetiva e zero exposição de termos internos (pipeline, nota interna, /atalho).' },
+  { name: 'Finalização da conversa pela equipe', max: 15, desc: 'Última mensagem enviada pela equipe após responder todas as dúvidas e status concluído como Resolvido.' },
+  { name: 'Tempo para finalizar a conversa', max: 20, desc: 'Tempo total desde o início até finalizar a conversa (≤ 2m30s = 20 pts; ≤ 5m = 17 pts; ≤ 8m = 14 pts).' },
+];
+
 export function AdminMonitorModal({
   open,
   onClose,
   activeAdminLabel,
   collaborators,
+  adminTesterNames = [],
   activeCollaborator,
   onSelectCollaborator,
   traineeByPerson,
@@ -78,13 +100,55 @@ export function AdminMonitorModal({
   onToggleOpsAccess,
   reciclagemAccessOverrides = {},
   onToggleReciclagemAccess,
+  simEvaluationsByPerson = {},
+  patients = [],
+  onEvaluateSimulation,
   onRefreshSync,
   onGoView,
 }: AdminMonitorModalProps) {
   const [search, setSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [inspectedName, setInspectedName] = useState<string>(activeCollaborator);
+  const [gradeDeptFilter, setGradeDeptFilter] = useState<string>('Todos');
+  const [gradePatientId, setGradePatientId] = useState<string>('');
+  const [showRubricGuide, setShowRubricGuide] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (open) {
+      setInspectedName((prev) => prev || activeCollaborator);
+    }
+  }, [open, activeCollaborator]);
+
+  const allSimulatorCases = useMemo(() => {
+    const filtered =
+      gradeDeptFilter === 'Todos'
+        ? patients
+        : patients.filter((p) => p.key === gradeDeptFilter);
+    return [...filtered].sort((a, b) => {
+      const aActive = a.opCount > 0 || a.msgs.some((m) => m.from === 'op') || isConversationClosed(a.atend) ? 1 : 0;
+      const bActive = b.opCount > 0 || b.msgs.some((m) => m.from === 'op') || isConversationClosed(b.atend) ? 1 : 0;
+      if (bActive !== aActive) return bActive - aActive;
+      return b.opCount - a.opCount;
+    });
+  }, [patients, gradeDeptFilter]);
+
+  const respondedCasesCount = useMemo(
+    () => allSimulatorCases.filter((p) => p.opCount > 0 || p.msgs.some((m) => m.from === 'op')).length,
+    [allSimulatorCases]
+  );
+
+  useEffect(() => {
+    if (!allSimulatorCases.length) {
+      setGradePatientId('');
+      return;
+    }
+    if (!allSimulatorCases.some((p) => p.id === gradePatientId)) {
+      setGradePatientId(allSimulatorCases[0].id);
+    }
+  }, [allSimulatorCases, gradePatientId]);
 
   const getSubsector = (name: string) => {
+    if (adminTesterNames.includes(name)) return 'Administração';
     const key = canonicalPersonKey(name);
     if (teamSubsectors[key]) return teamSubsectors[key];
     if (teamSubsectors[name]) return teamSubsectors[name];
@@ -120,13 +184,24 @@ export function AdminMonitorModal({
       const sub = getSubsector(name);
       return norm(name).includes(q) || norm(sub).includes(q);
     });
-  }, [collaborators, search, teamSubsectors]);
+  }, [collaborators, search, teamSubsectors, adminTesterNames]);
+
+  const filteredAdmins = useMemo(() => {
+    const q = norm(search.trim());
+    if (!q) return adminTesterNames;
+    return adminTesterNames.filter(
+      (name) => norm(name).includes(q) || norm('administracao').includes(q)
+    );
+  }, [adminTesterNames, search]);
 
   if (!open) return null;
 
-  const selectedName = collaborators.includes(activeCollaborator)
-    ? activeCollaborator
+  const allSelectable = [...collaborators, ...adminTesterNames];
+  const selectedName = allSelectable.includes(inspectedName)
+    ? inspectedName
     : collaborators[0] || activeCollaborator;
+  const isSelectedAdmin = adminTesterNames.includes(selectedName);
+
   const selectedProgress = traineeByPerson[selectedName] || EMPTY_TRAINEE_PROGRESS();
   const selectedTrilha = trilhaData[selectedName];
   const selectedSummary = computeTraineeSummary(selectedProgress, selectedTrilha);
@@ -137,6 +212,8 @@ export function AdminMonitorModal({
   const selectedLock = getTraineeLockStatus(selectedName);
   const selectedRecUnlocked = isReciclagemUnlockedFor(selectedName);
   const selectedSub = getSubsector(selectedName);
+  const selectedSimEvals = simEvaluationsByPerson[selectedName] || [];
+  const selectedSimStats = computeSimPerformanceStats(selectedSimEvals);
 
   const cronoEntries = selectedCrono ? Object.entries(selectedCrono.subs || {}) : [];
   const dominaCount = cronoEntries.filter(([, v]) => v.nivel === 'Domina').length;
@@ -154,6 +231,8 @@ export function AdminMonitorModal({
     Object.values(tr?.quiz || {}).forEach((q) => {
       if (typeof q === 'number') vals.push(q);
     });
+    const simList = simEvaluationsByPerson[name] || [];
+    simList.slice(-5).forEach((ev) => vals.push(ev.score));
     const avg = vals.length
       ? Math.round(vals.reduce((acc, n) => acc + n, 0) / vals.length)
       : null;
@@ -173,6 +252,30 @@ export function AdminMonitorModal({
     } finally {
       setRefreshing(false);
     }
+  };
+
+  const handleGradeSelectedNow = () => {
+    if (!onEvaluateSimulation || !gradePatientId) return;
+    const p = patients.find((item) => item.id === gradePatientId);
+    if (!p) return;
+    const evalRes = evaluateSimulationCase(
+      p,
+      activeAdminLabel || 'ADM',
+      selectedName
+    );
+    onEvaluateSimulation(evalRes);
+  };
+
+  const handleGradeAllResponded = () => {
+    if (!onEvaluateSimulation) return;
+    const targets = allSimulatorCases.filter(
+      (p) => p.opCount > 0 || p.msgs.some((m) => m.from === 'op')
+    );
+    targets.forEach((p) => {
+      onEvaluateSimulation(
+        evaluateSimulationCase(p, activeAdminLabel || 'ADM', selectedName)
+      );
+    });
   };
 
   return (
@@ -247,18 +350,19 @@ export function AdminMonitorModal({
                 const s = computeTraineeSummary(p, trilhaData[name]);
                 const recRaw =
                   reciclagemByPerson[name] || EMPTY_RECICLAGEM_PROGRESS(name);
-                const rec = computeReciclagemStatus(recRaw);
                 const sub = getSubsector(name);
                 const isSel = name === selectedName;
                 const lockInfo = getTraineeLockStatus(name);
                 const recUnlocked = isReciclagemUnlockedFor(name);
                 const { avg } = getAllGrades(name);
+                const simStats = computeSimPerformanceStats(simEvaluationsByPerson[name] || []);
 
                 return (
                   <button
                     key={name}
                     type="button"
                     onClick={() => {
+                      setInspectedName(name);
                       onSelectCollaborator(name);
                       void onRefreshSync();
                     }}
@@ -278,7 +382,11 @@ export function AdminMonitorModal({
                           {sub}
                         </span>
                         <span className="text-[10px] font-mono-num text-[var(--muted)] block mt-0.5">
-                          {avg !== null ? `Média ${avg}% · ` : 'Sem notas · '}
+                          {simStats.avgScoreLast5 !== null
+                            ? `Sim. 5c: ${simStats.avgScoreLast5}% · `
+                            : avg !== null
+                              ? `Média ${avg}% · `
+                              : 'Sem notas · '}
                           Provas {s.completedStages}/4 · Trilha {s.trilhaPct}%
                           {recRaw.examBest !== undefined ? ` · Rec. ${recRaw.examBest}%` : ''}
                         </span>
@@ -318,7 +426,53 @@ export function AdminMonitorModal({
                 );
               })}
 
-              {filteredList.length === 0 && (
+              {filteredAdmins.length > 0 && (
+                <div className="pt-2 mt-2 border-t border-[var(--line)] space-y-1">
+                  <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-[var(--muted)] block">
+                    Testes da Administração (ADM)
+                  </span>
+                  {filteredAdmins.map((admName) => {
+                    const isSel = admName === selectedName;
+                    const simStats = computeSimPerformanceStats(
+                      simEvaluationsByPerson[admName] || []
+                    );
+                    return (
+                      <button
+                        key={`adm_pick_${admName}`}
+                        type="button"
+                        onClick={() => {
+                          setInspectedName(admName);
+                          void onRefreshSync();
+                        }}
+                        className={`w-full text-left rounded-xl border px-3 py-2 transition-colors flex items-center justify-between gap-2 ${
+                          isSel
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                            : 'border-transparent hover:border-[var(--line)] hover:bg-[var(--surface)]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="h-7 w-7 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] font-bold text-[10px] grid place-items-center shrink-0">
+                            {initials(admName)}
+                          </span>
+                          <div className="min-w-0">
+                            <strong className="text-xs text-[var(--ink)] block truncate">
+                              {admName}
+                            </strong>
+                            <span className="text-[10px] font-mono-num text-[var(--muted)] block truncate">
+                              {simStats.totalEvaluated > 0
+                                ? `${simStats.totalEvaluated} casos · Média 5c: ${simStats.avgScoreLast5 ?? '—'}%`
+                                : 'Nenhum teste avaliado ainda'}
+                            </span>
+                          </div>
+                        </div>
+                        <StatusBadge tone="info">ADM</StatusBadge>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {filteredList.length === 0 && filteredAdmins.length === 0 && (
                 <p className="text-xs text-[var(--muted)] text-center py-6">
                   Nenhuma colaboradora encontrada.
                 </p>
@@ -337,12 +491,21 @@ export function AdminMonitorModal({
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-lg font-bold text-[var(--ink)]">{selectedName}</h3>
                     <StatusBadge tone="info">{selectedSub}</StatusBadge>
-                    <StatusBadge tone={selectedLock.unlocked ? 'ok' : 'warn'}>
-                      {selectedLock.unlocked ? 'Trainee Liberado' : 'Trainee com Cadeado'}
-                    </StatusBadge>
-                    <StatusBadge tone={selectedRecUnlocked ? 'ok' : 'warn'}>
-                      {selectedRecUnlocked ? 'Reciclagem Liberada' : 'Reciclagem com Cadeado'}
-                    </StatusBadge>
+                    {!isSelectedAdmin && (
+                      <>
+                        <StatusBadge tone={selectedLock.unlocked ? 'ok' : 'warn'}>
+                          {selectedLock.unlocked ? 'Trainee Liberado' : 'Trainee com Cadeado'}
+                        </StatusBadge>
+                        <StatusBadge tone={selectedRecUnlocked ? 'ok' : 'warn'}>
+                          {selectedRecUnlocked ? 'Reciclagem Liberada' : 'Reciclagem com Cadeado'}
+                        </StatusBadge>
+                      </>
+                    )}
+                    {selectedSimStats.avgScoreLast5 !== null && (
+                      <StatusBadge tone={selectedSimStats.avgScoreLast5 >= 75 ? 'ok' : 'warn'}>
+                        Média 5 casos: {selectedSimStats.avgScoreLast5}%
+                      </StatusBadge>
+                    )}
                     {selectedGrades.avg !== null && (
                       <StatusBadge tone={selectedGrades.avg >= 70 ? 'ok' : 'warn'}>
                         Média geral: {selectedGrades.avg}% ({selectedGrades.vals.length}{' '}
@@ -351,61 +514,65 @@ export function AdminMonitorModal({
                     )}
                   </div>
                   <p className="text-xs text-[var(--muted)] mt-0.5">
-                    Etapa atual: <strong className="text-[var(--ink)]">{selectedSummary.currentStageLabel}</strong> · {selectedLock.reason}
+                    {isSelectedAdmin
+                      ? 'Perfil de Administração realizando testes e validações nos simuladores.'
+                      : `Etapa atual: ${selectedSummary.currentStageLabel} · ${selectedLock.reason}`}
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onToggleOpsAccess(selectedName, !selectedLock.unlocked)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
-                >
-                  {selectedLock.unlocked ? (
-                    <>
-                      <Lock className="h-3.5 w-3.5 text-amber-600" />
-                      Travar Trainee
-                    </>
-                  ) : (
-                    <>
-                      <Unlock className="h-3.5 w-3.5 text-[var(--accent)]" />
-                      Desbloquear Trainee
-                    </>
-                  )}
-                </button>
-                {onToggleReciclagemAccess && (
+              {!isSelectedAdmin && (
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => onToggleReciclagemAccess(selectedName, !selectedRecUnlocked)}
+                    onClick={() => onToggleOpsAccess(selectedName, !selectedLock.unlocked)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
                   >
-                    {selectedRecUnlocked ? (
+                    {selectedLock.unlocked ? (
                       <>
                         <Lock className="h-3.5 w-3.5 text-amber-600" />
-                        Travar Reciclagem + Difíceis
+                        Travar Trainee
                       </>
                     ) : (
                       <>
                         <Unlock className="h-3.5 w-3.5 text-[var(--accent)]" />
-                        Liberar Reciclagem + Difíceis
+                        Desbloquear Trainee
                       </>
                     )}
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectCollaborator(selectedName);
-                    onGoView('trainee');
-                    onClose();
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-1.5 font-semibold hover:brightness-105 whitespace-nowrap"
-                >
-                  <UserCheck className="h-3.5 w-3.5" />
-                  Acompanhar no Portal
-                </button>
-              </div>
+                  {onToggleReciclagemAccess && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleReciclagemAccess(selectedName, !selectedRecUnlocked)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold hover:border-[var(--accent)] whitespace-nowrap"
+                    >
+                      {selectedRecUnlocked ? (
+                        <>
+                          <Lock className="h-3.5 w-3.5 text-amber-600" />
+                          Travar Reciclagem + Difíceis
+                        </>
+                      ) : (
+                        <>
+                          <Unlock className="h-3.5 w-3.5 text-[var(--accent)]" />
+                          Liberar Reciclagem + Difíceis
+                        </>
+                      )}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectCollaborator(selectedName);
+                      onGoView('trainee');
+                      onClose();
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-1.5 font-semibold hover:brightness-105 whitespace-nowrap"
+                  >
+                    <UserCheck className="h-3.5 w-3.5" />
+                    Acompanhar no Portal
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* 1. Notas das Provas Trainee */}
@@ -466,14 +633,231 @@ export function AdminMonitorModal({
               </div>
             </div>
 
+            {/* 1.5 Desempenho nos Simulados (Roteiro Padrão) · Média de 5 casos & Tempo de resposta */}
+            <div className="rounded-xl border border-[var(--accent)]/40 bg-[var(--surface-2)] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="font-bold text-sm text-[var(--ink)] flex items-center gap-1.5">
+                    <BarChart3 className="h-4 w-4 text-[var(--accent)]" />
+                    Desempenho nos Simulados · Média de 5 Casos & Tempo de Resposta
+                  </h4>
+                  <p className="text-[11px] text-[var(--muted)]">
+                    Exclusivo da Administração · Avaliação automática do Roteiro Padrão e agilidade no chat.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRubricGuide((v) => !v)}
+                  className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:border-[var(--accent)]"
+                >
+                  {showRubricGuide ? 'Ocultar critérios (100 pts)' : 'Como está sendo avaliado'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5">
+                  <span className="text-[10px] font-bold uppercase text-[var(--muted)] block">
+                    Média de 5 casos
+                  </span>
+                  <strong
+                    className={`font-display text-xl tabular-nums ${
+                      selectedSimStats.avgScoreLast5 === null
+                        ? 'text-[var(--muted)]'
+                        : selectedSimStats.avgScoreLast5 >= 75
+                          ? 'text-[var(--accent)]'
+                          : 'text-amber-600'
+                    }`}
+                  >
+                    {selectedSimStats.avgScoreLast5 !== null
+                      ? `${selectedSimStats.avgScoreLast5}%`
+                      : '—'}
+                  </strong>
+                  <span className="text-[10px] text-[var(--muted)] block">
+                    Últimos {Math.min(5, selectedSimStats.totalEvaluated)} casos
+                  </span>
+                </div>
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5">
+                  <span className="text-[10px] font-bold uppercase text-[var(--muted)] block">
+                    Tempo p/ finalizar
+                  </span>
+                  <strong className="font-display text-xl tabular-nums text-[var(--ink)] inline-flex items-center gap-1">
+                    <Clock className="h-4 w-4 text-[var(--accent)]" />
+                    {formatResponseTime(selectedSimStats.avgResolutionSecAll)}
+                  </strong>
+                  <span className="text-[10px] text-[var(--muted)] block">
+                    Resp. média: {formatResponseTime(selectedSimStats.avgResponseSecAll)}
+                  </span>
+                </div>
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5">
+                  <span className="text-[10px] font-bold uppercase text-[var(--muted)] block">
+                    Média geral simulados
+                  </span>
+                  <strong className="font-display text-xl tabular-nums text-[var(--ink)]">
+                    {selectedSimStats.avgScoreAll !== null
+                      ? `${selectedSimStats.avgScoreAll}%`
+                      : '—'}
+                  </strong>
+                  <span className="text-[10px] text-[var(--muted)] block">
+                    Mínimo aprovação: 75%
+                  </span>
+                </div>
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5">
+                  <span className="text-[10px] font-bold uppercase text-[var(--muted)] block">
+                    Casos avaliados
+                  </span>
+                  <strong className="font-display text-xl tabular-nums text-[var(--ink)]">
+                    {selectedSimStats.approvedCount}/{selectedSimStats.totalEvaluated}
+                  </strong>
+                  <span className="text-[10px] text-[var(--muted)] block">
+                    Aprovados no simulador
+                  </span>
+                </div>
+              </div>
+
+              {showRubricGuide && (
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 space-y-2">
+                  <strong className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)] block">
+                    Critérios de Avaliação (100 pontos · Aprovação ≥ 75%)
+                  </strong>
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    {RUBRIC_GUIDE.map((item) => (
+                      <div
+                        key={item.name}
+                        className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="text-[11px] text-[var(--ink)]">{item.name}</strong>
+                          <span className="font-mono-num text-[11px] font-bold text-[var(--accent)]">
+                            {item.max} pts
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-[var(--muted)] mt-0.5">{item.desc}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {onEvaluateSimulation && (
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <strong className="text-[11px] text-[var(--ink)] block">
+                        Levantar nota agora (Todos os simuladores e chats) para {selectedName}
+                      </strong>
+                      <span className="text-[10px] text-[var(--muted)] block">
+                        Puxa todos os simuladores (Chat geral, Agendamento, Confirmação, Em andamento, Reagendamento, Suporte Médico e Reciclagem · {allSimulatorCases.length} chats).
+                      </span>
+                    </div>
+                    {respondedCasesCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleGradeAllResponded}
+                        className="rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold hover:brightness-95 whitespace-nowrap"
+                      >
+                        Avaliar respondidos ({respondedCasesCount})
+                      </button>
+                    )}
+                  </div>
+                  {allSimulatorCases.length > 0 && (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <select
+                        value={gradeDeptFilter}
+                        onChange={(e) => setGradeDeptFilter(e.target.value)}
+                        aria-label="Filtrar simulador por setor"
+                        className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[11px] text-[var(--ink)]"
+                      >
+                        <option value="Todos">Todos os simuladores ({patients.length})</option>
+                        {TRAIN_DEPTS.map((d) => (
+                          <option key={d.key} value={d.key}>
+                            {d.nome} ({patients.filter((p) => p.key === d.key).length})
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={gradePatientId}
+                        onChange={(e) => setGradePatientId(e.target.value)}
+                        aria-label="Selecionar caso para levantar nota"
+                        className="flex-1 min-w-[220px] rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[11px] text-[var(--ink)]"
+                      >
+                        {allSimulatorCases.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.nome} · {p.dept} ({p.opCount} resp. · {p.atend})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={handleGradeSelectedNow}
+                        className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 text-[11px] font-semibold hover:brightness-105 whitespace-nowrap"
+                      >
+                        Levantar nota
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {selectedSimEvals.length > 0 && (
+                <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+                  {selectedSimEvals
+                    .slice()
+                    .reverse()
+                    .map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 space-y-1.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <strong className="text-xs text-[var(--ink)] truncate">
+                              {ev.patientName}
+                            </strong>
+                            <span className="text-[10px] text-[var(--muted)]">{ev.dept}</span>
+                            <StatusBadge tone={ev.approved ? 'ok' : 'bad'}>
+                              {ev.score}% · {ev.approved ? 'Aprovado' : 'Reforçar'}
+                            </StatusBadge>
+                          </div>
+                          <span className="font-mono-num text-[10px] text-[var(--muted)]">
+                            Finalização: {formatResponseTime(ev.resolutionTimeSec)} · Resp: {formatResponseTime(ev.avgResponseSec)} ·{' '}
+                            {new Date(ev.evaluatedAt).toLocaleString('pt-BR', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {ev.criteria.map((c) => (
+                            <span
+                              key={c.key}
+                              title={c.detail}
+                              className="rounded-md border border-[var(--line)] bg-[var(--surface-2)] px-2 py-0.5 text-[10px] font-mono-num"
+                            >
+                              {c.label}: <strong>{c.earned}/{c.max}</strong>
+                            </span>
+                          ))}
+                        </div>
+                        {ev.improvements.length > 0 && (
+                          <p className="text-[10px] text-amber-700 dark:text-amber-300">
+                            Pontos a ajustar: {ev.improvements.join(' · ')}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+
             {/* 2. Desempenho Geral: Simulador, Reciclagem, Trilha, Cronograma */}
             <div className="grid sm:grid-cols-2 gap-3">
-              {/* Práticas & IA */}
+              {/* Práticas do Roteiro */}
               <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5 space-y-2">
                 <div className="flex items-center justify-between">
                   <strong className="flex items-center gap-1.5 text-[var(--ink)]">
                     <Bot className="h-4 w-4 text-[var(--accent)]" />
-                    Práticas & Simulador de IA
+                    Práticas no Roteiro Padrão
                   </strong>
                   <span className="font-mono-num font-bold text-[var(--accent)]">
                     {selectedSummary.practicesDone}/{selectedSummary.totalPractices} práticas
@@ -491,13 +875,13 @@ export function AdminMonitorModal({
                   />
                 </div>
                 <p className="text-[11px] text-[var(--muted)]">
-                  Casos avaliados pela IA:{' '}
+                  Notas levantadas no simulador:{' '}
                   <strong className="text-[var(--ink)] font-mono-num">
-                    {selectedProgress.aiCasesApproved || 0} aprovados
+                    {selectedSimStats.approvedCount || selectedProgress.aiCasesApproved || 0} aprovados
                   </strong>{' '}
                   de{' '}
                   <strong className="text-[var(--ink)] font-mono-num">
-                    {selectedProgress.aiCasesEvaluated || 0} avaliados
+                    {selectedSimStats.totalEvaluated || selectedProgress.aiCasesEvaluated || 0} avaliados
                   </strong>
                   .
                 </p>

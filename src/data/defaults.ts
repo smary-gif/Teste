@@ -39,13 +39,187 @@ export const TRAIN_DEPTS = [
 ] as const;
 
 export const MEDS = [
-  'Dra. Helena Vasconcelos',
-  'Dr. Marcos Albuquerque',
-  'Dra. Paula Rezende',
-  'Dr. Otávio Linhares',
-  'Dra. Simone Faria',
-  'Dr. Renato Saldanha',
+  'Afrânio Loures Bandeira Dias',
+  'Aléxia Ribeiro Silva',
+  'Aléxia Sousa Dias',
+  'Ana Beatriz Nery Faria de Paiva',
+  'Ana Carolina Mourão Passos',
+  'Ana Flavia Filipczak',
+  'André Felício Massi Trota Oliveira',
+  'Antonio Victor de Souza Medrado',
+  'Arthur Ribeiro de Carvalho',
+  'Beatriz Gonçalves Bertani',
+  'Beatriz Siciliano',
+  'Bernardo Amorim Pereira de Carvalho Moura',
+  'Bianca Zattar de Mello Barreto',
+  'Breno Pereira',
+  'Bruno dos Santos Marquez Neira',
+  'Caio Mancilha Pivato Villela',
+  'Caio Márcio Dias da Silva',
+  'Caio Marques Ramos',
+  'Caio Vivas de Andrade',
+  'Caique Ferreira',
+  'Camila Pizarro Dantas',
+  'Camila Teixeira dos Santos Gonçalves Minervino',
+  'Carla Helena Silva Machado',
+  'Carlos Henrique de Paiva Carvalho Filho',
+  'Clara Mouchrek Granha',
+  'Clara Sinder Barroso',
+  'Dalila Valente Oliveira',
+  'Daniel Moraes da Silva',
+  'David Curi Barbosa Izoton Cabral',
+  'Dayara Carla Sobrinho de Lima',
+  'Douglas Antônio Bissani',
+  'Eduardo Olyntho Machado',
+  'Elis Miranda Mau Godinho',
+  'Eloisa Maria Pontarolo Gomes',
+  'Emanuela Dias Dotto Breves',
+  'Endi Guabiraba Silva',
+  'Erick Alves Miranda',
+  'Fábio da Silva Santos',
+  'Felipe Alves Vieira',
+  'Felipe de Lima Figueiredo',
+  'Felipe Silva de Moura',
+  'Fellipe Cruz Navi dos Santos',
+  'Flavia Lima de Weck',
+  'Gabriel Brahim Mendes',
+  'Gabriel de Senna Korpar',
+  'Gabriel Gonçalves de Souza',
+  'Gabriel Lazaretti Mardegan',
+  'Gabriel Lopes Esteves',
+  'Gabriel Miguel de Abreu',
+  'Gabriel Silva Robert',
+  'Gabriela Gusmão de Lima',
+  'Gabriele Tairine Andreacci',
+  'Giane Gali Rodrigues',
+  'Giovana Baduy Zanchet',
+  'Giovanna Costa Smanio Pinto',
+  'Guilherme Campos Silva',
+  'Guilherme de Sousa Lucchesi',
+  'Guilherme Marques de Souza',
+  'Guilherme Ruivo Ribeiro',
+  'Gustavo Campos Monteiro de Castro',
+  'Helerson de Araujo Leite',
+  'Henrique Zanon Alves da Mata',
+  'Isabela de Lima Figueiredo',
+  'Isabela De Oliveira Ururahy',
+  'Isadora Almeida Ferreira',
+  'Jadison Yuji Tezuka',
+  'Joana Rossi Germiniani',
+  'João Maurício Peres Braga',
+  'João Pedro Lombardi',
+  'João Victor Barreto de Alvarenga',
+  'Jordana Brandão de Souza',
+  'Júlia Amatto Saloca',
+  'Julia Hoepers Willemann',
+  'Júlia Maria Cardoso da Silva',
+  'Juliana Goulart Reyner',
+  'Ketlin Dick Zilnyk',
+  'Larissa Gabriele Fausto Silva',
+  'Larissa Novaes Rezende Costa Campos',
+  'Leonardo Vinícius Sousa Oliveira',
+  'Letícia Iamada Porto',
+  'Letícia Martins Queiroz',
+  'Livia Alves Padão',
+  'Lorena Batista Boeing',
+  'Lucas Buainain Khouri',
+  'Lucas Gouveia Ibelli',
+  'Lucas Ramos Facci',
+  'Luis Carlos Guedes Junior',
+  'Luiz Alberto Sobral Teixeira',
+  'Luiz Henrique Gonçalves dos Santos',
+  'Luiza Sa Turner de Carvalho',
+  'Marden Philipe Medeiros Silva',
+  'Maria Clara Froes Weinem',
+  'Maria Eduarda Lobão Gomes Viana',
+  'Maria Eduarda Louro Barbosa',
+  'Maria Eduarda Mesquita Moraes',
+  'Maria Eduarda Oliveira de Macedo',
+  'Maria Luísa Rodrigues e Silva',
+  'Mariana do Espírito Santo e Santos',
+  'Mariana Olszewski Gomes',
+  'Matheus Matos Costa',
+  'Matheus Mendes da Fonseca',
+  'Maurício Rodrigues Rebola',
+  'Milena Augusta Fonseca Cabral',
+  'Millena Erquecia Moreira',
+  'Murilo Rahal Tauil',
+  'Natália Alves Bortolamedi',
+  'Paula Bessa Ferreira de Carvalho',
+  'Paula Danielly Matos Souza',
+  'Paula Juliane Zanin',
+  'Paula Maria Assenço de Matos',
+  'Pedro Carvalho Nogueira',
+  'Pedro Costa Nunes',
+  'Pedro Henrique Capoani Hilgert',
+  'Pedro Luiz Scalco França Pinto',
+  'Pedro Somma Pereira',
+  'Pietra Thomazini Teodoro',
+  'Rafael Campos do Nascimento',
+  'Rafael de Oliveira Inacio',
+  'Rafael Oliveira da Silva Gonçalves',
+  'Raphael De Freitas Lima Aguiar Mariz',
+  'Renan de Souza Domingos da Silva',
+  'Renato Costa Smanio Pinto',
+  'Ricardo Pizarro Drummond Rodrigues Gonçalves',
+  'Roberta Carvalho Valença Dos Santos',
 ];
+
+const FEMALE_DOCTOR_FIRST_NAMES = new Set([
+  'alexia',
+  'ana',
+  'beatriz',
+  'bianca',
+  'camila',
+  'carla',
+  'clara',
+  'dalila',
+  'dayara',
+  'elis',
+  'eloisa',
+  'emanuela',
+  'endi',
+  'flavia',
+  'gabriela',
+  'gabriele',
+  'giane',
+  'giovana',
+  'giovanna',
+  'helena',
+  'isabela',
+  'isadora',
+  'joana',
+  'jordana',
+  'julia',
+  'juliana',
+  'ketlin',
+  'larissa',
+  'leticia',
+  'livia',
+  'lorena',
+  'luiza',
+  'maria',
+  'mariana',
+  'milena',
+  'millena',
+  'natalia',
+  'paula',
+  'pietra',
+  'roberta',
+  'simone',
+  'thais',
+  'thiany',
+  'victoria',
+  'yanna',
+]);
+
+export function inferDoctorGender(name: string): 'Feminino' | 'Masculino' {
+  const trimmed = String(name || '').trim();
+  if (/^Dra\./i.test(trimmed)) return 'Feminino';
+  if (/^Dr\./i.test(trimmed)) return 'Masculino';
+  const firstWord = norm(trimmed.replace(/^Dra?\.\s*/i, '').split(/\s+/)[0] || '');
+  return FEMALE_DOCTOR_FIRST_NAMES.has(firstWord) ? 'Feminino' : 'Masculino';
+}
 
 const FIRST_NAMES = [
   'Ana', 'Bruno', 'Carla', 'Diego', 'Elisa', 'Fábio', 'Gabriela', 'Heitor', 'Isabela', 'João',
@@ -227,6 +401,36 @@ export const DEFAULT_LEADERSHIP = {
 
 export const OFFICIAL_SUBSETORES_VERSION = '2026-11-30-manuais-v4';
 
+export const CLICKCHAT_DEPARTMENTS = [
+  'Consulta Médica',
+  'Consulta Médica - Agendamento',
+  'Consulta Médica - Confirmação',
+  'Consulta Médica - Em Andamento',
+  'Consulta Médica - Reagendamento',
+  'Atendimento Geral',
+  'Atendimento Inicial',
+  'Atendimento Inicial - Clico',
+  'Atendimento Inicial - Clico novo',
+  'ClickChat',
+  'Documentação - Anvisa Teste',
+  'Documentaçao - Chat',
+  'Documentaçao - Chat ANVISA',
+  'Documentaçao - Chat DOCS PENDENTES',
+  'Documentação - Em Analise',
+  'Documentação - Em Analise Teste',
+  'Documentação - Geral',
+  'Entrega',
+  'Inovação',
+  'Médicos',
+  'Pós-venda',
+  'Pós-venda - AGENDAMENTO',
+  'Pós-venda - GERAL',
+  'Pós-venda - RECORRÊNCIA',
+  'Receita e Orçamento',
+  'Sistema',
+  'TROCA PLANNTZ - DOCUMENTAÇÃO',
+] as const;
+
 export const DEFAULT_CONFIG: PortalConfig = {
   portalNome: 'Central de Treinamentos',
   portalSub: 'Programa Trainee · Básico ao Avançado',
@@ -249,18 +453,7 @@ export const DEFAULT_CONFIG: PortalConfig = {
     'Suporte aos médicos',
     'Reciclagem · Casos Difíceis',
   ],
-  encaminharDepartamentos: [
-    'Solicitações',
-    'Consulta médica',
-    'Agendamento',
-    'Confirmação em andamento',
-    'Reagendamento',
-    'Acompanhamento aos médicos',
-    'Agendamento pós-venda',
-    'Pós-venda',
-    'Recorrência',
-    'Receita e orçamento',
-  ],
+  encaminharDepartamentos: [...CLICKCHAT_DEPARTMENTS, 'Solicitações'],
   guia: [
     {
       titulo: 'Lembrete da consulta',
@@ -1683,9 +1876,19 @@ export function resolveScriptedReply(
 ): { text: string; nextIdx: Record<string, number>; isLast: boolean } {
   const idxMap = { ...(p.scriptIdx || {}) };
   const opNorm = norm(lastOperatorText);
-  const previousPacTexts = new Set(
-    p.msgs.filter((m) => m.from === 'pac').map((m) => norm(m.text))
-  );
+  const pacMsgsList = p.msgs.filter((m) => m.from === 'pac').map((m) => m.text);
+  const lastPacMsg = pacMsgsList[pacMsgsList.length - 1] || p.sc.first || '';
+  const prevPacMsg = pacMsgsList.length >= 2 ? pacMsgsList[pacMsgsList.length - 2] : '';
+  const activeQuestionText =
+    lastPacMsg &&
+    norm(lastPacMsg).length <= 48 &&
+    prevPacMsg &&
+    /(confirmar assim que possivel|consegue verificar para mim)/.test(norm(lastPacMsg))
+      ? prevPacMsg
+      : lastPacMsg;
+  const lastPacNorm = norm(activeQuestionText);
+  const lastNonEvtFrom = [...p.msgs].reverse().find((m) => m.from !== 'evt')?.from;
+  const previousPacTexts = new Set(pacMsgsList.map((t) => norm(t)));
   const pickFresh = (candidate: string): string | null =>
     !previousPacTexts.has(norm(candidate)) ? candidate : null;
 
@@ -2147,7 +2350,13 @@ export function resolveScriptedReply(
     {
       match: () =>
         !p.isMed &&
-        (opNorm.includes('/sem receita') || opNorm.includes('outros - retorno') || opNorm.includes('recorrencia')),
+        (caseNorm.includes('sem receita') ||
+          caseNorm.includes('receita nenhuma') ||
+          caseNorm.includes('nao enviou') ||
+          caseNorm.includes('nao recebi')) &&
+        (opNorm.includes('/sem receita') ||
+          opNorm.includes('outros - retorno') ||
+          (opNorm.includes('recorrencia') && opNorm.includes('pos-venda'))),
       reply:
         'Perfeito! Muito obrigado por conferirem e encaminharem meu caso para a equipe responsável!',
       isClosing: true,
@@ -2179,10 +2388,39 @@ export function resolveScriptedReply(
     {
       match: () =>
         !p.isMed &&
-        (isCaseImportacao || isCaseProcesso) &&
-        (opNorm.includes('importa') || opNorm.includes('anvisa') || opNorm.includes('alfandega') || opNorm.includes('rastreio')),
+        isCaseImportacao &&
+        !(lastPacNorm.includes('documento') || lastPacNorm.includes('rastre')) &&
+        (opNorm.includes('anvisa') || opNorm.includes('importa') || opNorm.includes('autoriz')) &&
+        (opNorm.includes('prazo') ||
+          opNorm.includes('dia') ||
+          opNorm.includes('semana') ||
+          opNorm.includes('entreg') ||
+          opNorm.includes('cheg')),
       reply:
-        'Compreendi certinho como funciona todo o envio e os documentos! Muito obrigado pela ajuda!',
+        'Quais documentos preciso separar para a Anvisa e como acompanho o código de rastreio depois?',
+      isClosing: false,
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        (isCaseImportacao || isCaseProcesso) &&
+        (lastPacNorm.includes('documento') || lastPacNorm.includes('rastre')) &&
+        (opNorm.includes('document') ||
+          opNorm.includes('rg') ||
+          opNorm.includes('cnh') ||
+          opNorm.includes('identidade') ||
+          opNorm.includes('comprovante') ||
+          opNorm.includes('residencia') ||
+          opNorm.includes('receita')) &&
+        (opNorm.includes('rastre') ||
+          opNorm.includes('codigo') ||
+          opNorm.includes('acompanh') ||
+          opNorm.includes('email') ||
+          opNorm.includes('e-mail') ||
+          opNorm.includes('whatsapp') ||
+          opNorm.includes('link')),
+      reply:
+        'Perfeito, ficou tudo muito claro! Muito obrigado pela explicação!',
       isClosing: true,
     },
     {
@@ -2330,6 +2568,12 @@ export function resolveScriptedReply(
     {
       match: () =>
         !p.isMed &&
+        (caseNorm.includes('retorno') ||
+          caseNorm.includes('estorno') ||
+          caseNorm.includes('reembolso') ||
+          caseNorm.includes('pos-venda') ||
+          lastPacNorm.includes('outra equipe') ||
+          lastPacNorm.includes('quem faz')) &&
         (opNorm.includes('pos-vendas') ||
           opNorm.includes('pos vendas') ||
           opNorm.includes('gabriela') ||
@@ -2389,6 +2633,190 @@ export function resolveScriptedReply(
         text: candidate,
         nextIdx: idxMap,
         isLast: Boolean(item.isClosing),
+      };
+    }
+  }
+
+  // 3.5 Guardião de coerência: nunca agradecer/avançar se a atendente não respondeu o que foi perguntado
+  const hasPendingDemand =
+    lastNonEvtFrom === 'op' &&
+    opNorm.length > 0 &&
+    Boolean(activeQuestionText) &&
+    (activeQuestionText.includes('?') ||
+      /\b(exijo|nao vou|preciso|cade|quero|me explique|manda|troca|paguei|reclame aqui|estorno)\b/.test(
+        lastPacNorm
+      )) &&
+    !/\b(muito obrigad[oa]|obrigad[oa]|perfeito|combinado|entendido|compreendi|fico no aguardo)\b/.test(
+      lastPacNorm
+    );
+
+  if (hasPendingDemand) {
+    const opWasScheduling =
+      /(consulta foi agendada|consulta foi reagendada|agendamento confirmado|reagendamento confirmado)/.test(
+        opNorm
+      );
+    const prefixSched = opWasScheduling
+      ? 'Obrigado por avisar do agendamento! Mas '
+      : 'Você ainda não respondeu o que eu perguntei — ';
+
+    const checkTopic = (
+      matchQ: boolean,
+      addressed: boolean,
+      q1: string,
+      q2: string
+    ): string | null => {
+      if (!matchQ || addressed) return null;
+      return pickFresh(q1) || pickFresh(q2) || q2;
+    };
+
+    const unansweredChecks: Array<string | null> = [
+      checkTopic(
+        /(documento|rastre)/.test(lastPacNorm),
+        /(document|rg|cnh|identidade|comprovante|residencia|receita)/.test(opNorm) ||
+          /(rastre|codigo|acompanh|correio|transportadora)/.test(opNorm),
+        `${prefixSched}quais documentos preciso separar para a Anvisa e como acompanho o código de rastreio depois?`,
+        'Ainda fiquei sem resposta sobre os documentos da Anvisa e onde acompanho o código de rastreio — pode me orientar?'
+      ),
+      checkTopic(
+        /(anvisa|importa|demora para chegar|autoriz)/.test(lastPacNorm),
+        /(anvisa|importa|autoriz|prazo|dia|semana|entreg|cheg|alfandeg|pos-venda|pos venda)/.test(
+          opNorm
+        ),
+        `${prefixSched}sobre a importação, a Click cuida da autorização da Anvisa e quanto tempo demora para chegar?`,
+        'Pode me confirmar se a Click cuida da autorização da Anvisa e qual é o prazo médio de entrega?'
+      ),
+      checkTopic(
+        /(como.*acess|por onde.*entr|chega.*link|camera|microfone|celular ou computador)/.test(
+          lastPacNorm
+        ),
+        /(link|sala|acess|celular|computador|navegador|chrome|camera|microfone|10 min|anonim|permiss|plataforma)/.test(
+          opNorm
+        ),
+        `${prefixSched}por onde eu acesso a sala, quando chega o link e o que faço se câmera ou microfone bloquearem?`,
+        'Ainda não me explicou por onde acesso a consulta e se funciona pelo celular ou computador — consegue confirmar?'
+      ),
+      checkTopic(
+        /(como funciona|quanto tempo dura|flores in natura|como recebo a receita)/.test(
+          lastPacNorm
+        ),
+        /(20 min|oleo|goma|soft|flor|in natura|receita|anvisa|email|e-mail|whatsapp|video|teleconsulta)/.test(
+          opNorm
+        ),
+        `${prefixSched}quanto tempo dura a consulta, vocês prescrevem flores ou óleos e como recebo a receita depois?`,
+        'Ainda fiquei com dúvida sobre a duração da consulta, tipo de produto e envio da receita — pode me explicar?'
+      ),
+      checkTopic(
+        /(anamnese|formulario)/.test(lastPacNorm),
+        /(anamnese|formulario|obrigatori|preench|link|app\.click|historico|medicac|alergi)/.test(
+          opNorm
+        ),
+        `${prefixSched}onde encontro a anamnese para preencher e se ela é obrigatória antes da consulta?`,
+        'Ainda não me respondeu onde preencho a anamnese e o que preciso colocar nela — pode me ajudar?'
+      ),
+      checkTopic(
+        /(valor|preco|frasco|orcamento|parcelamento|posologia|gotas)/.test(lastPacNorm),
+        /(valor|faixa|media|frasco|separad|orcamento|receita|pos-venda|pos venda|breno|parcel|medico|nao podemos|equipe)/.test(
+          opNorm
+        ),
+        `${prefixSched}qual a faixa média de valor dos medicamentos, se a consulta inclui o frasco e como funciona o orçamento?`,
+        'Ainda não obtive resposta sobre valores, orçamento ou posologia — qual equipe passa isso depois da consulta?'
+      ),
+      checkTopic(
+        /(laudo|prontuario|relatorio|pericia)/.test(lastPacNorm),
+        /(laudo|prontuario|relatorio|medico|5 dia|assin|solicitac|suporte|equipe|prazo)/.test(
+          opNorm
+        ),
+        `${prefixSched}vocês emitem laudo médico/prontuário com assinatura digital e qual é o prazo para entrega?`,
+        'Ainda fiquei sem saber como solicitar o laudo ou prontuário e o prazo oficial — pode me confirmar?'
+      ),
+      checkTopic(
+        /(nota fiscal|\bnf\b|45,00|5,00|duas notas|lancamentos)/.test(lastPacNorm),
+        /(45|5|split|duas notas|nota|nf|medico|click|cpf|dados|emiss|encaminh)/.test(opNorm),
+        `${prefixSched}por que existem dois lançamentos (R$ 45,00 e R$ 5,00) e como funciona a emissão das notas fiscais?`,
+        'Ainda não me explicou como funciona a emissão da Nota Fiscal da consulta — consegue esclarecer?'
+      ),
+      checkTopic(
+        /(trocar.*email|troca.*email|meu pai|titular|esposa|amigo|unificar|passar.*link|passar.*vaga)/.test(
+          lastPacNorm
+        ),
+        /(cpf|titular|nome completo|seguranca|validac|email|e-mail|cadastro|nao podemos|nao e possivel|nao pode|convidado|individual|reagend)/.test(
+          opNorm
+        ),
+        `${prefixSched}como funciona a confirmação de dados do titular para atualizar o cadastro / titularidade?`,
+        'Ainda preciso de orientação sobre a troca de dados / titularidade no cadastro — como posso proceder?'
+      ),
+      checkTopic(
+        /(acompanhante|assistir junto|validade|venceu|revalidar)/.test(lastPacNorm),
+        /(convidado|acompanhante|link|validade|6 mes|180 dia|retorno|nova consulta|receita)/.test(
+          opNorm
+        ),
+        `${prefixSched}um acompanhante pode participar da chamada e qual é a validade da receita após a emissão?`,
+        'Ainda fiquei sem resposta sobre o acesso de acompanhante e o prazo de validade da receita — pode confirmar?'
+      ),
+      checkTopic(
+        /(exame|deu erro|erro na tela)/.test(lastPacNorm),
+        /(exame|3 dia|solicitac|print|erro|suporte|medico)/.test(opNorm),
+        `${prefixSched}em quantos dias úteis o médico avalia o exame e onde envio o print do erro na tela?`,
+        'Ainda não me orientou sobre o prazo do exame e o erro que apareceu na tela — como devo seguir?'
+      ),
+      checkTopic(
+        !p.isMed && /(reagend|remarc|tolerancia|atrasar|2h|2 horas|falta|reclame aqui|estorno|reembolso|devolver|frasco errado|lacre)/.test(
+          lastPacNorm
+        ),
+        /(reagend|remarc|2 hora|antes|falta|devido|5 min|tolerancia|pos-venda|pos venda|gabriela|bianca|suporte|atestado|analise|isenc|prioridade|protocolo|historico|estorn|troca|foto|equipe|encaminh|desculp|compens|pix|medico|agenda)/.test(
+          opNorm
+        ),
+        `${prefixSched}como funciona a regra para o meu caso e quais são os próximos passos para resolver?`,
+        'Ainda não respondeu minha dúvida sobre prazo, reagendamento ou solicitação — pode me explicar certinho?'
+      ),
+      checkTopic(
+        !p.isMed && /(agend|horario|vaga|sexta|semana que vem|retorno|fuso|lisboa|pix|duplic|cartao|filho de 7 anos)/.test(
+          lastPacNorm
+        ),
+        /(agend|reagend|horari|data|vaga|disponiv|confirmad|cpf|nome|email|e-mail|medico|pediatr|lideranca|liberac|fuso|brasilia|pix|compens|comprovante|duplic|estorn|equipe|encaminh)/.test(
+          opNorm
+        ),
+        'Ainda fiquei sem retorno sobre o horário disponível e os dados necessários para confirmar meu agendamento — consegue verificar?',
+        'Pode confirmar quais horários temos disponíveis e se precisa de mais algum dado meu para agendar?'
+      ),
+    ];
+
+    const specificUnanswered = unansweredChecks.find(Boolean);
+    if (specificUnanswered) {
+      return {
+        text: specificUnanswered,
+        nextIdx: idxMap,
+        isLast: false,
+      };
+    }
+
+    // Checagem genérica por palavras-chave da pergunta do paciente/médico
+    const stopWords = new Set([
+      'para', 'como', 'pode', 'qual', 'quais', 'onde', 'aqui', 'isso', 'voce', 'voces',
+      'mais', 'muito', 'tudo', 'sobre', 'depois', 'hoje', 'agora', 'ainda', 'tenho',
+      'minha', 'meu', 'essa', 'esse', 'esta', 'este', 'consulta', 'preciso', 'quero',
+      'fazer', 'consigo', 'gostaria', 'entender', 'depoimento', 'quando', 'quanto',
+    ]);
+    const qTokens = lastPacNorm
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 4 && !stopWords.has(w));
+    const hasTopicOverlap = qTokens.some((tok) => opNorm.includes(tok.slice(0, 5)));
+    const hasOperationalAction =
+      /(prazo|dias|horas|minutos|link|equipe|encaminh|solicitac|suporte|receita|medico|cadastro|cpf|anvisa|rastre|pagamento|estorn|troca|reagend|tolerancia|5 min|2 hora|3955|brenda|michele|lya|fanie|bianca|marcelo|breno)/.test(
+        opNorm
+      );
+
+    if (
+      (opWasScheduling && !/(agend|remarc|reagend|horari|retorno|marcar|vaga)/.test(lastPacNorm)) ||
+      (!hasTopicOverlap && !hasOperationalAction)
+    ) {
+      const generic1 = `${prefixSched}consegue me responder especificamente sobre essa dúvida acima?`;
+      const generic2 = 'Ainda não ficou respondido o que perguntei acima — pode me orientar certinho sobre isso?';
+      return {
+        text: pickFresh(generic1) || pickFresh(generic2) || generic2,
+        nextIdx: idxMap,
+        isLast: false,
       };
     }
   }
@@ -4184,6 +4612,43 @@ export function getCollaboratorList(cfg: PortalConfig): string[] {
   cfg.treinoOrdem.forEach(push);
   EQUIPE.forEach((m) => push(m.nome));
   return out;
+}
+
+export function getDepartmentAssignees(
+  dept: string,
+  cfg: PortalConfig,
+  activeTesterName?: string | null
+): { options: string[]; defaultAssignee: string } {
+  const dk = deptKey(dept);
+  if (dk === 'documentacao') {
+    return { options: ['Marcelo'], defaultAssignee: 'Marcelo' };
+  }
+  if (dk === 'pos_venda') {
+    return { options: ['Bianca'], defaultAssignee: 'Bianca' };
+  }
+  if (dk === 'receita_orcamento') {
+    return { options: ['Breno'], defaultAssignee: 'Breno' };
+  }
+
+  const seen = new Set<string>();
+  const girlsAndTester: string[] = [];
+  const addOption = (raw?: string | null) => {
+    const clean = (raw || '').trim();
+    if (!clean) return;
+    const key = norm(clean);
+    if (seen.has(key)) return;
+    seen.add(key);
+    girlsAndTester.push(clean);
+  };
+
+  addOption(activeTesterName);
+  getCollaboratorList(cfg).forEach(addOption);
+  ADMIN_DIRECTORY.forEach((adm) => addOption(adm.label));
+
+  return {
+    options: girlsAndTester,
+    defaultAssignee: activeTesterName?.trim() || girlsAndTester[0] || 'Greicy Kelly',
+  };
 }
 
 export function createInitialTraineeByPerson(

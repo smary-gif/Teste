@@ -65,6 +65,7 @@ import type {
   PortalConfig,
   ReciclagemPersonProgress,
   SharedPortalContent,
+  SimulationCaseEval,
   SolStatus,
   TraineeProgressStore,
 } from './types';
@@ -123,10 +124,18 @@ export default function App() {
           ...(DEFAULT_CONFIG.roteiroCustom || []),
           ...savedRules.filter((r) => !defaultRulesById.has(r.id)),
         ];
+    const savedEncaminhar = Array.isArray(saved.encaminharDepartamentos)
+      ? saved.encaminharDepartamentos
+      : [];
+    const upgradedEncaminhar =
+      savedEncaminhar.length >= 20
+        ? savedEncaminhar
+        : DEFAULT_CONFIG.encaminharDepartamentos.slice();
     return {
       ...DEFAULT_CONFIG,
       ...saved,
       filtroDepartamentos: baseFilters,
+      encaminharDepartamentos: upgradedEncaminhar,
       roteiroCustom: mergedRoteiro,
       subsetores: keepSavedSubsetores ? saved.subsetores! : DEFAULT_CONFIG.subsetores,
       subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
@@ -172,12 +181,19 @@ export default function App() {
   const [activeAdminLabel, setActiveAdminLabel] = useState<string | null>(
     ADMIN_DIRECTORY[0].label
   );
+  const [adminSimPersona, setAdminSimPersona] = useState<string>(() =>
+    loadStorage<string>('ct_admin_sim_persona_v1', ADMIN_DIRECTORY[0].label)
+  );
 
   const [activeCollaborator, setActiveCollaborator] = useState<string>(() => {
     const saved = loadStorage<string>('ct_active_collab_v1', '');
     if (saved && !isAdminCollaboratorName(saved)) return saved;
     return getCollaboratorList(cfg)[0] || 'Rayssa';
   });
+
+  const activeSimTesterName = isAdmin
+    ? adminSimPersona || activeAdminLabel || ADMIN_DIRECTORY[0].label
+    : activeCollaborator;
 
   const [view, setView] = useState<AppView>('trainee');
   const [patients, setPatients] = useState<PatientCase[]>(() => generatePatients(cfg));
@@ -259,6 +275,9 @@ export default function App() {
   const [recSimAccessOverrides, setRecSimAccessOverrides] = useState<
     Record<string, 'unlocked' | 'locked'>
   >(() => loadStorage<Record<string, 'unlocked' | 'locked'>>('ct_rec_sim_locks_v1', {}));
+  const [simEvaluationsByPerson, setSimEvaluationsByPerson] = useState<
+    Record<string, SimulationCaseEval[]>
+  >(() => loadStorage<Record<string, SimulationCaseEval[]>>('ct_sim_evals_v1', {}));
 
   const handleUpdateVoiceProfile = useCallback((next: AiVoiceProfile | null) => {
     setVoiceProfile(next);
@@ -356,10 +375,18 @@ export default function App() {
                 ...(DEFAULT_CONFIG.roteiroCustom || []),
                 ...remoteRules.filter((r) => !defaultRulesById.has(r.id)),
               ];
+          const remoteEncaminhar = Array.isArray(remoteCfg.encaminharDepartamentos)
+            ? remoteCfg.encaminharDepartamentos
+            : [];
+          const upgradedRemoteEncaminhar =
+            remoteEncaminhar.length >= 20
+              ? remoteEncaminhar
+              : DEFAULT_CONFIG.encaminharDepartamentos.slice();
           return {
             ...prev,
             ...remoteCfg,
             filtroDepartamentos: mergedFilters,
+            encaminharDepartamentos: upgradedRemoteEncaminhar,
             roteiroCustom: mergedRemoteRoteiro,
             subsetores: keepRemoteSubsetores ? remoteCfg.subsetores : DEFAULT_CONFIG.subsetores,
             subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
@@ -451,6 +478,41 @@ export default function App() {
           return next;
         });
       }
+      if (data.mentorshipComments) {
+        setMentorshipComments((prev) => {
+          const next = { ...prev, ...data.mentorshipComments };
+          saveStorage('ct_apad_v1', next);
+          return next;
+        });
+      }
+      if (data.mentorshipChats) {
+        setMentorshipChats((prev) => {
+          const next = { ...prev, ...data.mentorshipChats };
+          saveStorage('ct_mchat_v1', next);
+          return next;
+        });
+      }
+      if (data.simEvaluationsByPerson) {
+        setSimEvaluationsByPerson((prev) => {
+          const next = { ...prev };
+          Object.entries(data.simEvaluationsByPerson || {}).forEach(([person, remoteList]) => {
+            if (!Array.isArray(remoteList)) return;
+            const localList = prev[person] || [];
+            const seen = new Set(localList.map((e) => e.id));
+            const merged = [...localList];
+            remoteList.forEach((item) => {
+              if (item && !seen.has(item.id)) {
+                seen.add(item.id);
+                merged.push(item);
+              }
+            });
+            merged.sort((a, b) => a.evaluatedAt - b.evaluatedAt);
+            next[person] = merged;
+          });
+          saveStorage('ct_sim_evals_v1', next);
+          return next;
+        });
+      }
     } catch {
       // ignore offline refresh errors
     }
@@ -520,9 +582,10 @@ export default function App() {
   }, [isAdmin, activeCollaborator, reciclagemAccessOverrides]);
 
   const activeRecSimUnlocked = useMemo(() => {
+    if (isAdmin) return true;
     const key = canonicalPersonKey(activeCollaborator);
     return recSimAccessOverrides[key] === 'unlocked';
-  }, [activeCollaborator, recSimAccessOverrides]);
+  }, [isAdmin, activeCollaborator, recSimAccessOverrides]);
 
   const handleToggleReciclagemAccess = useCallback(
     (personName: string, nextUnlocked: boolean) => {
@@ -658,6 +721,8 @@ export default function App() {
         if (adminAccount) {
           setIsAdmin(true);
           setActiveAdminLabel(adminAccount.label);
+          setAdminSimPersona(adminAccount.label);
+          saveStorage('ct_admin_sim_persona_v1', adminAccount.label);
           void refreshSharedContent();
           if (!adminAutoPromptedRef.current) {
             adminAutoPromptedRef.current = true;
@@ -703,6 +768,8 @@ export default function App() {
       if (adminAccount) {
         setIsAdmin(true);
         setActiveAdminLabel(adminAccount.label);
+        setAdminSimPersona(adminAccount.label);
+        saveStorage('ct_admin_sim_persona_v1', adminAccount.label);
         adminAutoPromptedRef.current = true;
         void refreshSharedContent();
         setAdminMonitorOpen(true);
@@ -833,20 +900,36 @@ export default function App() {
 
   const handleCaseEvaluated = useCallback(
     (approved: boolean) => {
+      const targetPerson = activeSimTesterName;
       setTraineeByPerson((prev) => {
-        const cur = prev[activeCollaborator] || EMPTY_TRAINEE_PROGRESS();
+        const cur = prev[targetPerson] || EMPTY_TRAINEE_PROGRESS();
         const updatedPerson: TraineeProgressStore = {
           ...cur,
           aiCasesEvaluated: (cur.aiCasesEvaluated || 0) + 1,
           aiCasesApproved: (cur.aiCasesApproved || 0) + (approved ? 1 : 0),
         };
-        const nextMap = { ...prev, [activeCollaborator]: updatedPerson };
+        const nextMap = { ...prev, [targetPerson]: updatedPerson };
         saveStorage('ct_trn_by_person_v2', nextMap);
-        void persistSharedContent({ traineeByPerson: { [activeCollaborator]: updatedPerson } });
+        void persistSharedContent({ traineeByPerson: { [targetPerson]: updatedPerson } });
         return nextMap;
       });
     },
-    [activeCollaborator, persistSharedContent]
+    [activeSimTesterName, persistSharedContent]
+  );
+
+  const handleSaveSimulationEval = useCallback(
+    (evalResult: SimulationCaseEval) => {
+      const person = evalResult.testerName || activeSimTesterName;
+      setSimEvaluationsByPerson((prev) => {
+        const cur = prev[person] || [];
+        const nextList = [...cur, evalResult].slice(-50);
+        const nextMap = { ...prev, [person]: nextList };
+        saveStorage('ct_sim_evals_v1', nextMap);
+        void persistSharedContent({ simEvaluationsByPerson: { [person]: nextList } });
+        return nextMap;
+      });
+    },
+    [activeSimTesterName, persistSharedContent]
   );
 
   const handleOpenQuickSim = useCallback(
@@ -1145,6 +1228,7 @@ export default function App() {
                     label,
                     text,
                     t: nowTime(),
+                    ts: Date.now(),
                   },
                 ],
               }
@@ -1332,6 +1416,7 @@ export default function App() {
                 from: 'evt',
                 text: opts.evtText,
                 t: nowTime(),
+                ts: Date.now(),
               });
             }
             if (isChatTarget && chatMsg) {
@@ -1341,6 +1426,7 @@ export default function App() {
                 label: chatMsg.label,
                 text: chatMsg.text,
                 t: nowTime(),
+                ts: Date.now(),
               });
             }
 
@@ -1425,6 +1511,7 @@ export default function App() {
                     from: 'evt',
                     text: `Status da consulta atualizado para "${nextStatus}"`,
                     t: nowTime(),
+                    ts: Date.now(),
                   },
                 ],
               }
@@ -1458,6 +1545,8 @@ export default function App() {
         activeAdminLabel={activeAdminLabel}
         onSelectAdminLabel={(label) => {
           setActiveAdminLabel(label);
+          setAdminSimPersona(label);
+          saveStorage('ct_admin_sim_persona_v1', label);
           showToast(`ADM ativa: ${label}`);
         }}
         onToggleRole={() => {
@@ -1465,9 +1554,12 @@ export default function App() {
             const next = !prev;
             if (!next && view === 'administracao') setView('trainee');
             if (next) {
+              const admLabel = activeAdminLabel || ADMIN_DIRECTORY[0].label;
               if (!activeAdminLabel) {
-                setActiveAdminLabel(ADMIN_DIRECTORY[0].label);
+                setActiveAdminLabel(admLabel);
               }
+              setAdminSimPersona(admLabel);
+              saveStorage('ct_admin_sim_persona_v1', admLabel);
               void refreshSharedContent();
               setAdminMonitorOpen(true);
             } else {
@@ -1509,6 +1601,13 @@ export default function App() {
           onGoogleSignOut={handleGoogleSignOut}
           isAdmin={isAdmin}
           activeAdminLabel={activeAdminLabel}
+          adminSimPersona={activeSimTesterName}
+          onChangeAdminSimPersona={(name) => {
+            setAdminSimPersona(name);
+            saveStorage('ct_admin_sim_persona_v1', name);
+            showToast(`Simuladores configurados para testar como: ${name}`);
+          }}
+          adminChoices={ADMIN_DIRECTORY.map((a) => a.label)}
           onOpenAdminMonitor={() => {
             void refreshSharedContent();
             setAdminMonitorOpen(true);
@@ -1720,6 +1819,8 @@ export default function App() {
               listTab={listTab}
               setListTab={setListTab}
               aiConfigured={aiConfigured}
+              isAdmin={isAdmin}
+              activeOperatorName={activeSimTesterName}
               reciclagemUnlocked={activeRecSimUnlocked}
               onResetSim={handleResetSim}
               onGoView={handleSelectView}
@@ -1727,6 +1828,7 @@ export default function App() {
               onSignalPractice={handleSignalPractice}
               onSyncConsultation={handleSyncConsultationFromPatient}
               onCaseEvaluated={handleCaseEvaluated}
+              onEvaluateSimulation={handleSaveSimulationEval}
               onStartCall={handleRequestCall}
               onCoachSignal={handleCoachSignal}
               onToast={showToast}
@@ -1817,6 +1919,7 @@ export default function App() {
                               label,
                               text,
                               t: nowTime(),
+                              ts: Date.now(),
                             },
                           ],
                         }
@@ -1899,6 +2002,8 @@ export default function App() {
               cfg={cfg}
               isAdmin={isAdmin}
               traineeName={activeCollaborator}
+              activeAdminLabel={activeAdminLabel}
+              collaborators={collaborators}
               teamSubsectors={teamSubsectors}
               onChangeMemberSubsector={handleChangeMemberSubsector}
               mentorsByPerson={mentorsByPerson}
@@ -1910,30 +2015,36 @@ export default function App() {
               }}
               commentsByPerson={mentorshipComments}
               onAddComment={(key, comment) => {
+                const nextList = [comment, ...(mentorshipComments[key] || [])];
                 const updated = {
                   ...mentorshipComments,
-                  [key]: [comment, ...(mentorshipComments[key] || [])],
+                  [key]: nextList,
                 };
                 setMentorshipComments(updated);
                 saveStorage('ct_apad_v1', updated);
+                void persistSharedContent({ mentorshipComments: { [key]: nextList } });
               }}
               onDeleteComment={(key, cid) => {
+                const nextList = (mentorshipComments[key] || []).filter((c) => c.id !== cid);
                 const updated = {
                   ...mentorshipComments,
-                  [key]: (mentorshipComments[key] || []).filter((c) => c.id !== cid),
+                  [key]: nextList,
                 };
                 setMentorshipComments(updated);
                 saveStorage('ct_apad_v1', updated);
+                void persistSharedContent({ mentorshipComments: { [key]: nextList } });
                 showToast('Comentário removido.');
               }}
               chatsByPerson={mentorshipChats}
               onSendChatMsg={(key, msg) => {
+                const nextList = [...(mentorshipChats[key] || []), msg];
                 const updated = {
                   ...mentorshipChats,
-                  [key]: [...(mentorshipChats[key] || []), msg],
+                  [key]: nextList,
                 };
                 setMentorshipChats(updated);
                 saveStorage('ct_mchat_v1', updated);
+                void persistSharedContent({ mentorshipChats: { [key]: nextList } });
               }}
               onOpenQuickSim={handleOpenQuickSim}
               onToast={showToast}
@@ -1963,6 +2074,9 @@ export default function App() {
               speakerName={activeCollaborator}
               voiceProfile={voiceProfile}
               onUpdateVoiceProfile={handleUpdateVoiceProfile}
+              simEvaluationsByPerson={simEvaluationsByPerson}
+              collaborators={collaborators}
+              adminTesterNames={ADMIN_DIRECTORY.map((a) => a.label)}
             />
           )}
         </main>
@@ -1977,13 +2091,16 @@ export default function App() {
         patients={patients}
         setPatients={setPatients}
         aiConfigured={aiConfigured}
+        isAdmin={isAdmin}
         reciclagemUnlocked={activeRecSimUnlocked}
-        activeCollaborator={activeCollaborator}
+        activeCollaborator={activeSimTesterName}
+        evaluatorName={activeAdminLabel || 'ADM'}
         summary={traineeSummary}
         onOpenFullSimulator={(dKey, pid) => handleLaunchPractice(dKey, pid)}
         onSignalPractice={handleSignalPractice}
         onSyncConsultation={handleSyncConsultationFromPatient}
         onCaseEvaluated={handleCaseEvaluated}
+        onEvaluateSimulation={handleSaveSimulationEval}
         onStartCall={handleRequestCall}
         onToast={showToast}
       />
@@ -2022,6 +2139,13 @@ export default function App() {
             }}
             onReschedule={(payload) => {
               const dataDash = payload.dataBr.replaceAll('/', '-');
+              const isNew = payload.mode === 'new';
+              const nextStatus = isNew ? 'Aguardando consulta' : 'Reagendada';
+              const nextPaymentStatus = isNew
+                ? payload.pagamento === 'sem_pagamento'
+                  ? 'Gratuita'
+                  : 'Paga'
+                : crmPatient.paymentStatus;
               setPatients((prev) =>
                 prev.map((p) =>
                   p.id !== crmPatient.id
@@ -2031,23 +2155,32 @@ export default function App() {
                         data: dataDash,
                         hora: payload.hora,
                         medico: payload.medico,
-                        status: 'Reagendada',
+                        status: nextStatus,
+                        paymentStatus: nextPaymentStatus,
                         msgs: [
                           ...p.msgs,
                           {
                             id: `crm_reag_${Date.now()}`,
                             from: 'evt',
-                            text: `Reagendamento: ${payload.dataBr} às ${payload.hora} · ${payload.medico}`,
+                            text: isNew
+                              ? `Consulta agendada: ${payload.dataBr} às ${payload.hora} · ${payload.medico}`
+                              : `Reagendamento: ${payload.dataBr} às ${payload.hora} · ${payload.medico}`,
                             t: nowTime(),
+                            ts: Date.now(),
                           },
                           ...(payload.sendToChat
                             ? [
                                 {
                                   id: `crm_reag_op_${Date.now()}`,
                                   from: 'op' as const,
-                                  label: 'Reagendamento confirmado',
-                                  text: `Sua consulta foi reagendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`,
+                                  label: isNew
+                                    ? 'Agendamento confirmado'
+                                    : 'Reagendamento confirmado',
+                                  text: isNew
+                                    ? `Sua consulta foi agendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`
+                                    : `Sua consulta foi reagendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`,
                                   t: nowTime(),
+                                  ts: Date.now(),
                                 },
                               ]
                             : []),
@@ -2060,10 +2193,14 @@ export default function App() {
                 dataBr: payload.dataBr,
                 hora: payload.hora,
                 medico: payload.medico,
-                status: 'Reagendada',
+                status: nextStatus,
               });
-              handleSignalPractice('d1_2');
-              showToast(`Consulta de ${crmPatient.nome} reagendada para ${payload.dataBr} às ${payload.hora}.`);
+              handleSignalPractice(isNew ? 'd1_1' : 'd1_2');
+              showToast(
+                isNew
+                  ? `Nova consulta de ${crmPatient.nome} agendada para ${payload.dataBr} às ${payload.hora}.`
+                  : `Consulta de ${crmPatient.nome} reagendada para ${payload.dataBr} às ${payload.hora}.`
+              );
             }}
             onChangeDoctor={(medico, sendToChat) => {
               setPatients((prev) =>
@@ -2080,6 +2217,7 @@ export default function App() {
                             from: 'evt',
                             text: `Médico alterado para ${medico}`,
                             t: nowTime(),
+                            ts: Date.now(),
                           },
                           ...(sendToChat
                             ? [
@@ -2089,6 +2227,7 @@ export default function App() {
                                   label: 'Alteração de médico',
                                   text: `Informamos que sua consulta foi atualizada para atendimento com ${medico}, mantendo o dia ${p.data.replaceAll('-', '/')} às ${p.hora}.`,
                                   t: nowTime(),
+                                  ts: Date.now(),
                                 },
                               ]
                             : []),
@@ -2114,6 +2253,7 @@ export default function App() {
                             from: 'evt',
                             text: `Status da consulta alterado para "${nextStatus}"`,
                             t: nowTime(),
+                            ts: Date.now(),
                           },
                           ...(sendToChat && nextStatus === 'Confirmada'
                             ? [
@@ -2123,6 +2263,7 @@ export default function App() {
                                   label: 'Agendamento confirmado',
                                   text: `Sua consulta de ${p.data.replaceAll('-', '/')} às ${p.hora} com ${p.medico} está confirmada!`,
                                   t: nowTime(),
+                                  ts: Date.now(),
                                 },
                               ]
                             : []),
@@ -2202,6 +2343,7 @@ export default function App() {
         onClose={() => setAdminMonitorOpen(false)}
         activeAdminLabel={activeAdminLabel}
         collaborators={collaborators}
+        adminTesterNames={ADMIN_DIRECTORY.map((a) => a.label)}
         activeCollaborator={activeCollaborator}
         onSelectCollaborator={handleChangeCollaborator}
         traineeByPerson={traineeByPerson}
@@ -2213,6 +2355,12 @@ export default function App() {
         onToggleOpsAccess={handleToggleOpsAccess}
         reciclagemAccessOverrides={reciclagemAccessOverrides}
         onToggleReciclagemAccess={handleToggleReciclagemAccess}
+        simEvaluationsByPerson={simEvaluationsByPerson}
+        patients={patients}
+        onEvaluateSimulation={(evalRes) => {
+          handleSaveSimulationEval(evalRes);
+          handleCaseEvaluated(evalRes.approved);
+        }}
         onRefreshSync={refreshSharedContent}
         onGoView={handleSelectView}
       />

@@ -3,7 +3,9 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Calendar,
+  CalendarClock,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -19,6 +21,7 @@ import {
   Info,
   LayoutDashboard,
   Link2,
+  Loader2,
   MoreVertical,
   Package,
   Paperclip,
@@ -37,7 +40,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { MEDS } from '../data/defaults';
+import { inferDoctorGender, MEDS } from '../data/defaults';
 import type { PatientCase, SolStatus } from '../types';
 import {
   formatLongDatePt,
@@ -87,6 +90,8 @@ interface NegotiationModalProps {
     hora: string;
     medico: string;
     sendToChat: boolean;
+    mode?: 'new' | 'reschedule';
+    pagamento?: 'sem_pagamento' | 'pago';
   }) => void;
   onChangeDoctor?: (medico: string, sendToChat: boolean) => void;
   onChangeStatus?: (status: string, sendToChat?: boolean) => void;
@@ -304,11 +309,12 @@ export function NegotiationModal({
     patient.status === 'Aguardando agendamento' ||
     (patient.key === 'agendamento' && patient.status === 'Pendente');
 
-  const effectivePatientStatus = resolveEffectiveConsultationStatus(
-    patient.status,
-    patient.data,
-    patient.hora
-  );
+  const effectivePatientStatus =
+    patient.manualScheduled ||
+    patient.status === 'Aguardando consulta' ||
+    patient.status === 'Reagendada'
+      ? patient.status
+      : resolveEffectiveConsultationStatus(patient.status, patient.data, patient.hora);
 
   const activeStatusDisplay =
     effectivePatientStatus === 'Pendente' || effectivePatientStatus === 'Aguardando'
@@ -317,9 +323,28 @@ export function NegotiationModal({
 
   const normalizedConsultTipo = normalizeConsultationTipo(patient.tipo, patient.k);
 
+  const activePaymentLabel: 'Gratuita' | 'Paga' =
+    patient.paymentStatus ||
+    (activeStatusDisplay === 'Aguardando consulta' ? 'Gratuita' : 'Paga');
+
   const consultas = [
-    ...(!isAwaitingScheduling
+    ...(isAwaitingScheduling
       ? [
+          {
+            num: `#${314500 + patient.k}`,
+            data: patient.data.replaceAll('-', '/'),
+            hora: patient.hora,
+            agendadoEm: `${patient.data.replaceAll('-', '/')} às 09:00`,
+            tipo: 'Sem direcionamento',
+            medico: patient.medico,
+            status: 'Aguardando agendamento',
+            paymentLabel: 'Gratuita' as const,
+            obs: 'Aguardando o paciente concluir o agendamento pelo link.',
+            isActive: true,
+            isAwaitingLink: true,
+          },
+        ]
+      : [
           {
             num: `#${284500 + patient.k}`,
             data: patient.data.replaceAll('-', '/'),
@@ -330,11 +355,12 @@ export function NegotiationModal({
             tipo: normalizedConsultTipo,
             medico: patient.medico,
             status: activeStatusDisplay,
+            paymentLabel: activePaymentLabel,
             obs: `Consulta agendada para ${patient.data.replaceAll('-', '/')} às ${patient.hora}.`,
             isActive: true,
+            isAwaitingLink: false,
           },
-        ]
-      : []),
+        ]),
     ...patient.hist.consultas.map((c, histIdx) => {
       const hora = histIdx % 2 === 0 ? '15:40' : '16:40';
       return {
@@ -343,7 +369,9 @@ export function NegotiationModal({
         hora,
         agendadoEm: `${c.data} às ${histIdx % 2 === 0 ? '10:18' : '11:42'}`,
         status: 'Consulta realizada',
+        paymentLabel: 'Paga' as const,
         isActive: false,
+        isAwaitingLink: false,
       };
     }),
   ].map((c, idx) => ({
@@ -654,8 +682,8 @@ export function NegotiationModal({
             {/* Nova consulta 2-step wizard (matching reference screenshots) */}
             {tab === 'consultas' && subPanel === 'nova_consulta' && !patient.isMed && (() => {
               const filteredDoctors = medOptions.filter((m) => {
-                if (novaSexoMedico === 'Feminino') return /^Dra\./i.test(m.trim());
-                if (novaSexoMedico === 'Masculino') return /^Dr\./i.test(m.trim());
+                if (novaSexoMedico === 'Feminino') return inferDoctorGender(m) === 'Feminino';
+                if (novaSexoMedico === 'Masculino') return inferDoctorGender(m) === 'Masculino';
                 return true;
               });
               const effectiveMed = novaMedico || patient.medico || MEDS[0];
@@ -717,6 +745,8 @@ export function NegotiationModal({
                   hora: resolvedHora,
                   medico: effectiveMed,
                   sendToChat: notifyChat,
+                  mode: 'new',
+                  pagamento: effectivePagamento,
                 });
                 onAddNote?.(
                   `Nova consulta agendada (${effectiveTipo} · ${effectiveIdioma} · ${effectiveAnamnese} · ${
@@ -879,9 +909,9 @@ export function NegotiationModal({
                                 const stillValid = medOptions
                                   .filter((m) =>
                                     nextSexo === 'Feminino'
-                                      ? /^Dra\./i.test(m.trim())
+                                      ? inferDoctorGender(m) === 'Feminino'
                                       : nextSexo === 'Masculino'
-                                        ? /^Dr\./i.test(m.trim())
+                                        ? inferDoctorGender(m) === 'Masculino'
                                         : true
                                   )
                                   .includes(novaMedico);
@@ -1303,13 +1333,15 @@ export function NegotiationModal({
                           hora: newHora,
                           medico: newMedico,
                           sendToChat: notifyChat,
+                          mode: isAwaitingScheduling ? 'new' : 'reschedule',
+                          pagamento: patient.paymentStatus === 'Gratuita' ? 'sem_pagamento' : 'pago',
                         });
                         setSubPanel(null);
                       }}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-4 py-2 font-semibold hover:brightness-105 disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       <Check className="h-3.5 w-3.5" />
-                      Confirmar reagendamento
+                      {isAwaitingScheduling ? 'Confirmar agendamento' : 'Confirmar reagendamento'}
                     </button>
                   </div>
                 </div>
@@ -1536,7 +1568,8 @@ export function NegotiationModal({
               const filteredConsultas = consultas.filter((c) => {
                 if (consultSubMode === 'historico' && c.isActive) return false;
                 if (consultStatusFilter === 'aguardando') return /aguardando|pendente/i.test(c.status);
-                if (consultStatusFilter === 'agendadas') return /confirmada|reagendada/i.test(c.status);
+                if (consultStatusFilter === 'agendadas')
+                  return /confirmada|reagendada|aguardando consulta/i.test(c.status);
                 if (consultStatusFilter === 'realizadas') return /realizada/i.test(c.status);
                 if (consultStatusFilter === 'nao_realizadas') return /cancelada|faltou|não realizada/i.test(c.status);
                 return true;
@@ -1638,220 +1671,360 @@ export function NegotiationModal({
                       )}
                     </div>
                   ) : (
-                    filteredConsultas.map((c, idx) => (
-                      <div
-                        key={`${c.num}-${c.isActive ? 'active' : 'hist'}-${idx}`}
-                        className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3 relative"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <h3 className="text-base font-bold">Consulta Médica - {c.num}</h3>
-                          <div className="flex items-center gap-2">
-                            <StatusBadge
-                              tone={
-                                c.status === 'Aguardando consulta'
-                                  ? 'warn'
-                                  : getConsultationTone(c.status)
-                              }
-                            >
-                              {c.status}
-                            </StatusBadge>
-                            <StatusBadge tone="info">
-                              {normalizeConsultationTipo(c.tipo, patient.k)}
-                            </StatusBadge>
-                          </div>
-                        </div>
+                    filteredConsultas.map((c, idx) => {
+                      const isAwaitingLinkCard = c.status === 'Aguardando agendamento';
+                      const isRescheduledCard = c.status === 'Reagendada';
+                      const isRealizedCard = c.status === 'Consulta realizada' || c.status === 'Realizada';
+                      const isScheduledWaitingCard = !isAwaitingLinkCard && !isRescheduledCard && !isRealizedCard;
 
-                        <div className="space-y-2 text-xs">
-                          <div>
-                            <span className="text-[var(--muted)] block text-[11px]">
-                              Médico Responsável
-                            </span>
-                            <strong className="text-sm">{c.medico}</strong>
-                          </div>
-                          <div>
-                            <span className="text-[var(--muted)] block text-[11px]">Paciente</span>
-                            <span className="font-medium text-sm">{patient.nome}</span>
-                          </div>
-                        </div>
-
-                        <div className="text-center pt-1">
-                          <button
-                            type="button"
-                            onClick={() => setExpandedIdx(expandedIdx === idx ? null : idx)}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
-                          >
-                            Mais informações
-                            <ChevronDown
-                              className={`h-3.5 w-3.5 transition-transform ${
-                                expandedIdx === idx ? 'rotate-180' : ''
-                              }`}
-                            />
-                          </button>
-                        </div>
-
-                        {expandedIdx === idx && (
-                          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 text-xs font-mono-num flex flex-wrap gap-x-6 gap-y-2">
-                            <div>
-                              <span className="text-[var(--muted)] block text-[11px] font-sans">
-                                Horário da consulta
-                              </span>
-                              <strong className="text-[var(--ink)]">
-                                {c.data} às {c.hora}
-                              </strong>
-                            </div>
-                            <div>
-                              <span className="text-[var(--muted)] block text-[11px] font-sans">
-                                Horário em que foi agendado
-                              </span>
-                              <strong className="text-[var(--ink)]">{c.agendadoEm}</strong>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Bottom card action bar */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--line)]">
-                          {c.isActive ? (
-                            <div className="flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (onStartCall) {
-                                    onStartCall(patient);
-                                  } else {
-                                    copyToClipboard(
-                                      patient.tel,
-                                      onToast,
-                                      `Ligação iniciada / número ${patient.tel} copiado.`
-                                    );
-                                    onAddNote?.(`Tentativa de ligação para ${patient.tel}`, 'Nota');
-                                  }
-                                }}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
-                              >
-                                <Phone className="h-3.5 w-3.5" />
-                                Ligar
-                              </button>
-                              <button
-                                type="button"
-                                disabled={!c.clinicalMeta.hasReceita}
-                                onClick={() =>
-                                  setReceitaTarget({
-                                    num: c.num,
-                                    medico: c.medico,
-                                    data: c.data,
-                                    tipo: c.tipo,
-                                  })
-                                }
-                                title={
-                                  c.clinicalMeta.hasReceita
-                                    ? 'Visualizar e encaminhar receita médica'
-                                    : c.clinicalMeta.motivoSemReceita
-                                }
-                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                                  c.clinicalMeta.hasReceita
-                                    ? 'border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)]'
-                                    : 'border-[var(--line)] text-[var(--muted)] opacity-55 cursor-not-allowed'
-                                }`}
-                              >
-                                <FileText className="h-3.5 w-3.5" />
-                                {c.clinicalMeta.hasReceita ? 'Ver receita' : 'Sem receita'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDetailTarget({
-                                    num: c.num,
-                                    data: c.data,
-                                    hora: c.hora,
-                                    tipo: c.tipo,
-                                    medico: c.medico,
-                                    status: c.status,
-                                    obs: c.obs,
-                                    hasReceita: c.clinicalMeta.hasReceita,
-                                  })
-                                }
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--accent)]"
-                              >
-                                <Eye className="h-3.5 w-3.5" />
-                                Ver Detalhes
-                              </button>
-                              {!patient.isMed && onReschedule && (
-                                <button
-                                  type="button"
-                                  onClick={() => setSubPanel('reagendar')}
-                                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 text-xs font-semibold hover:brightness-105"
-                                >
-                                  <Calendar className="h-3.5 w-3.5" />
-                                  Reagendar Consulta
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                disabled={!c.clinicalMeta.hasReceita}
-                                onClick={() =>
-                                  setReceitaTarget({
-                                    num: c.num,
-                                    medico: c.medico,
-                                    data: c.data,
-                                    tipo: c.tipo,
-                                  })
-                                }
-                                title={
-                                  c.clinicalMeta.hasReceita
-                                    ? 'Visualizar e encaminhar receita médica'
-                                    : c.clinicalMeta.motivoSemReceita
-                                }
-                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                                  c.clinicalMeta.hasReceita
-                                    ? 'border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)]'
-                                    : 'border-[var(--line)] text-[var(--muted)] opacity-55 cursor-not-allowed'
-                                }`}
-                              >
-                                <FileText className="h-3.5 w-3.5" />
-                                {c.clinicalMeta.hasReceita ? 'Ver receita' : 'Sem receita'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setTab('anamnese')}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
-                              >
-                                <FileText className="h-3.5 w-3.5" />
-                                Acessar anamnese
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDetailTarget({
-                                    num: c.num,
-                                    data: c.data,
-                                    hora: c.hora,
-                                    tipo: c.tipo,
-                                    medico: c.medico,
-                                    status: c.status,
-                                    obs: c.obs,
-                                    hasReceita: c.clinicalMeta.hasReceita,
-                                  })
-                                }
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 text-xs font-semibold"
-                              >
-                                <Eye className="h-3.5 w-3.5" />
-                                Ver detalhes da consulta
-                              </button>
+                      return (
+                        <div
+                          key={`${c.num}-${c.isActive ? 'active' : 'hist'}-${idx}`}
+                          className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden relative"
+                        >
+                          {isScheduledWaitingCard && (
+                            <div className="bg-[#eef0f3] dark:bg-[#19201c] border-b border-[var(--line)] px-5 py-3 flex items-center gap-3">
+                              <div className="h-9 w-9 rounded-full bg-[var(--surface)] border border-[var(--line)] grid place-items-center text-[var(--muted)] shrink-0">
+                                <CalendarClock className="h-4 w-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <span className="block text-[11px] text-[var(--muted)] leading-tight">
+                                  Consulta agendada
+                                </span>
+                                <strong className="block text-sm font-bold text-[var(--ink)] font-mono-num leading-tight mt-0.5">
+                                  {c.data} às {c.hora}
+                                </strong>
+                              </div>
                             </div>
                           )}
 
-                          <div className="relative">
-                            <button
-                              type="button"
-                              onClick={() => setCardMenuIdx(cardMenuIdx === idx ? null : idx)}
-                              aria-label={`Mais ações da consulta ${c.num}`}
-                              className="h-8 w-8 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
-                            >
-                              <MoreVertical className="h-4 w-4" />
-                            </button>
+                          <div className="p-5 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <h3 className="text-base font-bold text-[var(--ink)]">
+                                Consulta Médica - {c.num}
+                              </h3>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                {isAwaitingLinkCard ? (
+                                  <StatusBadge tone="neutral">
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                    Aguardando agendamento
+                                  </StatusBadge>
+                                ) : isRealizedCard ? (
+                                  <>
+                                    <StatusBadge tone="ok">
+                                      <CheckCircle2 className="h-3 w-3" />
+                                      Consulta realizada
+                                    </StatusBadge>
+                                    <StatusBadge tone="ok">{c.paymentLabel || 'Paga'}</StatusBadge>
+                                  </>
+                                ) : isRescheduledCard ? (
+                                  <>
+                                    <StatusBadge tone="warn">Reagendada</StatusBadge>
+                                    <StatusBadge tone="info">
+                                      {normalizeConsultationTipo(c.tipo, patient.k)}
+                                    </StatusBadge>
+                                  </>
+                                ) : (
+                                  <>
+                                    <StatusBadge tone={c.status === 'Confirmada' ? 'ok' : 'warn'}>
+                                      {c.status !== 'Confirmada' && (
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                      )}
+                                      {c.status}
+                                    </StatusBadge>
+                                    <StatusBadge
+                                      tone={c.paymentLabel === 'Paga' ? 'ok' : 'info'}
+                                    >
+                                      {c.paymentLabel || 'Gratuita'}
+                                    </StatusBadge>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+
+                            {isAwaitingLinkCard ? (
+                              <div className="space-y-2.5 text-xs">
+                                <div>
+                                  <span className="text-[var(--muted)] block text-[11px]">
+                                    Médico do link
+                                  </span>
+                                  <strong className="text-sm text-[var(--ink)]">{c.medico}</strong>
+                                </div>
+                                <div>
+                                  <span className="text-[var(--muted)] block text-[11px]">
+                                    Tipo de paciente
+                                  </span>
+                                  <span className="font-medium text-sm text-[var(--ink)]">
+                                    Sem direcionamento
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-[var(--muted)] block text-[11px] mb-1">
+                                    Paciente
+                                  </span>
+                                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1 text-xs font-medium text-[var(--muted)]">
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                    Aguardando paciente
+                                  </span>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="space-y-2 text-xs">
+                                <div>
+                                  <span className="text-[var(--muted)] block text-[11px]">
+                                    Médico Responsável
+                                  </span>
+                                  <strong className="text-sm">{c.medico}</strong>
+                                </div>
+                                <div>
+                                  <span className="text-[var(--muted)] block text-[11px]">
+                                    Paciente
+                                  </span>
+                                  <span className="font-medium text-sm">{patient.nome}</span>
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="text-center pt-1">
+                              <button
+                                type="button"
+                                onClick={() => setExpandedIdx(expandedIdx === idx ? null : idx)}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
+                              >
+                                Mais informações
+                                <ChevronDown
+                                  className={`h-3.5 w-3.5 transition-transform ${
+                                    expandedIdx === idx ? 'rotate-180' : ''
+                                  }`}
+                                />
+                              </button>
+                            </div>
+
+                            {expandedIdx === idx && (
+                              <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 text-xs font-mono-num flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                                <div>
+                                  <span className="text-[var(--muted)] block text-[11px] font-sans">
+                                    {isAwaitingLinkCard ? 'Link liberado em' : 'Horário da consulta'}
+                                  </span>
+                                  <strong className="text-[var(--ink)]">
+                                    {isAwaitingLinkCard ? c.agendadoEm : `${c.data} às ${c.hora}`}
+                                  </strong>
+                                </div>
+                                <div>
+                                  <span className="text-[var(--muted)] block text-[11px] font-sans">
+                                    {isAwaitingLinkCard ? 'Status no funil' : 'Horário em que foi agendado'}
+                                  </span>
+                                  <strong className="text-[var(--ink)]">
+                                    {isAwaitingLinkCard ? 'Aguardando paciente escolher horário' : c.agendadoEm}
+                                  </strong>
+                                </div>
+                                {isAwaitingLinkCard && !patient.isMed && onReschedule && (
+                                  <button
+                                    type="button"
+                                    onClick={openNovaConsulta}
+                                    className="font-sans inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-2 text-xs font-semibold hover:brightness-105"
+                                  >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    Agendar consulta
+                                  </button>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Bottom card action bar */}
+                            {!isAwaitingLinkCard && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--line)]">
+                                {isScheduledWaitingCard ? (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (onStartCall) {
+                                          onStartCall(patient);
+                                        } else {
+                                          copyToClipboard(
+                                            patient.tel,
+                                            onToast,
+                                            `Ligação iniciada / número ${patient.tel} copiado.`
+                                          );
+                                          onAddNote?.(`Tentativa de ligação para ${patient.tel}`, 'Nota');
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                                    >
+                                      <Phone className="h-3.5 w-3.5" />
+                                      Ligar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setDetailTarget({
+                                          num: c.num,
+                                          data: c.data,
+                                          hora: c.hora,
+                                          tipo: c.tipo,
+                                          medico: c.medico,
+                                          status: c.status,
+                                          obs: c.obs,
+                                          hasReceita: c.clinicalMeta.hasReceita,
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--accent)]"
+                                    >
+                                      <Eye className="h-3.5 w-3.5" />
+                                      Ver Detalhes
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setTab('anamnese')}
+                                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-1.5 text-xs font-semibold hover:brightness-105"
+                                    >
+                                      <FileText className="h-3.5 w-3.5" />
+                                      Acessar anamnese
+                                    </button>
+                                  </div>
+                                ) : isRescheduledCard ? (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (onStartCall) {
+                                          onStartCall(patient);
+                                        } else {
+                                          copyToClipboard(
+                                            patient.tel,
+                                            onToast,
+                                            `Ligação iniciada / número ${patient.tel} copiado.`
+                                          );
+                                          onAddNote?.(`Tentativa de ligação para ${patient.tel}`, 'Nota');
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                                    >
+                                      <Phone className="h-3.5 w-3.5" />
+                                      Ligar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={!c.clinicalMeta.hasReceita}
+                                      onClick={() =>
+                                        setReceitaTarget({
+                                          num: c.num,
+                                          medico: c.medico,
+                                          data: c.data,
+                                          tipo: c.tipo,
+                                        })
+                                      }
+                                      title={
+                                        c.clinicalMeta.hasReceita
+                                          ? 'Visualizar e encaminhar receita médica'
+                                          : c.clinicalMeta.motivoSemReceita
+                                      }
+                                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                                        c.clinicalMeta.hasReceita
+                                          ? 'border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)]'
+                                          : 'border-[var(--line)] text-[var(--muted)] opacity-55 cursor-not-allowed'
+                                      }`}
+                                    >
+                                      <FileText className="h-3.5 w-3.5" />
+                                      {c.clinicalMeta.hasReceita ? 'Ver receita' : 'Sem receita'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setDetailTarget({
+                                          num: c.num,
+                                          data: c.data,
+                                          hora: c.hora,
+                                          tipo: c.tipo,
+                                          medico: c.medico,
+                                          status: c.status,
+                                          obs: c.obs,
+                                          hasReceita: c.clinicalMeta.hasReceita,
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--accent)]"
+                                    >
+                                      <Eye className="h-3.5 w-3.5" />
+                                      Ver Detalhes
+                                    </button>
+                                    {!patient.isMed && onReschedule && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setSubPanel('reagendar')}
+                                        className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 text-xs font-semibold hover:brightness-105"
+                                      >
+                                        <Calendar className="h-3.5 w-3.5" />
+                                        Reagendar Consulta
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                      type="button"
+                                      disabled={!c.clinicalMeta.hasReceita}
+                                      onClick={() =>
+                                        setReceitaTarget({
+                                          num: c.num,
+                                          medico: c.medico,
+                                          data: c.data,
+                                          tipo: c.tipo,
+                                        })
+                                      }
+                                      title={
+                                        c.clinicalMeta.hasReceita
+                                          ? 'Visualizar e encaminhar receita médica'
+                                          : c.clinicalMeta.motivoSemReceita
+                                      }
+                                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                                        c.clinicalMeta.hasReceita
+                                          ? 'border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-soft)]'
+                                          : 'border-[var(--line)] text-[var(--muted)] opacity-55 cursor-not-allowed'
+                                      }`}
+                                    >
+                                      <FileText className="h-3.5 w-3.5" />
+                                      {c.clinicalMeta.hasReceita ? 'Ver receita' : 'Sem receita'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setTab('anamnese')}
+                                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                                    >
+                                      <FileText className="h-3.5 w-3.5" />
+                                      Acessar anamnese
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setDetailTarget({
+                                          num: c.num,
+                                          data: c.data,
+                                          hora: c.hora,
+                                          tipo: c.tipo,
+                                          medico: c.medico,
+                                          status: c.status,
+                                          obs: c.obs,
+                                          hasReceita: c.clinicalMeta.hasReceita,
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 text-xs font-semibold"
+                                    >
+                                      <Eye className="h-3.5 w-3.5" />
+                                      Ver detalhes da consulta
+                                    </button>
+                                  </div>
+                                )}
+
+                                <div className="relative">
+                                  <button
+                                    type="button"
+                                    onClick={() => setCardMenuIdx(cardMenuIdx === idx ? null : idx)}
+                                    aria-label={`Mais ações da consulta ${c.num}`}
+                                    className="h-8 w-8 rounded-lg hover:bg-[var(--surface-2)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)]"
+                                  >
+                                    <MoreVertical className="h-4 w-4" />
+                                  </button>
 
                             {cardMenuIdx === idx && (
                               <>
@@ -2023,14 +2196,17 @@ export function NegotiationModal({
                                     <XCircle className="h-3.5 w-3.5" />
                                     Cancelar consulta
                                   </button>
-                                </div>
-                              </>
-                            )}
+                                  </div>
+                                </>
+                              )}
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
-                    ))
-                  )}
+                    </div>
+                  );
+                })
+              )}
                 </>
               );
             })()}

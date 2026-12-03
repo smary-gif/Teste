@@ -132,7 +132,7 @@ export function hasConsultationTimePassed(
 
 export function isAwaitingConsultationStatus(status: string | null | undefined): boolean {
   const s = norm(status).trim();
-  return s === 'pendente' || s === 'aguardando' || s === 'aguardando consulta';
+  return s === 'pendente' || s === 'aguardando';
 }
 
 export function resolveEffectiveConsultationStatus(
@@ -141,6 +141,10 @@ export function resolveEffectiveConsultationStatus(
   horaStr: string | null | undefined,
   now: Date = new Date()
 ): string {
+  const s = norm(status).trim();
+  if (s === 'aguardando consulta' || s === 'reagendada') {
+    return status;
+  }
   if (isAwaitingConsultationStatus(status) && hasConsultationTimePassed(dateStr, horaStr, now)) {
     return 'Realizada';
   }
@@ -176,13 +180,16 @@ export function deptKey(name: string): string {
   const s = norm(name);
   if (s === 'todos') return 'todos';
   if (s.includes('reciclagem')) return 'reciclagem_hard';
-  if (s.includes('pos-venda') || s.includes('pos venda')) return s;
+  if (s.includes('documenta') || s.includes('planntz')) return 'documentacao';
+  if (s.includes('receita') && s.includes('orcamento')) return 'receita_orcamento';
+  if (s.includes('pos-venda') || s.includes('pos venda')) return 'pos_venda';
   if (s.includes('confirma')) return 'confirmacao';
-  if (s.includes('andamento') || s.includes('aguardando') || s === 'consulta medica') return 'andamento';
-  if (s.includes('medico') || s.startsWith('acompanhamento')) return 'medicos';
+  if (s.includes('andamento') || s.includes('aguardando')) return 'andamento';
+  if (s === 'medicos' || s.includes('suporte aos med') || s.startsWith('acompanhamento')) return 'medicos';
   if (s.includes('reagend')) return 'reagendamento';
-  if (s.startsWith('agendamento')) return 'agendamento';
-  if (s.includes('geral')) return 'geral';
+  if (s.includes('agendamento')) return 'agendamento';
+  if (s.includes('solicitac')) return 'solicitacoes';
+  if (s === 'consulta medica' || s.includes('geral') || s.includes('atendimento inicial')) return 'geral';
   return s;
 }
 

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BarChart3,
   CheckCircle2,
+  Clock,
   FolderUp,
   Info,
   Loader2,
@@ -18,6 +20,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  canonicalPersonKey,
   DEFAULT_CONFIG,
   DEFAULT_LEADERSHIP,
   EQUIPE,
@@ -31,11 +34,14 @@ import type {
   EditableVideoScript,
   PortalConfig,
   RoteiroRule,
+  SimulationCaseEval,
 } from '../types';
+import { computeSimPerformanceStats, formatResponseTime } from '../utils/evaluation';
 import { cloneData } from '../utils/helpers';
+import { StatusBadge } from './StatusBadge';
 import { VoiceConfigPanel } from './VoiceConfigPanel';
 
-type AdminTab = 'geral' | 'deptos' | 'templates' | 'videos';
+type AdminTab = 'geral' | 'deptos' | 'templates' | 'videos' | 'desempenho';
 
 const SUBSECTOR_OPTIONS = [
   'Trainee',
@@ -78,6 +84,9 @@ interface AdminViewProps {
   speakerName?: string;
   voiceProfile?: AiVoiceProfile | null;
   onUpdateVoiceProfile?: (next: AiVoiceProfile | null) => void;
+  simEvaluationsByPerson?: Record<string, SimulationCaseEval[]>;
+  collaborators?: string[];
+  adminTesterNames?: string[];
 }
 
 function buildInitialVideosMap(
@@ -126,8 +135,12 @@ export function AdminView({
   speakerName = 'Colaboradora',
   voiceProfile = null,
   onUpdateVoiceProfile,
+  simEvaluationsByPerson = {},
+  collaborators = [],
+  adminTesterNames = [],
 }: AdminViewProps) {
   const [tab, setTab] = useState<AdminTab>('geral');
+  const [selectedPerfPerson, setSelectedPerfPerson] = useState<string>('');
   const [draft, setDraft] = useState<PortalConfig>(() => cloneData(cfg));
   const [subsectorsDraft, setSubsectorsDraft] = useState<Record<string, string>>(() => ({
     ...teamSubsectors,
@@ -443,6 +456,7 @@ export function AdminView({
             { key: 'deptos', label: 'Departamentos, Guia 4.1–4.4 & Subsetores', icon: FolderUp },
             { key: 'templates', label: 'Templates, Atalhos & Roteiro Padrão', icon: CheckCircle2 },
             { key: 'videos', label: 'Vídeos & Áudios (Para todas)', icon: Video },
+            { key: 'desempenho', label: 'Desempenho & Notas (ADM)', icon: BarChart3 },
           ] as const
         ).map((item) => {
           const Icon = item.icon;
@@ -1660,7 +1674,277 @@ export function AdminView({
         </div>
       )}
 
+      {/* TAB 5: DESEMPENHO & NOTAS (EXCLUSIVO ADM) */}
+      {tab === 'desempenho' && (() => {
+        const personKeys = Array.from(
+          new Set([
+            ...collaborators,
+            ...adminTesterNames,
+            ...Object.keys(simEvaluationsByPerson),
+          ])
+        ).filter(Boolean);
+
+        const rows = personKeys.map((name) => {
+          const evals = simEvaluationsByPerson[name] || [];
+          const stats = computeSimPerformanceStats(evals);
+          const isAdmTester = adminTesterNames.includes(name);
+          const cKey = canonicalPersonKey(name);
+          const subsector = isAdmTester
+            ? 'Administração'
+            : teamSubsectors[cKey] ||
+              teamSubsectors[name] ||
+              EQUIPE.find((m) => canonicalPersonKey(m.nome) === cKey)?.subsetor ||
+              'Trainee';
+          return { name, isAdmTester, subsector, evals, stats };
+        });
+
+        const allEvals = Object.values(simEvaluationsByPerson).flat();
+        const globalStats = computeSimPerformanceStats(allEvals);
+        const approvalPct = globalStats.totalEvaluated
+          ? Math.round((globalStats.approvedCount / globalStats.totalEvaluated) * 100)
+          : null;
+        const activeInspection =
+          rows.find((r) => r.name === selectedPerfPerson) ||
+          rows.find((r) => r.evals.length > 0) ||
+          rows[0];
+
+        return (
+          <div className="space-y-4">
+            <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
+                <span className="text-[11px] font-bold uppercase text-[var(--muted)] block">
+                  Casos avaliados (Total)
+                </span>
+                <strong className="font-display text-2xl text-[var(--ink)] tabular-nums">
+                  {globalStats.totalEvaluated}
+                </strong>
+                <span className="text-xs text-[var(--muted)] block mt-0.5">
+                  Roteiro Padrão (somente ADM)
+                </span>
+              </div>
+              <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
+                <span className="text-[11px] font-bold uppercase text-[var(--muted)] block">
+                  Média últimos 5 casos
+                </span>
+                <strong className="font-display text-2xl text-[var(--accent)] tabular-nums">
+                  {globalStats.avgScoreLast5 !== null ? `${globalStats.avgScoreLast5}%` : '—'}
+                </strong>
+                <span className="text-xs text-[var(--muted)] block mt-0.5">
+                  Meta de aprovação: ≥ 75%
+                </span>
+              </div>
+              <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
+                <span className="text-[11px] font-bold uppercase text-[var(--muted)] block">
+                  Tempo p/ finalizar
+                </span>
+                <strong className="font-display text-2xl text-[var(--ink)] tabular-nums inline-flex items-center gap-1.5">
+                  <Clock className="h-5 w-5 text-[var(--accent)]" />
+                  {formatResponseTime(globalStats.avgResolutionSecAll)}
+                </strong>
+                <span className="text-xs text-[var(--muted)] block mt-0.5">
+                  Resp. média: {formatResponseTime(globalStats.avgResponseSecAll)} · 5 casos:{' '}
+                  {formatResponseTime(globalStats.avgResolutionSecLast5)}
+                </span>
+              </div>
+              <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
+                <span className="text-[11px] font-bold uppercase text-[var(--muted)] block">
+                  Taxa de aprovação
+                </span>
+                <strong className="font-display text-2xl text-[var(--ink)] tabular-nums">
+                  {approvalPct !== null ? `${approvalPct}%` : '—'}
+                </strong>
+                <span className="text-xs text-[var(--muted)] block mt-0.5">
+                  {globalStats.approvedCount} aprovados de {globalStats.totalEvaluated}
+                </span>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold">
+                    Levantamento por Colaboradora & Testes ADM (Média de 5 casos)
+                  </h2>
+                  <p className="text-xs text-[var(--muted)]">
+                    Notas levantadas diretamente nos simuladores ficam visíveis apenas para a Administração.
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[var(--line)] text-[11px] uppercase text-[var(--muted)]">
+                      <th className="py-2 pr-3">Nome</th>
+                      <th className="py-2 pr-3">Perfil / Subsetor</th>
+                      <th className="py-2 pr-3">Casos avaliados</th>
+                      <th className="py-2 pr-3">Média de 5 casos</th>
+                      <th className="py-2 pr-3">Média geral</th>
+                      <th className="py-2 pr-3">Tempo p/ finalizar</th>
+                      <th className="py-2 pr-3">Aprovação</th>
+                      <th className="py-2 text-right">Detalhes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => {
+                      const pct = r.stats.totalEvaluated
+                        ? Math.round((r.stats.approvedCount / r.stats.totalEvaluated) * 100)
+                        : null;
+                      const isSel = activeInspection?.name === r.name;
+                      return (
+                        <tr
+                          key={r.name}
+                          className={`border-b border-[var(--line)]/70 ${
+                            isSel ? 'bg-[var(--accent-soft)]/40' : 'hover:bg-[var(--surface-2)]/60'
+                          }`}
+                        >
+                          <td className="py-2.5 pr-3 font-semibold text-[var(--ink)]">
+                            <span className="inline-flex items-center gap-1.5">
+                              {r.name}
+                              {r.isAdmTester && <StatusBadge tone="info">ADM</StatusBadge>}
+                            </span>
+                          </td>
+                          <td className="py-2.5 pr-3 text-[var(--muted)]">{r.subsector}</td>
+                          <td className="py-2.5 pr-3 font-mono-num">{r.stats.totalEvaluated}</td>
+                          <td className="py-2.5 pr-3 font-mono-num font-bold">
+                            {r.stats.avgScoreLast5 !== null ? (
+                              <StatusBadge tone={r.stats.avgScoreLast5 >= 75 ? 'ok' : 'warn'}>
+                                {r.stats.avgScoreLast5}%
+                              </StatusBadge>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="py-2.5 pr-3 font-mono-num">
+                            {r.stats.avgScoreAll !== null ? `${r.stats.avgScoreAll}%` : '—'}
+                          </td>
+                          <td className="py-2.5 pr-3 font-mono-num">
+                            {formatResponseTime(r.stats.avgResolutionSecAll)}{' '}
+                            <span className="text-[10px] text-[var(--muted)]">
+                              (resp: {formatResponseTime(r.stats.avgResponseSecAll)})
+                            </span>
+                          </td>
+                          <td className="py-2.5 pr-3 font-mono-num">
+                            {pct !== null ? `${pct}%` : '—'}
+                          </td>
+                          <td className="py-2.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedPerfPerson(r.name)}
+                              className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold hover:border-[var(--accent)]"
+                            >
+                              Ver casos
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
+                <h3 className="text-sm font-bold text-[var(--ink)]">
+                  Como os simulados estão sendo avaliados (100 pontos)
+                </h3>
+                <p className="text-xs text-[var(--muted)]">
+                  Cada atendimento avaliado no Roteiro Padrão gera uma nota de 0 a 100% (aprovação ≥ 75% com as perguntas respondidas) e calcula a média dos últimos 5 casos e o tempo para finalizar a conversa:
+                </p>
+                <div className="space-y-2 text-xs">
+                  {[
+                    ['Respondeu o que o contato perguntou', '40 pts', 'Verifica se todas as dúvidas e regras solicitadas pelo paciente ou médico foram respondidas corretamente.'],
+                    ['Acolhimento e clareza sem jargão', '25 pts', 'Saudação empática, objetividade e nenhum vazamento de termos internos (pipeline, nota interna, /atalho).'],
+                    ['Finalização da conversa pela equipe', '15 pts', 'Última mensagem enviada pela equipe após responder todas as dúvidas e caso encerrado como Resolvido.'],
+                    ['Tempo para finalizar a conversa', '20 pts', 'Mede o tempo total do início até concluir a conversa e a agilidade média de resposta (≤ 2m30s = 20 pts; ≤ 5m = 17 pts).'],
+                  ].map(([title, pts, desc]) => (
+                    <div
+                      key={title}
+                      className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-[var(--ink)]">{title}</strong>
+                        <span className="font-mono-num font-bold text-[var(--accent)]">{pts}</span>
+                      </div>
+                      <p className="text-[11px] text-[var(--muted)] mt-0.5">{desc}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-[var(--ink)]">
+                    Histórico avaliado · {activeInspection?.name || 'Selecione'}
+                  </h3>
+                  {activeInspection && activeInspection.stats.avgScoreLast5 !== null && (
+                    <StatusBadge tone={activeInspection.stats.avgScoreLast5 >= 75 ? 'ok' : 'warn'}>
+                      Média 5 casos: {activeInspection.stats.avgScoreLast5}%
+                    </StatusBadge>
+                  )}
+                </div>
+
+                {!activeInspection || activeInspection.evals.length === 0 ? (
+                  <p className="text-xs text-[var(--muted)] py-6 text-center rounded-xl border border-dashed border-[var(--line)]">
+                    Nenhum atendimento avaliado para {activeInspection?.name || 'esta pessoa'} ainda. Abra o Simulador ou o Painel da ADM e clique em &quot;Levantar nota&quot;.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                    {activeInspection.evals
+                      .slice()
+                      .reverse()
+                      .map((ev) => (
+                        <div
+                          key={ev.id}
+                          className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 space-y-1.5 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <strong className="text-[var(--ink)] truncate">{ev.patientName}</strong>
+                              <span className="text-[11px] text-[var(--muted)]">{ev.dept}</span>
+                              <StatusBadge tone={ev.approved ? 'ok' : 'bad'}>
+                                {ev.score}%
+                              </StatusBadge>
+                            </div>
+                            <span className="font-mono-num text-[10px] text-[var(--muted)]">
+                              Finalização: {formatResponseTime(ev.resolutionTimeSec)} · Resp: {formatResponseTime(ev.avgResponseSec)} ·{' '}
+                              {new Date(ev.evaluatedAt).toLocaleString('pt-BR', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {ev.criteria.map((c) => (
+                              <span
+                                key={c.key}
+                                title={c.detail}
+                                className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-mono-num"
+                              >
+                                {c.label}: <strong>{c.earned}/{c.max}</strong>
+                              </span>
+                            ))}
+                          </div>
+                          {ev.improvements.length > 0 && (
+                            <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                              Melhorar: {ev.improvements.join(' · ')}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Barra fixa inferior de publicação */}
+      {tab !== 'desempenho' && (
       <div className="sticky bottom-3 flex justify-end z-20">
         <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-xl px-4 py-2.5 flex flex-wrap items-center gap-3">
           <span className="text-xs text-[var(--muted)]">
@@ -1702,6 +1986,7 @@ export function AdminView({
           </button>
         </div>
       </div>
+      )}
     </div>
   );
 }

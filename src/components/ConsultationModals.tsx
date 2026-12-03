@@ -96,6 +96,17 @@ export function getDoctorSlotsForDate(
       slots.push(slot);
     }
   });
+  if (isToday) {
+    const now = new Date();
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const upcoming = slots.filter((slot) => {
+      const [hh, mm] = slot.split(':').map(Number);
+      return hh * 60 + mm >= nowMins + 10;
+    });
+    if (upcoming.length > 0) {
+      return { slots: upcoming, busySlots, isOffDay: false };
+    }
+  }
   return { slots, busySlots, isOffDay: false };
 }
 

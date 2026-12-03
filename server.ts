@@ -390,6 +390,9 @@ async function startServer() {
         'trilhaData',
         'cronoRecords',
         'mentorsByPerson',
+        'simEvaluationsByPerson',
+        'mentorshipComments',
+        'mentorshipChats',
       ]) {
         const m = mergeRecordField(field);
         if (m !== undefined) merged[field] = m;

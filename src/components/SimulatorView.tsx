@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpDown,
+  Award,
   Bell,
   Bold,
   BookOpen,
@@ -63,14 +64,16 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { PHASE_TXT, resolveScriptedReply } from '../data/defaults';
+import { getDepartmentAssignees, resolveScriptedReply } from '../data/defaults';
 import type {
   AppView,
   AtendStatus,
   AtendTabKey,
   PatientCase,
   PortalConfig,
+  SimulationCaseEval,
 } from '../types';
+import { evaluateSimulationCase, formatResponseTime } from '../utils/evaluation';
 import {
   ATEND_LIST,
   ATEND_TAB,
@@ -106,7 +109,9 @@ interface SimulatorViewProps {
   setDeptFilter: (dept: string) => void;
   listTab: AtendTabKey;
   setListTab: (tab: AtendTabKey) => void;
-  aiConfigured: boolean;
+  aiConfigured?: boolean;
+  isAdmin?: boolean;
+  activeOperatorName?: string;
   reciclagemUnlocked?: boolean;
   onResetSim: () => void;
   onGoView: (view: AppView) => void;
@@ -123,6 +128,7 @@ interface SimulatorViewProps {
     }
   ) => void;
   onCaseEvaluated?: (approved: boolean) => void;
+  onEvaluateSimulation?: (evalResult: SimulationCaseEval) => void;
   onStartCall?: (patient: PatientCase) => void;
   onCoachSignal: (signalName: string) => void;
   onToast: (msg: string) => void;
@@ -144,7 +150,8 @@ export function SimulatorView({
   setDeptFilter,
   listTab,
   setListTab,
-  aiConfigured,
+  isAdmin = false,
+  activeOperatorName = 'Stephanye',
   reciclagemUnlocked = false,
   onResetSim,
   onGoView,
@@ -152,6 +159,7 @@ export function SimulatorView({
   onSignalPractice,
   onSyncConsultation,
   onCaseEvaluated,
+  onEvaluateSimulation,
   onStartCall,
   onCoachSignal,
   onToast,
@@ -167,9 +175,8 @@ export function SimulatorView({
   const [negOpen, setNegOpen] = useState(false);
   const [recipePreviewTarget, setRecipePreviewTarget] =
     useState<PrescriptionPreviewTarget | null>(null);
-  const [useAiMode, setUseAiMode] = useState<boolean>(aiConfigured);
-  const [evaluating, setEvaluating] = useState(false);
   const [evalFeedback, setEvalFeedback] = useState<string | null>(null);
+  const [evalResultDetail, setEvalResultDetail] = useState<SimulationCaseEval | null>(null);
 
   // ClickChat layout states
   const [chatTopTab, setChatTopTab] = useState<
@@ -236,7 +243,7 @@ export function SimulatorView({
   const [chatSearchQuery, setChatSearchQuery] = useState('');
   const [starredIds, setStarredIds] = useState<Record<string, boolean>>({});
   const [likedMsgIds, setLikedMsgIds] = useState<Record<string, boolean>>({});
-  const [assignedAgent, setAssignedAgent] = useState<string>('Stephanye');
+  const [assignedByPatient, setAssignedByPatient] = useState<Record<string, string>>({});
   const [listCollapsed, setListCollapsed] = useState(false);
   const [scheduleMenuOpen, setScheduleMenuOpen] = useState(false);
   const [scheduleDate, setScheduleDate] = useState<string>(() => getTodayMeta().todayKey);
@@ -252,10 +259,6 @@ export function SimulatorView({
   const abortMapRef = useRef<Record<string, AbortController>>({});
   const seqRef = useRef(1000);
   const nextMsgId = () => `sim_${Date.now()}_${seqRef.current++}`;
-
-  useEffect(() => {
-    setUseAiMode(aiConfigured);
-  }, [aiConfigured]);
 
   const isHardReciclagem = (p: PatientCase) =>
     p.key === 'reciclagem_hard' || p.nivel === 'Avançado (Reciclagem)';
@@ -313,13 +316,43 @@ export function SimulatorView({
     ? null
     : accessiblePatients.find((p) => p.id === selectedId) || visibleList[0] || null;
 
+  const deptAssignees = selected
+    ? getDepartmentAssignees(selected.dept, cfg, activeOperatorName)
+    : { options: [activeOperatorName || 'Stephanye'], defaultAssignee: activeOperatorName || 'Stephanye' };
+  const assignedAgent = selected
+    ? assignedByPatient[selected.id] && deptAssignees.options.includes(assignedByPatient[selected.id])
+      ? assignedByPatient[selected.id]
+      : deptAssignees.defaultAssignee
+    : activeOperatorName || 'Stephanye';
+
   useEffect(() => {
-    if (selected && selected.unread) {
-      setPatients((prev) =>
-        prev.map((p) => (p.id === selected.id ? { ...p, unread: false } : p))
-      );
+    if (selected) {
+      const lastPacIdx = [...selected.msgs]
+        .map((m, idx) => ({ m, idx }))
+        .reverse()
+        .find((x) => x.m.from === 'pac' || x.m.from === 'sys')?.idx;
+      const needsUnreadClear = selected.unread;
+      const needsStartTs =
+        lastPacIdx !== undefined &&
+        !selected.msgs[lastPacIdx]?.ts &&
+        selected.opCount === 0 &&
+        !isConversationClosed(selected.atend);
+
+      if (needsUnreadClear || needsStartTs) {
+        const now = Date.now();
+        setPatients((prev) =>
+          prev.map((p) => {
+            if (p.id !== selected.id) return p;
+            const nextMsgs = needsStartTs
+              ? p.msgs.map((m, i) => (i === lastPacIdx ? { ...m, ts: now } : m))
+              : p.msgs;
+            return { ...p, unread: false, msgs: nextMsgs };
+          })
+        );
+      }
     }
     setEvalFeedback(null);
+    setEvalResultDetail(null);
   }, [selectedId]);
 
   useEffect(() => {
@@ -370,7 +403,13 @@ export function SimulatorView({
           unread: p.id !== selectedId,
           msgs: [
             ...p.msgs,
-            { id: nextMsgId(), from: 'pac' as const, text: scripted.text, t: nowTime() },
+            {
+              id: nextMsgId(),
+              from: 'pac' as const,
+              text: scripted.text,
+              t: nowTime(),
+              ts: Date.now(),
+            },
           ],
         };
       });
@@ -395,67 +434,6 @@ export function SimulatorView({
     abortMapRef.current[targetCase.id] = ctl;
 
     updatePatient(targetCase.id, (p) => ({ ...p, typing: true }));
-
-    if (useAiMode && aiConfigured) {
-      try {
-        const res = await fetch('/api/ai/patient-reply', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: ctl.signal,
-          body: JSON.stringify({
-            patient: {
-              nome: targetCase.nome,
-              isMed: targetCase.isMed,
-              key: targetCase.key,
-              dept: targetCase.dept,
-              data: targetCase.data,
-              hora: targetCase.hora,
-              medico: targetCase.medico,
-              scenarioDesc: targetCase.sc.desc,
-              origem: targetCase.origem,
-              nivel: targetCase.nivel,
-            },
-            history: targetCase.msgs.map((m) => ({ from: m.from, text: m.text })),
-            phaseText: targetCase.key === 'confirmacao' ? PHASE_TXT[targetCase.fase] : '',
-          }),
-        });
-
-        const data = (await res.json().catch(() => ({}))) as { reply?: string; error?: string };
-        const reply = (data.reply || '').trim();
-        if (!res.ok || !reply) {
-          deliverScriptedPatientReply(
-            targetCase,
-            ctl,
-            250,
-            'IA indisponível no momento — resposta enviada via Roteiro Padrão.'
-          );
-          return;
-        }
-
-        updatePatient(targetCase.id, (p) => {
-          if (isConversationClosed(p.atend)) return { ...p, typing: false };
-          return {
-            ...p,
-            typing: false,
-            unread: p.id !== selectedId,
-            msgs: [
-              ...p.msgs,
-              { id: nextMsgId(), from: 'pac', text: reply, t: nowTime() },
-            ],
-          };
-        });
-      } catch (err) {
-        if ((err as Error)?.name === 'AbortError') return;
-        deliverScriptedPatientReply(
-          targetCase,
-          ctl,
-          250,
-          'Falha na IA — resposta enviada via Roteiro Padrão.'
-        );
-      }
-      return;
-    }
-
     deliverScriptedPatientReply(targetCase, ctl, 750);
   };
 
@@ -485,6 +463,7 @@ export function SimulatorView({
           from: 'evt',
           text: 'Atendimento concluído · Caso resolvido.',
           t: nowTime(),
+          ts: Date.now(),
         },
       ],
     }));
@@ -528,7 +507,7 @@ export function SimulatorView({
       (selected.opCount >= 1 &&
         Boolean(
           lastPacMsg &&
-            (pacAccepted || (!useAiMode && scriptedDone && !lastPacMsg.text.includes('?')))
+            (pacAccepted || (scriptedDone && !lastPacMsg.text.includes('?')))
         ));
     const immediateClose = cmd === '/faltou' || (opClosed && conversationFinished);
 
@@ -538,6 +517,7 @@ export function SimulatorView({
       text,
       label: shortcut ? `Atalho ${shortcut.cmd}` : undefined,
       t: nowTime(),
+      ts: Date.now(),
     };
 
     const nextCase: PatientCase = {
@@ -555,6 +535,7 @@ export function SimulatorView({
               from: 'evt',
               text: 'Atendimento concluído · Caso resolvido.',
               t: nowTime(),
+              ts: Date.now(),
             },
           ]
         : [...selected.msgs, newMsg],
@@ -600,6 +581,7 @@ export function SimulatorView({
         text: fillTemplate(cfg.templates.lembrete7h, target),
         d: todaySl,
         t: '07:00',
+        ts: Date.now(),
       });
     } else if (ev.fase === 'pre') {
       extraMsgs.push({
@@ -608,6 +590,7 @@ export function SimulatorView({
         text: 'Diálogo API | Lembrete 2h iniciado por: Sistema',
         d: todaySl,
         t: nowTime(),
+        ts: Date.now(),
       });
       extraMsgs.push({
         id: nextMsgId(),
@@ -615,6 +598,7 @@ export function SimulatorView({
         text: fillTemplate(cfg.templates.lembrete2h, target),
         d: todaySl,
         t: nowTime(),
+        ts: Date.now(),
       });
     } else if (ev.fase === 'acesso') {
       extraMsgs.push({
@@ -623,6 +607,7 @@ export function SimulatorView({
         text: 'Diálogo API | Lembrete 10m - Paciente iniciado por: Sistema',
         d: todaySl,
         t: nowTime(),
+        ts: Date.now(),
       });
       extraMsgs.push({
         id: nextMsgId(),
@@ -630,6 +615,7 @@ export function SimulatorView({
         text: fillTemplate(cfg.templates.acesso, target),
         d: todaySl,
         t: nowTime(),
+        ts: Date.now(),
       });
       extraMsgs.push({
         id: nextMsgId(),
@@ -720,6 +706,7 @@ export function SimulatorView({
               ? `Status: ${nextAtend} · Conversa encerrada.`
               : `Status do atendimento: ${p.atend} → ${nextAtend}`,
             t: nowTime(),
+            ts: closing ? Date.now() : undefined,
           },
         ],
       }));
@@ -745,6 +732,12 @@ export function SimulatorView({
     if (!selected) return;
     setDeptOpen(false);
     if (selected.dept !== nextDept) {
+      const nextAssignee = getDepartmentAssignees(
+        nextDept,
+        cfg,
+        activeOperatorName
+      ).defaultAssignee;
+      setAssignedByPatient((prev) => ({ ...prev, [selected.id]: nextAssignee }));
       updatePatient(selected.id, (p) => ({
         ...p,
         dept: nextDept,
@@ -753,7 +746,7 @@ export function SimulatorView({
           {
             id: nextMsgId(),
             from: 'evt',
-            text: `Chat encaminhado de "${p.dept}" para "${nextDept}"`,
+            text: `Chat encaminhado de "${p.dept}" para "${nextDept}" (Responsável: ${nextAssignee})`,
             t: nowTime(),
           },
         ],
@@ -761,7 +754,7 @@ export function SimulatorView({
       if (selected.key === 'agendamento' && deptKey(nextDept) === 'confirmacao') {
         onSignalPractice('d1_1');
       }
-      onToast(`Chat encaminhado para ${nextDept}.`);
+      onToast(`Chat encaminhado para ${nextDept} · Responsável: ${nextAssignee}.`);
     }
   };
 
@@ -773,6 +766,7 @@ export function SimulatorView({
       text,
       label,
       t: nowTime(),
+      ts: Date.now(),
     };
     const nextCase: PatientCase = {
       ...selected,
@@ -792,15 +786,25 @@ export function SimulatorView({
     hora: string;
     medico: string;
     sendToChat: boolean;
+    mode?: 'new' | 'reschedule';
+    pagamento?: 'sem_pagamento' | 'pago';
   }) => {
     if (!selected) return;
+    const isNew = payload.mode === 'new';
+    const nextStatus = isNew ? 'Aguardando consulta' : 'Reagendada';
+    const nextPayment: 'Gratuita' | 'Paga' =
+      payload.pagamento === 'sem_pagamento'
+        ? 'Gratuita'
+        : isNew
+          ? 'Paga'
+          : selected.paymentStatus || 'Paga';
     const dataDash = payload.dataBr.replaceAll('/', '-');
     const extraMsgs = [
       ...selected.msgs,
       {
         id: nextMsgId(),
         from: 'evt' as const,
-        text: `Reagendamento: ${payload.dataBr} às ${payload.hora} · ${payload.medico}`,
+        text: `${isNew ? 'Consulta agendada' : 'Reagendamento'}: ${payload.dataBr} às ${payload.hora} · ${payload.medico}`,
         t: nowTime(),
       },
     ];
@@ -808,17 +812,46 @@ export function SimulatorView({
       extraMsgs.push({
         id: nextMsgId(),
         from: 'op' as const,
-        label: 'Reagendamento confirmado',
-        text: `Sua consulta foi reagendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`,
+        label: isNew ? 'Agendamento confirmado' : 'Reagendamento confirmado',
+        text: isNew
+          ? `Sua consulta foi agendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`
+          : `Sua consulta foi reagendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`,
         t: nowTime(),
+        ts: Date.now(),
       });
     }
+    const shouldArchiveOld =
+      isNew &&
+      selected.status &&
+      selected.status !== 'Aguardando agendamento' &&
+      selected.status !== 'Pendente' &&
+      selected.status !== 'Aguardando consulta' &&
+      selected.data !== 'Aguardando agendamento';
+    const nextHist = shouldArchiveOld
+      ? {
+          ...selected.hist,
+          consultas: [
+            {
+              num: `#${284500 + selected.k}`,
+              data: selected.data.replaceAll('-', '/'),
+              tipo: selected.tipo,
+              medico: selected.medico,
+              obs: `Consulta anterior (${selected.status}) às ${selected.hora}.`,
+            },
+            ...selected.hist.consultas,
+          ],
+        }
+      : selected.hist;
+
     const nextCase: PatientCase = {
       ...selected,
       data: dataDash,
       hora: payload.hora,
       medico: payload.medico,
-      status: 'Reagendada',
+      status: nextStatus,
+      manualScheduled: true,
+      paymentStatus: nextPayment,
+      hist: nextHist,
       opCount: payload.sendToChat ? selected.opCount + 1 : selected.opCount,
       msgs: extraMsgs,
     };
@@ -828,10 +861,14 @@ export function SimulatorView({
       dataBr: payload.dataBr,
       hora: payload.hora,
       medico: payload.medico,
-      status: 'Reagendada',
+      status: nextStatus,
     });
-    onSignalPractice('d1_2');
-    onToast(`Consulta reagendada para ${payload.dataBr} às ${payload.hora}.`);
+    onSignalPractice(isNew ? 'd1_1' : 'd1_2');
+    onToast(
+      isNew
+        ? `Consulta agendada para ${payload.dataBr} às ${payload.hora}.`
+        : `Consulta reagendada para ${payload.dataBr} às ${payload.hora}.`
+    );
     if (payload.sendToChat && !isConversationClosed(selected.atend)) {
       void triggerPatientReply(nextCase);
     }
@@ -855,6 +892,7 @@ export function SimulatorView({
         label: 'Alteração de médico',
         text: `Informamos que sua consulta foi atualizada para atendimento com ${medico}, mantendo o mesmo dia e horário (${selected.data.replaceAll('-', '/')} às ${selected.hora}).`,
         t: nowTime(),
+        ts: Date.now(),
       });
     }
     const nextCase: PatientCase = {
@@ -1012,41 +1050,19 @@ export function SimulatorView({
     onToast('Agendamento de mensagem cancelado.');
   };
 
-  const handleEvaluateWithAi = async () => {
-    if (!selected || evaluating) return;
-    setEvaluating(true);
-    setEvalFeedback('Analisando seu atendimento segundo as regras Trainee...');
-    try {
-      const res = await fetch('/api/ai/evaluate-case', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          patient: {
-            nome: selected.nome,
-            dept: selected.dept,
-            scenarioDesc: selected.sc.desc,
-            status: selected.status,
-          },
-          messages: selected.msgs.map((m) => ({ from: m.from, text: m.text, label: m.label })),
-          notes: selected.notas.map((n) => ({ tipo: n.tipo, text: n.text })),
-          atendStatus: selected.atend,
-          dept: selected.dept,
-        }),
-      });
-      const data = (await res.json()) as { feedback?: string; error?: string };
-      if (!res.ok) {
-        setEvalFeedback(data.error || 'Não foi possível avaliar com IA.');
-      } else {
-        const fb = data.feedback || 'Sem parecer retornado.';
-        setEvalFeedback(fb);
-        const approved = /aprovado no caso/i.test(fb) && !/precisa ajustar/i.test(fb);
-        onCaseEvaluated?.(approved);
-      }
-    } catch {
-      setEvalFeedback('Erro de rede ao solicitar avaliação por IA.');
-    } finally {
-      setEvaluating(false);
-    }
+  const handleRaiseGrade = () => {
+    if (!selected || !isAdmin) return;
+    const tester = activeOperatorName || assignedAgent || 'ADM';
+    const result = evaluateSimulationCase(selected, activeOperatorName, tester);
+    setEvalResultDetail(result);
+    const speedLabel = formatResponseTime(result.avgResponseSec);
+    const finalLabel = formatResponseTime(result.resolutionTimeSec);
+    setEvalFeedback(
+      `Nota levantada (${result.score}/100 · ${result.approved ? 'Aprovado no caso' : 'Precisa ajustar'}) · Tempo p/ finalizar: ${finalLabel} · Resp. média: ${speedLabel}`
+    );
+    onEvaluateSimulation?.(result);
+    onCaseEvaluated?.(result.approved);
+    onToast(`Nota levantada: ${result.score}/100 (${tester}).`);
   };
 
   const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -1285,51 +1301,10 @@ export function SimulatorView({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <div
-              role="group"
-              aria-label="Modo de resposta do simulador"
-              className="inline-flex items-center rounded-full border border-[var(--line)] bg-[var(--surface-2)] p-0.5 shadow-2xs"
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  if (!aiConfigured) {
-                    onToast('IA não configurada no servidor. Usando Roteiro Padrão.');
-                    return;
-                  }
-                  if (!useAiMode) {
-                    setUseAiMode(true);
-                    onToast('Modo IA ativado nas respostas simuladas.');
-                  }
-                }}
-                title="Respostas dinâmicas geradas por IA"
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-all whitespace-nowrap ${
-                  useAiMode && aiConfigured
-                    ? 'bg-gradient-to-r from-[#064e3b] via-[#15803d] to-[#22c55e] text-white shadow-2xs'
-                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>IA</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (useAiMode) {
-                    setUseAiMode(false);
-                    onToast('Modo Roteiro Padrão ativado.');
-                  }
-                }}
-                title="Alternar para respostas do Roteiro Padrão"
-                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-all whitespace-nowrap ${
-                  !useAiMode || !aiConfigured
-                    ? 'bg-[#16834a] text-white shadow-2xs'
-                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                }`}
-              >
-                <span>Roteiro Padrão</span>
-              </button>
-            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#16834a] text-white px-3 py-1 text-xs font-semibold shadow-2xs whitespace-nowrap">
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>Roteiro Padrão</span>
+            </span>
 
             <button
               type="button"
@@ -2480,18 +2455,17 @@ export function SimulatorView({
                               {selected.hora})
                             </div>
                           )}
-                          {aiConfigured && (
+                          {isAdmin && (
                             <button
                               type="button"
                               onClick={() => {
                                 setHeaderMoreOpen(false);
-                                void handleEvaluateWithAi();
+                                handleRaiseGrade();
                               }}
-                              disabled={evaluating}
-                              className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--surface-2)] flex items-center gap-2 font-semibold text-[var(--info)]"
+                              className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--surface-2)] flex items-center gap-2 font-semibold text-[var(--accent)]"
                             >
-                              <Sparkles className="h-3.5 w-3.5" />
-                              <span>{evaluating ? 'Avaliando...' : 'Avaliar caso com IA'}</span>
+                              <Award className="h-3.5 w-3.5" />
+                              <span>Levantar nota (ADM)</span>
                             </button>
                           )}
                           <button
@@ -2559,17 +2533,46 @@ export function SimulatorView({
                   </div>
                 )}
 
-                {evalFeedback && (
-                  <div className="px-4 py-2.5 bg-[var(--info-soft)] text-[var(--info)] border-b border-[var(--line)] text-xs flex items-start justify-between gap-3">
-                    <div className="whitespace-pre-wrap leading-relaxed">{evalFeedback}</div>
-                    <button
-                      type="button"
-                      onClick={() => setEvalFeedback(null)}
-                      aria-label="Fechar avaliação"
-                      className="shrink-0"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
+                {isAdmin && evalFeedback && (
+                  <div className="px-4 py-3 bg-[var(--accent-soft)]/70 border-b border-[var(--line)] text-xs space-y-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="font-semibold text-[var(--ink)]">{evalFeedback}</div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEvalFeedback(null);
+                          setEvalResultDetail(null);
+                        }}
+                        aria-label="Fechar levantamento de nota"
+                        className="shrink-0 text-[var(--muted)] hover:text-[var(--ink)]"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    {evalResultDetail && (
+                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
+                        {evalResultDetail.criteria.map((cr) => (
+                          <div
+                            key={cr.key}
+                            className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                              <span className="truncate text-[var(--ink)]">{cr.label}</span>
+                              <span
+                                className={`font-mono-num shrink-0 ${
+                                  cr.passed ? 'text-[var(--accent)]' : 'text-amber-600'
+                                }`}
+                              >
+                                {cr.earned}/{cr.max}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-[var(--muted)] mt-0.5 leading-snug">
+                              {cr.detail}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -2729,15 +2732,14 @@ export function SimulatorView({
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      {aiConfigured && (
+                      {isAdmin && (
                         <button
                           type="button"
-                          onClick={handleEvaluateWithAi}
-                          disabled={evaluating}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--info-soft)] text-[var(--info)] px-3 py-1.5 text-xs font-semibold whitespace-nowrap"
+                          onClick={handleRaiseGrade}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent)] text-[var(--accent)] px-3 py-1.5 text-xs font-semibold whitespace-nowrap hover:brightness-95"
                         >
-                          <Sparkles className="h-3.5 w-3.5" />
-                          {evaluating ? 'Avaliando...' : 'Avaliar atendimento'}
+                          <Award className="h-3.5 w-3.5" />
+                          Levantar nota
                         </button>
                       )}
                       <button
@@ -2995,15 +2997,14 @@ export function SimulatorView({
                         </div>
                       )}
 
-                      {aiConfigured && (
+                      {isAdmin && (
                         <button
                           type="button"
-                          onClick={handleEvaluateWithAi}
-                          disabled={evaluating}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--info)] hover:underline"
+                          onClick={handleRaiseGrade}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent)] hover:underline"
                         >
-                          <Sparkles className="h-3 w-3" />
-                          {evaluating ? 'Avaliando...' : 'Avaliar caso'}
+                          <Award className="h-3 w-3" />
+                          Levantar nota
                         </button>
                       )}
                     </div>
@@ -3680,15 +3681,19 @@ export function SimulatorView({
                                     <select
                                       aria-label="Responsável"
                                       value={assignedAgent}
-                                      onChange={(e) => setAssignedAgent(e.target.value)}
-                                      className="bg-transparent font-semibold text-xs text-[var(--ink)] focus:outline-none cursor-pointer"
+                                      onChange={(e) =>
+                                        setAssignedByPatient((prev) => ({
+                                          ...prev,
+                                          [selected.id]: e.target.value,
+                                        }))
+                                      }
+                                      className="bg-transparent font-semibold text-xs text-[var(--ink)] focus:outline-none cursor-pointer max-w-[165px]"
                                     >
-                                      <option value="Isabel Bach">Isabel Bach</option>
-                                      <option value="Stephanye">Stephanye</option>
-                                      <option value="Carla Costa">Carla Costa</option>
-                                      <option value="Andreia">Andreia</option>
-                                      <option value="Iris">Iris</option>
-                                      <option value="Katlen">Katlen</option>
+                                      {deptAssignees.options.map((person) => (
+                                        <option key={person} value={person}>
+                                          {person}
+                                        </option>
+                                      ))}
                                     </select>
                                   </div>
                                 </div>
@@ -4764,14 +4769,22 @@ export function SimulatorView({
                                       {
                                         id: `327${String(600 + (numSeed % 99))}`,
                                         status:
-                                          selected.status === 'Confirmada'
-                                            ? 'Em andamento'
-                                            : selected.status || 'Em andamento',
+                                          selected.status === 'Pendente'
+                                            ? 'Aguardando consulta'
+                                            : selected.status || 'Aguardando consulta',
                                         toneClass:
-                                          'bg-[#e0f2fe] text-[#0369a1] border border-[#bae6fd] dark:bg-[#092930] dark:text-[#22d3ee] dark:border-[#134e5a]',
+                                          selected.status === 'Reagendada'
+                                            ? 'bg-[#fef3c7] text-[#92400e] border border-[#fde68a] dark:bg-[#3a2a10] dark:text-[#f0b354] dark:border-[#5c4015]'
+                                            : selected.status === 'Confirmada' ||
+                                                selected.status === 'Realizada'
+                                              ? 'bg-[#dcfce7] text-[#15803d] border border-[#bbf7d0] dark:bg-[#0d2e20] dark:text-[#34d399] dark:border-[#1b5e3f]'
+                                              : 'bg-[#e0f2fe] text-[#0369a1] border border-[#bae6fd] dark:bg-[#092930] dark:text-[#22d3ee] dark:border-[#134e5a]',
                                         medico: selected.isMed ? 'Marden Philipe Medeiros Silva' : selected.medico,
                                         dataHora: `${dateBr} às ${selected.hora}`,
-                                        paid: selected.status === 'Confirmada',
+                                        paid:
+                                          selected.paymentStatus === 'Paga' ||
+                                          selected.status === 'Confirmada' ||
+                                          selected.status === 'Realizada',
                                       },
                                       {
                                         id: `283${String(10 + (numSeed % 89))}`,

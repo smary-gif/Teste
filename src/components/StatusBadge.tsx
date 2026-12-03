@@ -33,12 +33,16 @@ export function getConsultationTone(status: string): BadgeTone {
   switch (status) {
     case 'Confirmada':
     case 'Realizada':
+    case 'Consulta realizada':
       return 'ok';
     case 'Em andamento':
       return 'info';
     case 'Aguardando':
+    case 'Aguardando consulta':
     case 'Reagendada':
       return 'warn';
+    case 'Aguardando agendamento':
+      return 'neutral';
     case 'Faltou':
     case 'Não realizada':
     case 'Cancelada':

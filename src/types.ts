@@ -102,6 +102,7 @@ export interface ChatMessage {
   label?: string;
   d?: string;
   t: string;
+  ts?: number;
 }
 
 export interface InternalNote {
@@ -178,6 +179,8 @@ export interface PatientCase {
   critico?: boolean;
   isMed?: boolean;
   status: string;
+  manualScheduled?: boolean;
+  paymentStatus?: 'Gratuita' | 'Paga';
   crm: CrmStatus | null;
   atend: AtendStatus;
   fase: ConfirmPhase;
@@ -408,6 +411,50 @@ export interface TrilhaStore {
   valid: Record<string, { by: string; at: number }>;
 }
 
+export interface SimulationCriterionResult {
+  key: string;
+  label: string;
+  earned: number;
+  max: number;
+  passed: boolean;
+  detail: string;
+}
+
+export interface SimulationCaseEval {
+  id: string;
+  caseId: string;
+  patientName: string;
+  dept: string;
+  deptKey: string;
+  testerName: string;
+  evaluatedBy: string;
+  evaluatedAt: number;
+  score: number;
+  approved: boolean;
+  avgResponseSec: number | null;
+  resolutionTimeSec?: number | null;
+  responseTimesSec: number[];
+  turnsCount: number;
+  notesCount: number;
+  atendStatus: AtendStatus;
+  criteria: SimulationCriterionResult[];
+  strengths: string[];
+  improvements: string[];
+}
+
+export interface SimulationPerformanceStats {
+  totalEvaluated: number;
+  approvedCount: number;
+  avgScoreAll: number | null;
+  avgScoreLast5: number | null;
+  avgResponseSecAll: number | null;
+  avgResponseSecLast5: number | null;
+  avgResolutionSecAll?: number | null;
+  avgResolutionSecLast5?: number | null;
+  last5: SimulationCaseEval[];
+  all: SimulationCaseEval[];
+}
+
 export interface SharedPortalContent {
   cfg?: PortalConfig;
   videoOverrides?: Record<string, EditableVideoScript>;
@@ -422,6 +469,9 @@ export interface SharedPortalContent {
   trilhaData?: Record<string, TrilhaStore>;
   cronoRecords?: Record<string, CronoRecord>;
   mentorsByPerson?: Record<string, string>;
+  mentorshipComments?: Record<string, MentorshipComment[]>;
+  mentorshipChats?: Record<string, MentorshipChatMsg[]>;
   customCollaborators?: string[];
+  simEvaluationsByPerson?: Record<string, SimulationCaseEval[]>;
   updatedAt?: number;
 }

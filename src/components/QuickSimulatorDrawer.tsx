@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Award,
+  BookOpen,
   CheckCircle2,
   FolderOpen,
   Link2,
@@ -8,16 +9,17 @@ import {
   Maximize2,
   Receipt,
   Send,
-  Sparkles,
   Users,
   X,
 } from 'lucide-react';
-import { PHASE_TXT, resolveScriptedReply, TRAIN_DEPTS } from '../data/defaults';
+import { resolveScriptedReply, TRAIN_DEPTS } from '../data/defaults';
 import type {
   PatientCase,
   PortalConfig,
+  SimulationCaseEval,
   TraineeSummary,
 } from '../types';
+import { evaluateSimulationCase, formatResponseTime } from '../utils/evaluation';
 import {
   cmdIs,
   fillTemplate,
@@ -43,9 +45,11 @@ interface QuickSimulatorDrawerProps {
   cfg: PortalConfig;
   patients: PatientCase[];
   setPatients: React.Dispatch<React.SetStateAction<PatientCase[]>>;
-  aiConfigured: boolean;
+  aiConfigured?: boolean;
+  isAdmin?: boolean;
   reciclagemUnlocked?: boolean;
   activeCollaborator: string;
+  evaluatorName?: string;
   summary: TraineeSummary;
   onOpenFullSimulator: (deptKey: string, patientId: string) => void;
   onSignalPractice: (signalId: string) => void;
@@ -60,6 +64,7 @@ interface QuickSimulatorDrawerProps {
     }
   ) => void;
   onCaseEvaluated: (approved: boolean) => void;
+  onEvaluateSimulation?: (evalResult: SimulationCaseEval) => void;
   onStartCall?: (patient: PatientCase) => void;
   onToast: (msg: string) => void;
 }
@@ -72,14 +77,16 @@ export function QuickSimulatorDrawer({
   cfg,
   patients,
   setPatients,
-  aiConfigured,
+  isAdmin = false,
   reciclagemUnlocked = false,
   activeCollaborator,
+  evaluatorName,
   summary,
   onOpenFullSimulator,
   onSignalPractice,
   onSyncConsultation,
   onCaseEvaluated,
+  onEvaluateSimulation,
   onStartCall,
   onToast,
 }: QuickSimulatorDrawerProps) {
@@ -88,18 +95,12 @@ export function QuickSimulatorDrawer({
   const [composer, setComposer] = useState('');
   const [suggIdx, setSuggIdx] = useState(0);
   const [noteText, setNoteText] = useState('');
-  const [useAiMode, setUseAiMode] = useState<boolean>(aiConfigured);
-  const [evaluating, setEvaluating] = useState(false);
   const [evalFeedback, setEvalFeedback] = useState<string | null>(null);
   const [negOpen, setNegOpen] = useState(false);
 
   const msgsEndRef = useRef<HTMLDivElement>(null);
   const seqRef = useRef(9000);
   const nextMsgId = () => `qsim_${Date.now()}_${seqRef.current++}`;
-
-  useEffect(() => {
-    setUseAiMode(aiConfigured);
-  }, [aiConfigured]);
 
   const isHardPatient = (p: PatientCase) =>
     p.key === 'reciclagem_hard' || p.nivel === 'Avançado (Reciclagem)';
@@ -139,6 +140,32 @@ export function QuickSimulatorDrawer({
     deptPatients[0] ||
     (deptKeyState === 'reciclagem_hard' && !reciclagemUnlocked ? null : accessiblePatients[0]) ||
     null;
+
+  useEffect(() => {
+    if (!open || !selected) return;
+    const lastPacIdx = [...selected.msgs]
+      .map((m, idx) => ({ m, idx }))
+      .reverse()
+      .find((x) => x.m.from === 'pac' || x.m.from === 'sys')?.idx;
+    if (
+      lastPacIdx !== undefined &&
+      !selected.msgs[lastPacIdx]?.ts &&
+      selected.opCount === 0 &&
+      !isConversationClosed(selected.atend)
+    ) {
+      const now = Date.now();
+      setPatients((prev) =>
+        prev.map((p) =>
+          p.id !== selected.id
+            ? p
+            : {
+                ...p,
+                msgs: p.msgs.map((m, i) => (i === lastPacIdx ? { ...m, ts: now } : m)),
+              }
+        )
+      );
+    }
+  }, [open, selected?.id]);
 
   useEffect(() => {
     if (open) {
@@ -189,7 +216,13 @@ export function QuickSimulatorDrawer({
           scriptIdx: scripted.nextIdx,
           msgs: [
             ...p.msgs,
-            { id: nextMsgId(), from: 'pac' as const, text: scripted.text, t: nowTime() },
+            {
+              id: nextMsgId(),
+              from: 'pac' as const,
+              text: scripted.text,
+              t: nowTime(),
+              ts: Date.now(),
+            },
           ],
         };
       });
@@ -210,61 +243,6 @@ export function QuickSimulatorDrawer({
     }
 
     updatePatient(targetCase.id, (p) => ({ ...p, typing: true }));
-
-    if (useAiMode && aiConfigured) {
-      try {
-        const res = await fetch('/api/ai/patient-reply', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            patient: {
-              nome: targetCase.nome,
-              isMed: targetCase.isMed,
-              key: targetCase.key,
-              dept: targetCase.dept,
-              data: targetCase.data,
-              hora: targetCase.hora,
-              medico: targetCase.medico,
-              scenarioDesc: targetCase.sc.desc,
-              origem: targetCase.origem,
-              nivel: targetCase.nivel,
-            },
-            history: targetCase.msgs.map((m) => ({ from: m.from, text: m.text })),
-            phaseText: targetCase.key === 'confirmacao' ? PHASE_TXT[targetCase.fase] : '',
-          }),
-        });
-        const data = (await res.json().catch(() => ({}))) as { reply?: string; error?: string };
-        const reply = (data.reply || '').trim();
-        if (!res.ok || !reply) {
-          deliverScriptedPatientReply(
-            targetCase,
-            250,
-            'IA indisponível no momento — resposta enviada via Roteiro Padrão.'
-          );
-          return;
-        }
-
-        updatePatient(targetCase.id, (p) => {
-          if (isConversationClosed(p.atend)) return { ...p, typing: false };
-          return {
-            ...p,
-            typing: false,
-            msgs: [
-              ...p.msgs,
-              { id: nextMsgId(), from: 'pac', text: reply, t: nowTime() },
-            ],
-          };
-        });
-      } catch {
-        deliverScriptedPatientReply(
-          targetCase,
-          250,
-          'Falha na IA — resposta enviada via Roteiro Padrão.'
-        );
-      }
-      return;
-    }
-
     deliverScriptedPatientReply(targetCase, 600);
   };
 
@@ -286,7 +264,7 @@ export function QuickSimulatorDrawer({
       (selected.opCount >= 1 &&
         Boolean(
           lastPacMsg &&
-            (pacAccepted || (!useAiMode && scriptedDone && !lastPacMsg.text.includes('?')))
+            (pacAccepted || (scriptedDone && !lastPacMsg.text.includes('?')))
         ));
     const immediateClose = cmd === '/faltou' || (opClosed && conversationFinished);
 
@@ -296,6 +274,7 @@ export function QuickSimulatorDrawer({
       text,
       label: shortcut ? `Atalho ${shortcut.cmd}` : undefined,
       t: nowTime(),
+      ts: Date.now(),
     };
 
     const nextCase: PatientCase = {
@@ -313,6 +292,7 @@ export function QuickSimulatorDrawer({
               from: 'evt',
               text: 'Atendimento concluído · Caso resolvido.',
               t: nowTime(),
+              ts: Date.now(),
             },
           ]
         : [...selected.msgs, newMsg],
@@ -377,6 +357,7 @@ export function QuickSimulatorDrawer({
           from: 'evt',
           text: 'Atendimento concluído · Caso resolvido.',
           t: nowTime(),
+          ts: Date.now(),
         },
       ],
     }));
@@ -405,6 +386,7 @@ export function QuickSimulatorDrawer({
       text,
       label,
       t: nowTime(),
+      ts: Date.now(),
     };
     const nextCase: PatientCase = {
       ...selected,
@@ -424,15 +406,25 @@ export function QuickSimulatorDrawer({
     hora: string;
     medico: string;
     sendToChat: boolean;
+    mode?: 'new' | 'reschedule';
+    pagamento?: 'sem_pagamento' | 'pago';
   }) => {
     if (!selected) return;
+    const isNew = payload.mode === 'new';
+    const nextStatus = isNew ? 'Aguardando consulta' : 'Reagendada';
+    const nextPayment: 'Gratuita' | 'Paga' =
+      payload.pagamento === 'sem_pagamento'
+        ? 'Gratuita'
+        : isNew
+          ? 'Paga'
+          : selected.paymentStatus || 'Paga';
     const dataDash = payload.dataBr.replaceAll('/', '-');
     const extraMsgs = [
       ...selected.msgs,
       {
         id: nextMsgId(),
         from: 'evt' as const,
-        text: `Reagendamento: ${payload.dataBr} às ${payload.hora} · ${payload.medico}`,
+        text: `${isNew ? 'Consulta agendada' : 'Reagendamento'}: ${payload.dataBr} às ${payload.hora} · ${payload.medico}`,
         t: nowTime(),
       },
     ];
@@ -440,17 +432,46 @@ export function QuickSimulatorDrawer({
       extraMsgs.push({
         id: nextMsgId(),
         from: 'op' as const,
-        label: 'Reagendamento confirmado',
-        text: `Sua consulta foi reagendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`,
+        label: isNew ? 'Agendamento confirmado' : 'Reagendamento confirmado',
+        text: isNew
+          ? `Sua consulta foi agendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`
+          : `Sua consulta foi reagendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`,
         t: nowTime(),
+        ts: Date.now(),
       });
     }
+    const shouldArchiveOld =
+      isNew &&
+      selected.status &&
+      selected.status !== 'Aguardando agendamento' &&
+      selected.status !== 'Pendente' &&
+      selected.status !== 'Aguardando consulta' &&
+      selected.data !== 'Aguardando agendamento';
+    const nextHist = shouldArchiveOld
+      ? {
+          ...selected.hist,
+          consultas: [
+            {
+              num: `#${284500 + selected.k}`,
+              data: selected.data.replaceAll('-', '/'),
+              tipo: selected.tipo,
+              medico: selected.medico,
+              obs: `Consulta anterior (${selected.status}) às ${selected.hora}.`,
+            },
+            ...selected.hist.consultas,
+          ],
+        }
+      : selected.hist;
+
     const nextCase: PatientCase = {
       ...selected,
       data: dataDash,
       hora: payload.hora,
       medico: payload.medico,
-      status: 'Reagendada',
+      status: nextStatus,
+      manualScheduled: true,
+      paymentStatus: nextPayment,
+      hist: nextHist,
       opCount: payload.sendToChat ? selected.opCount + 1 : selected.opCount,
       msgs: extraMsgs,
     };
@@ -460,10 +481,14 @@ export function QuickSimulatorDrawer({
       dataBr: payload.dataBr,
       hora: payload.hora,
       medico: payload.medico,
-      status: 'Reagendada',
+      status: nextStatus,
     });
-    onSignalPractice('d1_2');
-    onToast(`Consulta reagendada para ${payload.dataBr} às ${payload.hora}.`);
+    onSignalPractice(isNew ? 'd1_1' : 'd1_2');
+    onToast(
+      isNew
+        ? `Consulta agendada para ${payload.dataBr} às ${payload.hora}.`
+        : `Consulta reagendada para ${payload.dataBr} às ${payload.hora}.`
+    );
     if (payload.sendToChat && !isConversationClosed(selected.atend)) {
       void triggerPatientReply(nextCase);
     }
@@ -487,6 +512,7 @@ export function QuickSimulatorDrawer({
         label: 'Alteração de médico',
         text: `Informamos que sua consulta foi atualizada para atendimento com ${medico}, mantendo o mesmo dia e horário (${selected.data.replaceAll('-', '/')} às ${selected.hora}).`,
         t: nowTime(),
+        ts: Date.now(),
       });
     }
     const nextCase: PatientCase = {
@@ -540,41 +566,23 @@ export function QuickSimulatorDrawer({
     onToast('Nota adicionada no atendimento.');
   };
 
-  const handleEvaluate = async () => {
-    if (!selected || evaluating) return;
-    setEvaluating(true);
-    setEvalFeedback('Auditando atendimento segundo critérios de Liderança ClickCannabis...');
-    try {
-      const res = await fetch('/api/ai/evaluate-case', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          patient: {
-            nome: selected.nome,
-            dept: selected.dept,
-            scenarioDesc: selected.sc.desc,
-            status: selected.status,
-          },
-          messages: selected.msgs.map((m) => ({ from: m.from, text: m.text, label: m.label })),
-          notes: selected.notas.map((n) => ({ tipo: n.tipo, text: n.text })),
-          atendStatus: selected.atend,
-          dept: selected.dept,
-        }),
-      });
-      const data = (await res.json()) as { feedback?: string; error?: string };
-      if (!res.ok) {
-        setEvalFeedback(data.error || 'Não foi possível avaliar este atendimento.');
-      } else {
-        const fb = data.feedback || 'Sem parecer retornado.';
-        setEvalFeedback(fb);
-        const approved = /aprovado no caso/i.test(fb) && !/precisa ajustar/i.test(fb);
-        onCaseEvaluated(approved);
-      }
-    } catch {
-      setEvalFeedback('Falha de rede ao consultar auditoria por IA.');
-    } finally {
-      setEvaluating(false);
-    }
+  const handleRaiseGrade = () => {
+    if (!selected || !isAdmin) return;
+    const res = evaluateSimulationCase(
+      selected,
+      evaluatorName || activeCollaborator,
+      activeCollaborator
+    );
+    const speedLabel = formatResponseTime(res.avgResponseSec);
+    const finalLabel = formatResponseTime(res.resolutionTimeSec);
+    const summaryLines = [
+      `Nota: ${res.score}/100 (${res.approved ? 'Aprovado no caso' : 'Precisa ajustar'}) · Tempo p/ finalizar: ${finalLabel} · Resp. média: ${speedLabel}`,
+      ...res.criteria.map((c) => `• ${c.label}: ${c.earned}/${c.max} — ${c.detail}`),
+    ];
+    setEvalFeedback(summaryLines.join('\n'));
+    onEvaluateSimulation?.(res);
+    onCaseEvaluated(res.approved);
+    onToast(`Nota levantada: ${res.score}/100 (${activeCollaborator}).`);
   };
 
   return (
@@ -700,39 +708,10 @@ export function QuickSimulatorDrawer({
             ))}
           </select>
 
-          <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-0.5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => {
-                if (!aiConfigured) {
-                  onToast('IA não configurada no servidor. Usando Roteiro Padrão.');
-                  return;
-                }
-                setUseAiMode(true);
-              }}
-              className={`px-2 py-1 rounded-md font-semibold whitespace-nowrap ${
-                useAiMode && aiConfigured
-                  ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                  : 'text-[var(--muted)]'
-              }`}
-            >
-              IA
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setUseAiMode(false);
-                onToast('Modo Roteiro Padrão ativado.');
-              }}
-              className={`px-2 py-1 rounded-md font-semibold whitespace-nowrap ${
-                !useAiMode || !aiConfigured
-                  ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                  : 'text-[var(--muted)]'
-              }`}
-            >
-              Roteiro Padrão
-            </button>
-          </div>
+          <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap">
+            <BookOpen className="h-3 w-3" />
+            Roteiro Padrão
+          </span>
         </div>
 
         {selected ? (
@@ -791,15 +770,14 @@ export function QuickSimulatorDrawer({
                     Concluir
                   </button>
                 )}
-                {aiConfigured && (
+                {isAdmin && (
                   <button
                     type="button"
-                    onClick={handleEvaluate}
-                    disabled={evaluating}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--info-soft)] text-[var(--info)] px-2.5 py-1 text-[11px] font-semibold hover:opacity-90 whitespace-nowrap"
+                    onClick={handleRaiseGrade}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent)] text-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold hover:brightness-95 whitespace-nowrap"
                   >
-                    <Sparkles className="h-3 w-3" />
-                    {evaluating ? 'Auditando...' : 'Avaliar'}
+                    <Award className="h-3 w-3" />
+                    Levantar nota
                   </button>
                 )}
               </div>
@@ -853,13 +831,14 @@ export function QuickSimulatorDrawer({
               </div>
             )}
 
-            {evalFeedback && (
-              <div className="px-4 py-2.5 bg-[var(--info-soft)] text-[var(--info)] border-b border-[var(--line)] text-xs flex items-start justify-between gap-3">
+            {isAdmin && evalFeedback && (
+              <div className="px-4 py-2.5 bg-[var(--accent-soft)]/75 text-[var(--ink)] border-b border-[var(--line)] text-xs flex items-start justify-between gap-3">
                 <div className="whitespace-pre-wrap leading-relaxed">{evalFeedback}</div>
                 <button
                   type="button"
                   onClick={() => setEvalFeedback(null)}
-                  aria-label="Fechar avaliação"
+                  aria-label="Fechar levantamento de nota"
+                  className="text-[var(--muted)] hover:text-[var(--ink)]"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -963,15 +942,14 @@ export function QuickSimulatorDrawer({
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {aiConfigured && (
+                  {isAdmin && (
                     <button
                       type="button"
-                      onClick={handleEvaluate}
-                      disabled={evaluating}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--info-soft)] text-[var(--info)] px-2.5 py-1 text-xs font-semibold whitespace-nowrap"
+                      onClick={handleRaiseGrade}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent)] text-[var(--accent)] px-2.5 py-1 text-xs font-semibold whitespace-nowrap"
                     >
-                      <Sparkles className="h-3 w-3" />
-                      {evaluating ? 'Auditando...' : 'Avaliar'}
+                      <Award className="h-3 w-3" />
+                      Levantar nota
                     </button>
                   )}
                   <button
