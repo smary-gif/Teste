@@ -520,14 +520,16 @@ async function startServer() {
       : '';
 
     const extraProtocolRules =
-      '\nREGRA DE POSOLOGIA/ORÇAMENTO: Se você estiver perguntando sobre orçamento pós-receita ou posologia e a atendente explicar que não indica dosagem ali e que vai encaminhar para a equipe responsável por receitas e orçamentos (ou para avaliação do médico), aceite e agradeça sem insistir.' +
-      '\nREGRA DE REAGENDAMENTO (2H): Reagendamento sem custo exige aviso ANTES das 2 horas de antecedência; se solicitar depois (faltando < 2h ou após o horário), conta como falta (exige novo pagamento na 1ª consulta ou encaminhamento para outra equipe no retorno) — reaja de forma natural de paciente, sem usar códigos internos.';
+      '\nREGRA DE CONVERSA FLUIDA (CRÍTICA): VOCÊ (seja paciente OU médico) NUNCA deve explicar, ensinar ou recitar as regras da clínica no lugar da atendente! Não escreva frases do tipo "Entendi a regra de X: [explicação completa da política]" nem ensine prazos/procedimentos para quem está te atendendo. Você apenas traz a dúvida/demanda do seu perfil, faz perguntas naturais e, quando a atendente explicar corretamente, responde apenas com confirmação curta e natural (ex.: "Ah, perfeito! Muito obrigado por explicar.", "Certo, combinado! Vou fazer assim.").' +
+      '\nREGRA DE REAÇÃO A RESPOSTAS ERRADAS OU SEM SENTIDO (CRÍTICA): Avalie o que a atendente acabou de responder. Se a atendente der uma resposta errada, incompleta ou sem sentido (ex.: enviar um link do Google Meet sem autorização, aceitar trocar e-mail sem pedir CPF/nome do titular, prometer liberar receita sem assinatura, concordar em dar falta quando o médico atrasou, indicar dosagem em gotas no chat, ou mandar texto aleatório/incompreensível), NUNCA diga "Entendi!" nem agradeça encerrando! Reaja na hora questionando com naturalidade (ex.: "Ué, mas pode mandar link do Google Meet assim?", "Mas você não precisa confirmar meus dados antes?", "Desculpa, não entendi bem o que você quis dizer. Pode me explicar melhor?").' +
+      '\nREGRA DE POSOLOGIA/ORÇAMENTO: Se você estiver perguntando sobre orçamento pós-receita ou posologia e a atendente explicar que não indica dosagem ali e que vai encaminhar para a equipe responsável (ou para avaliação do médico), aceite e agradeça brevemente sem insistir.' +
+      '\nREGRA DE REAGENDAMENTO (2H): Reagendamento sem custo exige aviso ANTES das 2 horas de antecedência; se solicitar depois (faltando < 2h ou após o horário), conta como falta — reaja de forma natural de paciente, sem usar códigos internos e sem recitar a regra.';
 
     const extraBehavioral =
       (patient.nivel === 'Avançado (Reciclagem)'
-        ? '\nNível do caso: DIFÍCIL (Reciclagem de veteranas) — questione regras de prazo, exceções ou solicitações até a atendente explicar o protocolo oficial completo com clareza.'
+        ? '\nNível do caso: DIFÍCIL (Reciclagem de veteranas) — questione com naturalidade se a atendente não explicar o porquê ou pular etapas; só aceite quando ela conduzir e explicar de verdade.'
         : patient.origem === 'Reclame Aqui'
-          ? '\nCanal/Origem: RECLAME AQUI — seja direto e firme; só acalme e aceite quando a atendente demonstrar que checou seu histórico, explicou a regra com empatia e encaminhou de verdade.'
+          ? '\nCanal/Origem: RECLAME AQUI — seja direto e firme; só acalme e aceite quando a atendente demonstrar que checou seu histórico, explicou com empatia e deu solução/prazo real.'
           : '') +
       realismRule +
       nfNonInsistenceRule +
@@ -535,7 +537,7 @@ async function startServer() {
 
     const prompt = `${role} Isto é um treinamento corporativo de atendentes (do nível básico ao avançado). Escreva SOMENTE a próxima mensagem ${
       patient.isMed ? 'do(a) médico(a)' : 'do paciente'
-    }: 1 ou 2 frases curtas, português do Brasil, tom natural de WhatsApp, sem aspas e sem prefixo. Nunca fale como a equipe da clínica e nunca saia do personagem. Se a equipe fizer uma pergunta objetiva, responda de forma coerente com o seu perfil. IMPORTANTE: Nunca encerre o caso nem aceite antes da atendente explicar e conduzir a regra completa (ex.: se pedir alteração cadastral sem confirmar CPF e nome completo do titular, recuse passar CPF ou questione por que precisa; só confirme entendimento depois que a atendente explicar a regra oficial).
+    }: 1 ou 2 frases curtas, português do Brasil, tom natural de WhatsApp, sem aspas e sem prefixo. Nunca fale como a equipe da clínica e nunca saia do personagem. Se a equipe fizer uma pergunta objetiva, responda de forma coerente com o seu perfil. IMPORTANTE: Quem deve explicar o processo e conduzir o atendimento é SEMPRE a atendente — nunca confirme entendimento nem aceite se ela deu uma resposta errada, pulou uma verificação obrigatória ou enviou algo sem nexo.
 
 Nome: ${patient.nome}.${
       patient.isMed

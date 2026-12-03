@@ -219,7 +219,7 @@ export function isOperatorClosingMessage(text: string, cmd: string | null): bool
   const n = norm(text).trim();
   if (!n) return false;
   return (
-    /\b(encerrando|encerrado|encerramos|atendimento concluido|finalizando o atendimento|finalizado o atendimento|caso resolvido|fico a disposicao|estamos a disposicao|qualquer duvida.{0,30}(chamar|disposicao|aqui)|tenha um (otimo|bom|excelente) (dia|atendimento|retorno)|excelente (dia|tarde|noite|semana)|otimo (dia|atendimento)|ate logo|ate mais|tchau|obrigad[oa] pelo contato)\b/i.test(
+    /\b(encerrando|encerrado|encerramos|atendimento concluido|finalizando o atendimento|finalizado o atendimento|caso resolvido|fico a disposicao|estou a disposicao|estamos a disposicao|a disposicao|sempre a disposicao|disponha|por nada|de nada|imagina|nao ha de que|sempre as ordens|conte conosco|conte comigo|precisando e so chamar|precisando estou aqui|qualquer duvida.{0,35}(chamar|disposicao|aqui)|qualquer coisa.{0,30}(chamar|disposicao|aqui)|tenha um[a]? (otim[oa]|bom|boa|excelente) (dia|tarde|noite|consulta|atendimento|retorno|semana|plantao)|otim[oa] (dia|tarde|noite|consulta|atendimento|semana)|excelente (dia|tarde|noite|consulta|atendimento|semana)|bo[am] (consulta|trabalho|descanso|final de semana|fim de semana|plantao)|ate logo|ate mais|ate a proxima|tchau|obrigad[oa] pelo contato|obrigad[oa] pela compreensao)\b/i.test(
       n
     )
   );
@@ -228,7 +228,14 @@ export function isOperatorClosingMessage(text: string, cmd: string | null): bool
 export function isPatientResolutionAck(replyText: string): boolean {
   const n = norm(replyText).trim();
   if (!n || n.includes('?')) return false;
-  return /\b(muito obrigad[oa]|obrigad[oa]|perfeito|combinado|tudo certo|entendi|entendido|compreendi|fico no aguardo|agradeco|ate a consulta|ate logo|tchau)\b/i.test(
+  if (
+    /\b(nao entendi|ue|como assim|por que|tem certeza|explicar melhor|desculpa, mas|preciso de prazo|nao resolve)\b/i.test(
+      n
+    )
+  ) {
+    return false;
+  }
+  return /\b(muito obrigad[oa]|obrigad[oa]|valeu|perfeito|combinado|tudo certo|fechado|entendi|entendido|compreendi|fico no aguardo|aguardo entao|agradeco|ate a consulta|ate logo|tchau|beleza|maravilha)\b/i.test(
     n
   );
 }

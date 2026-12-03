@@ -301,6 +301,7 @@ export function QuickSimulatorDrawer({
     const nextCase: PatientCase = {
       ...selected,
       opCount: selected.opCount + 1,
+      typing: immediateClose ? false : selected.typing,
       status: cmd === '/confirmacao' ? 'Confirmada' : selected.status,
       atend: immediateClose ? 'Resolvido' : selected.atend,
       msgs: immediateClose

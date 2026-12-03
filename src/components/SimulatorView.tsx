@@ -543,6 +543,7 @@ export function SimulatorView({
     const nextCase: PatientCase = {
       ...selected,
       opCount: selected.opCount + 1,
+      typing: immediateClose ? false : selected.typing,
       status: cmd === '/confirmacao' ? 'Confirmada' : selected.status,
       atend: immediateClose ? 'Resolvido' : selected.atend,
       msgs: immediateClose
@@ -559,6 +560,9 @@ export function SimulatorView({
         : [...selected.msgs, newMsg],
     };
 
+    if (immediateClose) {
+      abortMapRef.current[selected.id]?.abort();
+    }
     updatePatient(selected.id, () => nextCase);
     setComposer('');
     onCoachSignal('sim-send');
@@ -2757,7 +2761,7 @@ export function SimulatorView({
                       return (
                         <div className="rounded-lg border border-[#86efac] bg-[#f0fdf4] dark:border-[#1c593c] dark:bg-[#0d261a] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] text-[#14532d] dark:text-[#bbf7d0]">
                           <span className="truncate font-medium">
-                            Paciente confirmou entendimento · Envie a mensagem final da equipe para concluir como Resolvido
+                            {selected.isMed ? 'Médico(a)' : 'Paciente'} confirmou entendimento · Envie a mensagem final da equipe para concluir como Resolvido
                           </span>
                           <button
                             type="button"
