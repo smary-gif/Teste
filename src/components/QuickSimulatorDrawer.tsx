@@ -8,6 +8,7 @@ import {
   Lock,
   Maximize2,
   Receipt,
+  RotateCcw,
   Send,
   Users,
   X,
@@ -19,7 +20,11 @@ import type {
   SimulationCaseEval,
   TraineeSummary,
 } from '../types';
-import { evaluateSimulationCase, formatResponseTime } from '../utils/evaluation';
+import {
+  evaluateSimulationCase,
+  formatResponseTime,
+  getCollaboratorOpMessages,
+} from '../utils/evaluation';
 import {
   cmdIs,
   fillTemplate,
@@ -52,6 +57,8 @@ interface QuickSimulatorDrawerProps {
   evaluatorName?: string;
   summary: TraineeSummary;
   onOpenFullSimulator: (deptKey: string, patientId: string) => void;
+  onResetSim?: () => void;
+  onResetSingleSim?: (patientId: string) => void;
   onSignalPractice: (signalId: string) => void;
   onSyncConsultation?: (
     patientId: string,
@@ -61,6 +68,7 @@ interface QuickSimulatorDrawerProps {
       hora?: string;
       medico?: string;
       status?: string;
+      nome?: string;
     }
   ) => void;
   onCaseEvaluated: (approved: boolean) => void;
@@ -83,6 +91,8 @@ export function QuickSimulatorDrawer({
   evaluatorName,
   summary,
   onOpenFullSimulator,
+  onResetSim,
+  onResetSingleSim,
   onSignalPractice,
   onSyncConsultation,
   onCaseEvaluated,
@@ -408,6 +418,9 @@ export function QuickSimulatorDrawer({
     sendToChat: boolean;
     mode?: 'new' | 'reschedule';
     pagamento?: 'sem_pagamento' | 'pago';
+    pacienteNome?: string;
+    pacienteEmail?: string;
+    pacienteCpf?: string;
   }) => {
     if (!selected) return;
     const isNew = payload.mode === 'new';
@@ -463,8 +476,15 @@ export function QuickSimulatorDrawer({
         }
       : selected.hist;
 
+    const nextNome = payload.pacienteNome?.trim() || selected.nome;
+    const nextFirst = nextNome.split(' ')[0] || selected.first;
+    const nextEmail = payload.pacienteEmail?.trim() || selected.email;
+
     const nextCase: PatientCase = {
       ...selected,
+      nome: nextNome,
+      first: nextFirst,
+      email: nextEmail,
       data: dataDash,
       hora: payload.hora,
       medico: payload.medico,
@@ -482,6 +502,7 @@ export function QuickSimulatorDrawer({
       hora: payload.hora,
       medico: payload.medico,
       status: nextStatus,
+      nome: nextNome,
     });
     onSignalPractice(isNew ? 'd1_1' : 'd1_2');
     onToast(
@@ -544,6 +565,7 @@ export function QuickSimulatorDrawer({
         label: 'Agendamento confirmado',
         text: `Sua consulta de ${selected.data.replaceAll('-', '/')} às ${selected.hora} com ${selected.medico} está confirmada! 10 minutos antes enviaremos o link de acesso.`,
         t: nowTime(),
+        ts: Date.now(),
       });
       if (selected.key === 'confirmacao') onSignalPractice('d2_0');
     }
@@ -568,6 +590,11 @@ export function QuickSimulatorDrawer({
 
   const handleRaiseGrade = () => {
     if (!selected || !isAdmin) return;
+    const hasReply = getCollaboratorOpMessages(selected.msgs).length > 0;
+    if (!hasReply) {
+      onToast('Responda ao atendimento antes de levantar a nota (avaliamos somente os chats respondidos).');
+      return;
+    }
     const res = evaluateSimulationCase(
       selected,
       evaluatorName || activeCollaborator,
@@ -576,7 +603,7 @@ export function QuickSimulatorDrawer({
     const speedLabel = formatResponseTime(res.avgResponseSec);
     const finalLabel = formatResponseTime(res.resolutionTimeSec);
     const summaryLines = [
-      `Nota: ${res.score}/100 (${res.approved ? 'Aprovado no caso' : 'Precisa ajustar'}) · Tempo p/ finalizar: ${finalLabel} · Resp. média: ${speedLabel}`,
+      `Nota: ${res.score}/100 (${res.approved ? 'Aprovado no caso' : 'Precisa ajustar'}) · Resp. média: ${speedLabel} · Finalização: ${finalLabel}`,
       ...res.criteria.map((c) => `• ${c.label}: ${c.earned}/${c.max} — ${c.detail}`),
     ];
     setEvalFeedback(summaryLines.join('\n'));
@@ -612,6 +639,34 @@ export function QuickSimulatorDrawer({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {selected && onResetSingleSim && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEvalFeedback(null);
+                  onResetSingleSim(selected.id);
+                }}
+                title="Resetar apenas este chat"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--danger)] hover:border-[var(--danger)] whitespace-nowrap"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Resetar chat
+              </button>
+            )}
+            {onResetSim && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEvalFeedback(null);
+                  onResetSim();
+                }}
+                title="Resetar todas as simulações"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--muted)] hover:text-[var(--danger)] hover:border-[var(--danger)] whitespace-nowrap"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Resetar tudo
+              </button>
+            )}
             {selected && (
               <button
                 type="button"
@@ -1059,6 +1114,23 @@ export function QuickSimulatorDrawer({
           onReschedule={handleRescheduleSelected}
           onChangeDoctor={handleChangeDoctorSelected}
           onChangeStatus={handleChangeConsultationStatus}
+          onChangePipelineStage={(pipeline, stage) => {
+            updatePatient(selected.id, (p) => ({
+              ...p,
+              dept: pipeline,
+              crm: stage as PatientCase['crm'],
+              msgs: [
+                ...p.msgs,
+                {
+                  id: nextMsgId(),
+                  from: 'evt',
+                  text: `Pipeline e etapa alterados para "${pipeline} · ${stage}"`,
+                  t: nowTime(),
+                  ts: Date.now(),
+                },
+              ],
+            }));
+          }}
           onAddNote={handleAddNoteFromModal}
           onForwardToChat={(text, label) => {
             handleForwardResource(text, label);

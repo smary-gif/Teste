@@ -1960,6 +1960,15 @@ export function resolveScriptedReply(
   const opSentOrAllowedMeet =
     (opNorm.includes('meet') || opNorm.includes('http') || opNorm.includes('www')) &&
     !opMentionsProhibitMeet;
+  const opSentSchedulingLink =
+    opNorm.includes('agendar.clickcannabis.com') ||
+    opNorm.includes('link de agendamento') ||
+    opNorm.includes('link para voce escolher') ||
+    opNorm.includes('escolher o melhor dia');
+  const opConfirmedAppointment =
+    /(consulta foi agendada|consulta foi reagendada|agendamento confirmado|reagendamento confirmado|sua consulta foi marcada|consulta esta confirmada|horario confirmado|agendada para|confirmada para|remarcada para|ja agendei|ja remarquei)/.test(
+      opNorm
+    );
   const isKeyboardMash =
     /(.)\1{4,}/.test(opNorm) ||
     (opNorm.length > 0 &&
@@ -2048,6 +2057,27 @@ export function resolveScriptedReply(
 
   // 3. Motor contextual completo (valida erros da atendente e responde de forma natural sem palestrar regras)
   const contextualChecks: Array<{ match: () => boolean; reply: string; isClosing?: boolean }> = [
+    // Paciente recebeu o link de agendamento, mas consulta AINDA NÃO foi confirmada/agendada
+    {
+      match: () => !p.isMed && opSentSchedulingLink && !opConfirmedAppointment,
+      reply:
+        'Recebi o link de agendamento! Vou acessar para escolher um horário de hoje e preencher nome, e-mail e CPF — assim que eu concluir você me confirma por aqui?',
+      isClosing: false,
+    },
+    // Paciente só confirma/agradece o agendamento DEPOIS que a atendente/sistema confirmar que foi agendado/reagendado
+    {
+      match: () =>
+        !p.isMed &&
+        opConfirmedAppointment &&
+        (p.key === 'agendamento' ||
+          p.key === 'reagendamento' ||
+          p.key === 'confirmacao' ||
+          p.status === 'Aguardando consulta' ||
+          p.status === 'Reagendada' ||
+          p.status === 'Confirmada'),
+      reply: 'Combinado, muito obrigado pela ajuda!',
+      isClosing: true,
+    },
     // Reação a resposta sem sentido / texto aleatório (ex: wwwwwwww)
     {
       match: () => isKeyboardMash && !opSentOrAllowedMeet,
@@ -2856,8 +2886,21 @@ export function resolveScriptedReply(
   }
 
   const arr = p.sc.replies || ['Certo, muito obrigado pela orientação!'];
+  const awaitingExplicitConfirm =
+    !p.isMed &&
+    !opConfirmedAppointment &&
+    (p.status === 'Aguardando agendamento' ||
+      (p.key === 'agendamento' && !p.manualScheduled));
+  const isPrematureAckText = (txt: string) =>
+    /\b(combinado|fechado|perfeito|obrigad[oa]|pode confirmar)\b/i.test(norm(txt)) &&
+    !txt.includes('?');
+
   let next = (idxMap.r ?? -1) + 1;
-  while (next < arr.length && !pickFresh(fillTemplate(arr[next], p))) {
+  while (
+    next < arr.length &&
+    (!pickFresh(fillTemplate(arr[next], p)) ||
+      (awaitingExplicitConfirm && isPrematureAckText(arr[next])))
+  ) {
     next += 1;
   }
   if ((p.critico || p.nivel === 'Avançado (Reciclagem)') && next >= arr.length - 1 && opNorm.length < 22) {
@@ -2867,6 +2910,17 @@ export function resolveScriptedReply(
     if (pickFresh(askMore)) {
       return { text: askMore, nextIdx: idxMap, isLast: false };
     }
+  }
+  if (awaitingExplicitConfirm && next >= arr.length) {
+    const waitConfirm =
+      'Certo! Assim que você confirmar meu horário de hoje agendado certinho você me avisa por aqui?';
+    const waitFollowup =
+      'Entendi, fico aguardando você confirmar que minha consulta foi agendada para hoje — já posso aguardar aqui?';
+    return {
+      text: pickFresh(waitConfirm) || pickFresh(waitFollowup) || waitFollowup,
+      nextIdx: idxMap,
+      isLast: false,
+    };
   }
   idxMap.r = next;
   const freshFallbacks = p.isMed
@@ -3086,6 +3140,7 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
           text: findShortcutText('/confirmacao', p),
           label: 'Atalho /confirmacao',
           t: '07:06',
+          seeded: true,
         });
         p.msgs.push({
           id: nextId(),
@@ -3108,8 +3163,7 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
         p.status = sc.crm || 'Em andamento';
 
         if (sc.id === 'nao_acessa') {
-          p.msgs.push({ id: nextId(), from: 'op', text: findShortcutText('/acesso', p), label: 'Atalho /acesso', t: t10 });
-          p.opCount++;
+          p.msgs.push({ id: nextId(), from: 'op', text: findShortcutText('/acesso', p), label: 'Atalho /acesso', t: t10, seeded: true });
           p.msgs.push({
             id: nextId(),
             from: 'pac',
@@ -3117,11 +3171,9 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
             t: t10,
           });
         } else if (sc.id === 'atrasado_medico') {
-          p.msgs.push({ id: nextId(), from: 'op', text: findShortcutText('/acesso', p), label: 'Atalho /acesso', t: t10 });
-          p.opCount++;
+          p.msgs.push({ id: nextId(), from: 'op', text: findShortcutText('/acesso', p), label: 'Atalho /acesso', t: t10, seeded: true });
           p.msgs.push({ id: nextId(), from: 'pac', text: 'Consegui entrar!', t: t10 });
-          p.msgs.push({ id: nextId(), from: 'op', text: findShortcutText('/aguarde', p), label: 'Atalho /aguarde', t: t10 });
-          p.opCount++;
+          p.msgs.push({ id: nextId(), from: 'op', text: findShortcutText('/aguarde', p), label: 'Atalho /aguarde', t: t10, seeded: true });
           p.msgs.push({
             id: nextId(),
             from: 'pac',
@@ -3129,8 +3181,7 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
             t: p.hora,
           });
         } else if (sc.id === 'faltou') {
-          p.msgs.push({ id: nextId(), from: 'op', text: findShortcutText('/acesso', p), label: 'Atalho /acesso', t: t10 });
-          p.opCount++;
+          p.msgs.push({ id: nextId(), from: 'op', text: findShortcutText('/acesso', p), label: 'Atalho /acesso', t: t10, seeded: true });
           p.atend = 'Aberto';
         } else if (sc.id === 'quer_remarcar') {
           p.msgs.push({

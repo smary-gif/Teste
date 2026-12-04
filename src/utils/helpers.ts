@@ -265,7 +265,10 @@ export function fillTemplate(template: string, p: PatientCase): string {
     .replaceAll('{hora}', p.hora)
     .replaceAll('{medico}', p.medico)
     .replaceAll('{link}', p.link)
-    .replaceAll('{nome}', p.nome);
+    .replaceAll('{$nome}', p.nome)
+    .replaceAll('{nome}', p.nome)
+    .replaceAll('{$email}', p.email)
+    .replaceAll('{email}', p.email);
 }
 
 export function findShortcut(atalhos: ShortcutItem[], raw: string): ShortcutItem | undefined {

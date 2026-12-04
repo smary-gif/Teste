@@ -6,6 +6,7 @@ import {
   Bold,
   BookOpen,
   Calendar,
+  Check,
   CheckCheck,
   CheckCircle2,
   ChevronDown,
@@ -48,6 +49,7 @@ import {
   Paperclip,
   Pencil,
   Pin,
+  Play,
   Plus,
   RotateCcw,
   Search,
@@ -73,7 +75,11 @@ import type {
   PortalConfig,
   SimulationCaseEval,
 } from '../types';
-import { evaluateSimulationCase, formatResponseTime } from '../utils/evaluation';
+import {
+  evaluateSimulationCase,
+  formatResponseTime,
+  getCollaboratorOpMessages,
+} from '../utils/evaluation';
 import {
   ATEND_LIST,
   ATEND_TAB,
@@ -114,6 +120,7 @@ interface SimulatorViewProps {
   activeOperatorName?: string;
   reciclagemUnlocked?: boolean;
   onResetSim: () => void;
+  onResetSingleSim?: (patientId: string) => void;
   onGoView: (view: AppView) => void;
   onOpenSolModal: (patientId: string, mode: 'new' | 'edit') => void;
   onSignalPractice: (signalId: string) => void;
@@ -125,6 +132,7 @@ interface SimulatorViewProps {
       hora?: string;
       medico?: string;
       status?: string;
+      nome?: string;
     }
   ) => void;
   onCaseEvaluated?: (approved: boolean) => void;
@@ -154,6 +162,7 @@ export function SimulatorView({
   activeOperatorName = 'Stephanye',
   reciclagemUnlocked = false,
   onResetSim,
+  onResetSingleSim,
   onGoView,
   onOpenSolModal,
   onSignalPractice,
@@ -244,6 +253,23 @@ export function SimulatorView({
   const [starredIds, setStarredIds] = useState<Record<string, boolean>>({});
   const [likedMsgIds, setLikedMsgIds] = useState<Record<string, boolean>>({});
   const [assignedByPatient, setAssignedByPatient] = useState<Record<string, string>>({});
+  const [respOpen, setRespOpen] = useState(false);
+  const [respSearch, setRespSearch] = useState('');
+  const [stageOpen, setStageOpen] = useState(false);
+  const [favoriteDialogs, setFavoriteDialogs] = useState<string[]>([
+    'PAUSAR REMARKETING',
+    'Pausar Remarketing',
+    'Pix pagamento consulta - SEM CPF',
+    'Mensagem Direta | Link Anamnese',
+    'Cobrança Agendamento - Sugerir horário',
+    'Solicitação de contato pipeline',
+    'API | Anamnese não respondida',
+    'API | Prescrição Medica - Envio de Receita',
+    'Mensagem Direta | Confirmação de Agendamento Consulta',
+    'Consulta Médica | Solicitar review da consulta',
+    'API | Lembrete 10m - Paciente',
+    'INICIAL - Solicitação de Contato',
+  ]);
   const [listCollapsed, setListCollapsed] = useState(false);
   const [scheduleMenuOpen, setScheduleMenuOpen] = useState(false);
   const [scheduleDate, setScheduleDate] = useState<string>(() => getTodayMeta().todayKey);
@@ -319,8 +345,11 @@ export function SimulatorView({
   const deptAssignees = selected
     ? getDepartmentAssignees(selected.dept, cfg, activeOperatorName)
     : { options: [activeOperatorName || 'Stephanye'], defaultAssignee: activeOperatorName || 'Stephanye' };
+  const isUnassigned = Boolean(selected && assignedByPatient[selected.id] === '__none__');
   const assignedAgent = selected
-    ? assignedByPatient[selected.id] && deptAssignees.options.includes(assignedByPatient[selected.id])
+    ? !isUnassigned &&
+      assignedByPatient[selected.id] &&
+      deptAssignees.options.includes(assignedByPatient[selected.id])
       ? assignedByPatient[selected.id]
       : deptAssignees.defaultAssignee
     : activeOperatorName || 'Stephanye';
@@ -788,6 +817,9 @@ export function SimulatorView({
     sendToChat: boolean;
     mode?: 'new' | 'reschedule';
     pagamento?: 'sem_pagamento' | 'pago';
+    pacienteNome?: string;
+    pacienteEmail?: string;
+    pacienteCpf?: string;
   }) => {
     if (!selected) return;
     const isNew = payload.mode === 'new';
@@ -843,8 +875,15 @@ export function SimulatorView({
         }
       : selected.hist;
 
+    const nextNome = payload.pacienteNome?.trim() || selected.nome;
+    const nextFirst = nextNome.split(' ')[0] || selected.first;
+    const nextEmail = payload.pacienteEmail?.trim() || selected.email;
+
     const nextCase: PatientCase = {
       ...selected,
+      nome: nextNome,
+      first: nextFirst,
+      email: nextEmail,
       data: dataDash,
       hora: payload.hora,
       medico: payload.medico,
@@ -862,6 +901,7 @@ export function SimulatorView({
       hora: payload.hora,
       medico: payload.medico,
       status: nextStatus,
+      nome: nextNome,
     });
     onSignalPractice(isNew ? 'd1_1' : 'd1_2');
     onToast(
@@ -924,6 +964,7 @@ export function SimulatorView({
         label: 'Agendamento confirmado',
         text: `Sua consulta de ${selected.data.replaceAll('-', '/')} às ${selected.hora} com ${selected.medico} está confirmada! 10 minutos antes enviaremos o link de acesso.`,
         t: nowTime(),
+        ts: Date.now(),
       });
       if (selected.key === 'confirmacao') onSignalPractice('d2_0');
     }
@@ -1050,15 +1091,41 @@ export function SimulatorView({
     onToast('Agendamento de mensagem cancelado.');
   };
 
+  const handleResetAllFromSim = () => {
+    Object.values(abortMapRef.current).forEach((c) => c.abort());
+    abortMapRef.current = {};
+    setEvalFeedback(null);
+    setEvalResultDetail(null);
+    setAssignedByPatient({});
+    setScheduledMsgs({});
+    setExtraOrcamentos({});
+    setAllowEmptyState(false);
+    onResetSim();
+  };
+
+  const handleResetCurrentChat = () => {
+    if (!selected || !onResetSingleSim) return;
+    abortMapRef.current[selected.id]?.abort();
+    delete abortMapRef.current[selected.id];
+    setEvalFeedback(null);
+    setEvalResultDetail(null);
+    onResetSingleSim(selected.id);
+  };
+
   const handleRaiseGrade = () => {
     if (!selected || !isAdmin) return;
+    const hasReply = getCollaboratorOpMessages(selected.msgs).length > 0;
+    if (!hasReply) {
+      onToast('Responda ao atendimento antes de levantar a nota (avaliamos somente os chats respondidos).');
+      return;
+    }
     const tester = activeOperatorName || assignedAgent || 'ADM';
     const result = evaluateSimulationCase(selected, activeOperatorName, tester);
     setEvalResultDetail(result);
     const speedLabel = formatResponseTime(result.avgResponseSec);
     const finalLabel = formatResponseTime(result.resolutionTimeSec);
     setEvalFeedback(
-      `Nota levantada (${result.score}/100 · ${result.approved ? 'Aprovado no caso' : 'Precisa ajustar'}) · Tempo p/ finalizar: ${finalLabel} · Resp. média: ${speedLabel}`
+      `Nota levantada (${result.score}/100 · ${result.approved ? 'Aprovado no caso' : 'Precisa ajustar'}) · Resp. média: ${speedLabel} · Finalização: ${finalLabel}`
     );
     onEvaluateSimulation?.(result);
     onCaseEvaluated?.(result.approved);
@@ -1148,6 +1215,38 @@ export function SimulatorView({
     });
   };
 
+  const getDialogPreviewText = (title: string, p: PatientCase): string => {
+    const l = buildConsultationLinks(p.proc);
+    if (title === 'Pix pagamento consulta - SEM CPF') {
+      return `Olá, ${p.first}! Segue a chave Pix ClickCannabis (R$ 50,00 — Split padrão: R$ 45,00 Médico + R$ 5,00 Click):\npix@clickcannabis.com.br\nPor favor, envie o comprovante aqui no chat assim que concluir.`;
+    }
+    if (title === 'Mensagem Direta | Link Anamnese') {
+      return `Olá, ${p.first}! Para agilizar seu atendimento com ${p.medico}, preencha sua anamnese antes da consulta:\n${l.anamnese}`;
+    }
+    if (title === 'Cobrança Agendamento - Sugerir horário') {
+      return `Olá, ${p.first}! Vi que sua consulta ainda está aguardando horário. Tenho horários disponíveis hoje com ${p.medico}. Qual horário prefere?`;
+    }
+    if (title === 'API | Anamnese não respondida') {
+      return `Olá, ${p.first}! Ainda não identificamos o preenchimento da sua anamnese para a consulta de ${p.data.replaceAll('-', '/')} às ${p.hora}. Preencha por aqui:\n${l.anamnese}`;
+    }
+    if (title === 'API | Prescrição Medica - Envio de Receita') {
+      return `Olá, ${p.first}! Sua prescrição médica já foi liberada por ${p.medico}. Acesse sua receita e orçamento pelo link seguro:\n${l.consulta}`;
+    }
+    if (title === 'Mensagem Direta | Confirmação de Agendamento Consulta') {
+      return `Olá, ${p.first}! Sua consulta médica com ${p.medico} está confirmada para ${p.data.replaceAll('-', '/')} às ${p.hora}. Qualquer dúvida estamos à disposição!`;
+    }
+    if (title === 'Consulta Médica | Solicitar review da consulta') {
+      return `Olá, ${p.first}! Como foi sua experiência na consulta com ${p.medico}? Sua avaliação é muito importante para continuarmos cuidando de você!`;
+    }
+    if (title === 'API | Lembrete 10m - Paciente') {
+      return `Olá, ${p.first}! Faltam 10 minutos para sua consulta com ${p.medico}. Acesse a sala oficial pelo link:\n${l.consulta}`;
+    }
+    if (title === 'INICIAL - Solicitação de Contato') {
+      return `Olá, ${p.first}! Estamos tentando contato para dar continuidade ao seu atendimento na ClickCannabis. Responda esta mensagem para retomarmos por aqui!`;
+    }
+    return `Olá, ${p.first}! Seguimos com seu atendimento por aqui.`;
+  };
+
   const applyFavoriteDialog = (title: string) => {
     if (!selected) return;
     if (title === 'PAUSAR REMARKETING' || title === 'Pausar Remarketing') {
@@ -1167,25 +1266,15 @@ export function SimulatorView({
       return;
     }
     if (title === 'Pix pagamento consulta - SEM CPF') {
-      handleForwardResource(
-        `Olá, ${selected.first}! Segue a chave Pix ClickCannabis (R$ 50,00 — Split padrão: R$ 45,00 Médico + R$ 5,00 Click):\npix@clickcannabis.com.br\nPor favor, envie o comprovante aqui no chat assim que concluir.`,
-        'Pix pagamento consulta'
-      );
+      handleForwardResource(getDialogPreviewText(title, selected), 'Pix pagamento consulta');
       return;
     }
     if (title === 'Mensagem Direta | Link Anamnese') {
-      const l = buildConsultationLinks(selected.proc);
-      handleForwardResource(
-        `Olá, ${selected.first}! Para agilizar seu atendimento com ${selected.medico}, preencha sua anamnese antes da consulta:\n${l.consulta}`,
-        'Link Anamnese'
-      );
+      handleForwardResource(getDialogPreviewText(title, selected), 'Link Anamnese');
       return;
     }
     if (title === 'Cobrança Agendamento - Sugerir horário') {
-      handleForwardResource(
-        `Olá, ${selected.first}! Vi que sua consulta ainda está aguardando horário. Tenho horários disponíveis hoje e amanhã com ${selected.medico}. Qual período prefere (manhã ou tarde)?`,
-        'Sugestão de horário'
-      );
+      handleForwardResource(getDialogPreviewText(title, selected), 'Sugestão de horário');
       return;
     }
     if (title === 'Solicitação de contato pipeline') {
@@ -1196,7 +1285,9 @@ export function SimulatorView({
           {
             id: nextMsgId(),
             from: 'api',
-            text: `Diálogo "Solicitação de contato pipeline" acionado por: ${assignedAgent}`,
+            text: `Diálogo "Solicitação de contato pipeline" acionado por: ${
+              isUnassigned ? activeOperatorName || 'Equipe' : assignedAgent
+            }`,
             t: nowTime(),
           },
         ],
@@ -1205,19 +1296,38 @@ export function SimulatorView({
       return;
     }
     if (title === 'API | Anamnese não respondida') {
-      const l = buildConsultationLinks(selected.proc);
-      handleForwardResource(
-        `Olá, ${selected.first}! Ainda não identificamos o preenchimento da sua anamnese para a consulta de ${selected.data.replaceAll('-', '/')} às ${selected.hora}. Preencha por aqui:\n${l.consulta}`,
-        'API | Anamnese não respondida'
-      );
+      handleForwardResource(getDialogPreviewText(title, selected), 'API | Anamnese não respondida');
       return;
     }
     if (title === 'API | Prescrição Medica - Envio de Receita') {
-      const l = buildConsultationLinks(selected.proc);
+      handleForwardResource(getDialogPreviewText(title, selected), 'Envio de Receita');
+      return;
+    }
+    if (title === 'Mensagem Direta | Confirmação de Agendamento Consulta') {
+      updatePatient(selected.id, (p) => ({
+        ...p,
+        status: 'Confirmada',
+      }));
+      onSyncConsultation?.(selected.id, { status: 'Confirmada' });
       handleForwardResource(
-        `Olá, ${selected.first}! Sua prescrição médica já foi liberada por ${selected.medico}. Acesse sua receita e orçamento pelo link seguro:\n${l.consulta}`,
-        'Envio de Receita'
+        getDialogPreviewText(title, selected),
+        'Confirmação de Agendamento'
       );
+      return;
+    }
+    if (title === 'Consulta Médica | Solicitar review da consulta') {
+      handleForwardResource(
+        getDialogPreviewText(title, selected),
+        'Solicitar review da consulta'
+      );
+      return;
+    }
+    if (title === 'API | Lembrete 10m - Paciente') {
+      handleForwardResource(getDialogPreviewText(title, selected), 'Lembrete 10m - Paciente');
+      return;
+    }
+    if (title === 'INICIAL - Solicitação de Contato') {
+      handleForwardResource(getDialogPreviewText(title, selected), 'INICIAL - Solicitação de Contato');
     }
   };
 
@@ -1341,6 +1451,16 @@ export function SimulatorView({
             >
               <ListChecks className="h-3.5 w-3.5 text-[var(--accent)]" />
               <span className="hidden md:inline">Passo a passo</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleResetAllFromSim}
+              title="Resetar todas as simulações para o início"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-xs font-semibold text-[var(--danger)] hover:border-[var(--danger)] whitespace-nowrap"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Resetar simulações</span>
             </button>
 
             <div
@@ -1965,13 +2085,12 @@ export function SimulatorView({
                           type="button"
                           onClick={() => {
                             setMoreMenuOpen(false);
-                            setAllowEmptyState(false);
-                            onResetSim();
+                            handleResetAllFromSim();
                           }}
                           className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--surface-2)] text-[var(--danger)] font-semibold flex items-center gap-2"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
-                          <span>Reiniciar simulação</span>
+                          <span>Resetar simulações</span>
                         </button>
                       </div>
                     )}
@@ -2436,6 +2555,18 @@ export function SimulatorView({
                       <EyeOff className="h-3.5 w-3.5" />
                     </button>
 
+                    {onResetSingleSim && (
+                      <button
+                        type="button"
+                        onClick={handleResetCurrentChat}
+                        title="Resetar somente este chat"
+                        aria-label="Resetar este chat"
+                        className="h-7 w-7 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--danger)] grid place-items-center"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+
                     <div className="relative">
                       <button
                         type="button"
@@ -2503,6 +2634,19 @@ export function SimulatorView({
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               <span>Concluir atendimento</span>
+                            </button>
+                          )}
+                          {onResetSingleSim && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHeaderMoreOpen(false);
+                                handleResetCurrentChat();
+                              }}
+                              className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--surface-2)] flex items-center gap-2 text-[var(--danger)] font-semibold"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              <span>Resetar este chat</span>
                             </button>
                           )}
                         </div>
@@ -2740,6 +2884,16 @@ export function SimulatorView({
                         >
                           <Award className="h-3.5 w-3.5" />
                           Levantar nota
+                        </button>
+                      )}
+                      {onResetSingleSim && (
+                        <button
+                          type="button"
+                          onClick={handleResetCurrentChat}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--danger)] hover:border-[var(--danger)] whitespace-nowrap"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Resetar chat
                         </button>
                       )}
                       <button
@@ -3354,6 +3508,10 @@ export function SimulatorView({
                     'Solicitação de contato pipeline',
                     'API | Anamnese não respondida',
                     'API | Prescrição Medica - Envio de Receita',
+                    'Mensagem Direta | Confirmação de Agendamento Consulta',
+                    'Consulta Médica | Solicitar review da consulta',
+                    'API | Lembrete 10m - Paciente',
+                    'INICIAL - Solicitação de Contato',
                   ];
                   const filteredDialogs = dialogSearch.trim()
                     ? allDialogs.filter((d) =>
@@ -3671,31 +3829,142 @@ export function SimulatorView({
                                 </div>
 
                                 {/* Responsável */}
-                                <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center justify-between gap-2 relative">
                                   <span className="text-[var(--muted)]">Responsável</span>
-                                  <div className="inline-flex items-center gap-1.5">
-                                    <span className="relative h-5 w-5 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[10px] font-bold grid place-items-center">
-                                      {initials(assignedAgent)}
-                                      <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#22c55e] border border-white" />
-                                    </span>
-                                    <select
-                                      aria-label="Responsável"
-                                      value={assignedAgent}
-                                      onChange={(e) =>
-                                        setAssignedByPatient((prev) => ({
-                                          ...prev,
-                                          [selected.id]: e.target.value,
-                                        }))
-                                      }
-                                      className="bg-transparent font-semibold text-xs text-[var(--ink)] focus:outline-none cursor-pointer max-w-[165px]"
-                                    >
-                                      {deptAssignees.options.map((person) => (
-                                        <option key={person} value={person}>
-                                          {person}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </div>
+                                  <button
+                                    type="button"
+                                    aria-label="Responsável"
+                                    onClick={() => {
+                                      setRespOpen((o) => !o);
+                                      setDeptOpen(false);
+                                      setAtendOpen(false);
+                                      setStageOpen(false);
+                                    }}
+                                    className="inline-flex items-center gap-1.5 font-semibold text-xs text-[var(--ink)] hover:text-[var(--accent)] max-w-[175px]"
+                                  >
+                                    {isUnassigned ? (
+                                      <>
+                                        <span className="h-5 w-5 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[var(--muted)] grid place-items-center shrink-0">
+                                          <X className="h-3 w-3" />
+                                        </span>
+                                        <span className="truncate text-[var(--muted)] font-medium">
+                                          Sem responsável
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <span className="relative h-5 w-5 rounded-full bg-[var(--surface-2)] border border-[var(--line)] text-[10px] font-bold grid place-items-center shrink-0">
+                                          {initials(assignedAgent)}
+                                          <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#22c55e] border border-white" />
+                                        </span>
+                                        <span className="truncate">{assignedAgent}</span>
+                                      </>
+                                    )}
+                                    <ChevronDown className="h-3 w-3 text-[var(--muted)] shrink-0" />
+                                  </button>
+
+                                  {respOpen && (
+                                    <>
+                                      <div
+                                        className="fixed inset-0 z-20"
+                                        onClick={() => setRespOpen(false)}
+                                      />
+                                      <div className="absolute right-0 top-full mt-1.5 w-64 rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl p-2 z-30 space-y-1.5 text-xs">
+                                        <div className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5">
+                                          <Search className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
+                                          <input
+                                            type="text"
+                                            value={respSearch}
+                                            onChange={(e) => setRespSearch(e.target.value)}
+                                            placeholder="Pesquisar usuário"
+                                            className="w-full bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none"
+                                          />
+                                        </div>
+
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setAssignedByPatient((prev) => ({
+                                              ...prev,
+                                              [selected.id]: '__none__',
+                                            }));
+                                            updatePatient(selected.id, (p) => ({
+                                              ...p,
+                                              msgs: [
+                                                ...p.msgs,
+                                                {
+                                                  id: nextMsgId(),
+                                                  from: 'evt',
+                                                  text: 'Responsável removido do atendimento.',
+                                                  t: nowTime(),
+                                                },
+                                              ],
+                                            }));
+                                            setRespOpen(false);
+                                            setRespSearch('');
+                                            onToast('Responsável removido do atendimento.');
+                                          }}
+                                          className={`w-full flex items-center gap-2.5 px-2 py-2 rounded-xl text-left transition-colors ${
+                                            isUnassigned
+                                              ? 'bg-[var(--surface-2)] font-semibold'
+                                              : 'hover:bg-[var(--surface-2)]'
+                                          }`}
+                                        >
+                                          <span className="h-7 w-7 rounded-full bg-[#e5e7eb] dark:bg-[#2a332e] text-[var(--muted)] grid place-items-center shrink-0">
+                                            <X className="h-3.5 w-3.5" />
+                                          </span>
+                                          <span className="flex-1 text-[var(--ink)] font-medium">
+                                            Remover responsável
+                                          </span>
+                                          {isUnassigned && (
+                                            <Check className="h-3.5 w-3.5 text-[#15803d] shrink-0" />
+                                          )}
+                                        </button>
+
+                                        <div className="max-h-52 overflow-y-auto divide-y divide-[var(--line)]/40">
+                                          {deptAssignees.options
+                                            .filter((person) =>
+                                              !respSearch.trim()
+                                                ? true
+                                                : person
+                                                    .toLowerCase()
+                                                    .includes(respSearch.trim().toLowerCase())
+                                            )
+                                            .map((person) => {
+                                              const isCurrent =
+                                                !isUnassigned && assignedAgent === person;
+                                              return (
+                                                <button
+                                                  key={person}
+                                                  type="button"
+                                                  onClick={() => {
+                                                    setAssignedByPatient((prev) => ({
+                                                      ...prev,
+                                                      [selected.id]: person,
+                                                    }));
+                                                    setRespOpen(false);
+                                                    setRespSearch('');
+                                                    onToast(`Responsável alterado para ${person}.`);
+                                                  }}
+                                                  className="w-full flex items-center gap-2.5 px-2 py-2 rounded-xl text-left hover:bg-[var(--surface-2)] transition-colors"
+                                                >
+                                                  <span className="relative h-7 w-7 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] font-bold text-[10px] grid place-items-center shrink-0">
+                                                    {initials(person)}
+                                                    <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#22c55e] border-2 border-[var(--surface)]" />
+                                                  </span>
+                                                  <span className="flex-1 truncate font-medium text-[var(--ink)]">
+                                                    {person}
+                                                  </span>
+                                                  {isCurrent && (
+                                                    <Check className="h-3.5 w-3.5 text-[#15803d] shrink-0" />
+                                                  )}
+                                                </button>
+                                              );
+                                            })}
+                                        </div>
+                                      </div>
+                                    </>
+                                  )}
                                 </div>
 
                                 {/* Status (#atend-btn) */}
@@ -3707,6 +3976,8 @@ export function SimulatorView({
                                     onClick={() => {
                                       setAtendOpen((o) => !o);
                                       setDeptOpen(false);
+                                      setRespOpen(false);
+                                      setStageOpen(false);
                                     }}
                                     className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getChatStatusBadgeStyle(
                                       selected.atend,
@@ -3734,12 +4005,83 @@ export function SimulatorView({
                                   )}
                                 </div>
 
-                                {/* Funil */}
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[var(--muted)]">Funil</span>
-                                  <span className="font-medium text-[var(--ink)] truncate max-w-[165px]">
-                                    {selected.crm || 'Aguardando Consulta'}
-                                  </span>
+                                {/* Funil / Etapa */}
+                                <div className="flex items-center justify-between gap-2 relative">
+                                  <span className="text-[var(--muted)]">Etapa</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setStageOpen((o) => !o);
+                                      setDeptOpen(false);
+                                      setAtendOpen(false);
+                                      setRespOpen(false);
+                                    }}
+                                    className="inline-flex items-center gap-1 font-medium text-[var(--ink)] hover:text-[var(--accent)] max-w-[175px]"
+                                  >
+                                    <span className="truncate">
+                                      {selected.crm || 'Aguardando Consulta'}
+                                    </span>
+                                    <ChevronDown className="h-3 w-3 shrink-0 text-[var(--muted)]" />
+                                  </button>
+
+                                  {stageOpen && (
+                                    <>
+                                      <div
+                                        className="fixed inset-0 z-20"
+                                        onClick={() => setStageOpen(false)}
+                                      />
+                                      <div className="absolute right-0 top-full mt-1 w-56 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 max-h-60 overflow-y-auto z-30 text-xs">
+                                        {[
+                                          'Aguardando Agendamento',
+                                          'Agendamento Feito',
+                                          'Lembrete enviado',
+                                          'Confirmado',
+                                          'Aguardando Consulta',
+                                          'Aguardando escolha',
+                                          'Em andamento',
+                                          'Consulta Realizada',
+                                          'Faltou',
+                                          'Concluído',
+                                        ].map((etapa) => {
+                                          const currentStage =
+                                            selected.crm || 'Aguardando Consulta';
+                                          return (
+                                            <button
+                                              key={etapa}
+                                              type="button"
+                                              onClick={() => {
+                                                updatePatient(selected.id, (p) => ({
+                                                  ...p,
+                                                  crm: etapa as PatientCase['crm'],
+                                                  msgs: [
+                                                    ...p.msgs,
+                                                    {
+                                                      id: nextMsgId(),
+                                                      from: 'evt',
+                                                      text: `Etapa alterada para "${etapa}"`,
+                                                      t: nowTime(),
+                                                    },
+                                                  ],
+                                                }));
+                                                setStageOpen(false);
+                                                onToast(`Etapa alterada para ${etapa}.`);
+                                              }}
+                                              className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 ${
+                                                currentStage === etapa
+                                                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-bold'
+                                                  : 'hover:bg-[var(--surface-2)] text-[var(--ink)]'
+                                              }`}
+                                            >
+                                              <span className="truncate">{etapa}</span>
+                                              {currentStage === etapa && (
+                                                <Check className="h-3.5 w-3.5 shrink-0" />
+                                              )}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    </>
+                                  )}
                                 </div>
 
                                 {/* Médico */}
@@ -3772,18 +4114,63 @@ export function SimulatorView({
                             </button>
 
                             {favoritosOpen && (
-                              <div className="rounded-xl bg-[var(--surface-2)]/80 px-2 py-1 divide-y divide-[var(--line)]/60">
-                                {allDialogs.slice(0, 5).map((fav) => (
-                                  <button
-                                    key={fav}
-                                    type="button"
-                                    onClick={() => applyFavoriteDialog(fav)}
-                                    className="w-full px-2 py-2.5 text-left text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface)] rounded-lg flex items-center gap-2.5 transition-colors"
-                                  >
-                                    <MoreVertical className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
-                                    <span className="truncate">{fav}</span>
-                                  </button>
-                                ))}
+                              <div className="rounded-xl bg-[var(--surface-2)]/80 px-1.5 py-1 divide-y divide-[var(--line)]/60">
+                                {allDialogs
+                                  .filter((d) => favoriteDialogs.includes(d))
+                                  .map((fav) => (
+                                    <div
+                                      key={fav}
+                                      className="group w-full px-1.5 py-2 text-left text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface)] rounded-lg flex items-center justify-between gap-1.5 transition-colors"
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => applyFavoriteDialog(fav)}
+                                        className="flex-1 min-w-0 flex items-center gap-2 text-left"
+                                      >
+                                        <MoreVertical className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
+                                        <span className="leading-snug">{fav}</span>
+                                      </button>
+                                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                                        <button
+                                          type="button"
+                                          title="Remover dos favoritos"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setFavoriteDialogs((prev) =>
+                                              prev.filter((item) => item !== fav)
+                                            );
+                                          }}
+                                          className="h-6 w-6 rounded-md border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-amber-500 hover:border-amber-400"
+                                        >
+                                          <Star className="h-3 w-3 fill-amber-400" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          title="Agendar diálogo"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setScheduleText(getDialogPreviewText(fav, selected));
+                                            setScheduleMenuOpen(true);
+                                            onToast(`Diálogo carregado no agendador.`);
+                                          }}
+                                          className="h-6 w-6 rounded-md border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)] hover:border-[var(--accent)]"
+                                        >
+                                          <Calendar className="h-3 w-3" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          title="Executar diálogo"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            applyFavoriteDialog(fav);
+                                          }}
+                                          className="h-6 w-6 rounded-md border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[#15803d] hover:bg-[#dcfce7]"
+                                        >
+                                          <Play className="h-3 w-3" />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
                               </div>
                             )}
                           </div>
@@ -4058,19 +4445,71 @@ export function SimulatorView({
                             </button>
 
                             {favoritosOpen && (
-                              <div className="rounded-2xl bg-[var(--surface-2)] p-2 divide-y divide-[var(--line)]/60">
+                              <div className="rounded-2xl bg-[var(--surface-2)] p-1.5 divide-y divide-[var(--line)]/60">
                                 {filteredDialogs.length > 0 ? (
-                                  filteredDialogs.map((dlg) => (
-                                    <button
-                                      key={dlg}
-                                      type="button"
-                                      onClick={() => applyFavoriteDialog(dlg)}
-                                      className="w-full px-2 py-2.5 text-left text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface)] rounded-lg flex items-center gap-2.5 transition-colors"
-                                    >
-                                      <MoreVertical className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
-                                      <span className="leading-snug">{dlg}</span>
-                                    </button>
-                                  ))
+                                  filteredDialogs.map((dlg) => {
+                                    const isFav = favoriteDialogs.includes(dlg);
+                                    return (
+                                      <div
+                                        key={dlg}
+                                        className="group w-full px-2 py-2 text-left text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface)] rounded-lg flex items-center justify-between gap-1.5 transition-colors"
+                                      >
+                                        <button
+                                          type="button"
+                                          onClick={() => applyFavoriteDialog(dlg)}
+                                          className="flex-1 min-w-0 flex items-center gap-2 text-left"
+                                        >
+                                          <MoreVertical className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
+                                          <span className="leading-snug">{dlg}</span>
+                                        </button>
+                                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                                          <button
+                                            type="button"
+                                            title={isFav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setFavoriteDialogs((prev) =>
+                                                prev.includes(dlg)
+                                                  ? prev.filter((item) => item !== dlg)
+                                                  : [...prev, dlg]
+                                              );
+                                            }}
+                                            className="h-6 w-6 rounded-md border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[var(--muted)] hover:border-amber-400"
+                                          >
+                                            <Star
+                                              className={`h-3 w-3 ${
+                                                isFav ? 'fill-amber-400 text-amber-500' : ''
+                                              }`}
+                                            />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            title="Agendar diálogo"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setScheduleText(getDialogPreviewText(dlg, selected));
+                                              setScheduleMenuOpen(true);
+                                              onToast('Diálogo carregado no agendador.');
+                                            }}
+                                            className="h-6 w-6 rounded-md border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[var(--muted)] hover:text-[var(--ink)] hover:border-[var(--accent)]"
+                                          >
+                                            <Calendar className="h-3 w-3" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            title="Executar diálogo"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              applyFavoriteDialog(dlg);
+                                            }}
+                                            className="h-6 w-6 rounded-md border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[#15803d] hover:bg-[#dcfce7]"
+                                          >
+                                            <Play className="h-3 w-3" />
+                                          </button>
+                                        </div>
+                                      </div>
+                                    );
+                                  })
                                 ) : (
                                   <p className="p-3 text-xs text-[var(--muted)] text-center">
                                     Nenhum diálogo encontrado.
@@ -5174,6 +5613,23 @@ export function SimulatorView({
           onReschedule={handleRescheduleSelected}
           onChangeDoctor={handleChangeDoctorSelected}
           onChangeStatus={handleChangeConsultationStatus}
+          onChangePipelineStage={(pipeline, stage) => {
+            updatePatient(selected.id, (p) => ({
+              ...p,
+              dept: pipeline,
+              crm: stage as PatientCase['crm'],
+              msgs: [
+                ...p.msgs,
+                {
+                  id: nextMsgId(),
+                  from: 'evt',
+                  text: `Pipeline e etapa alterados para "${pipeline} · ${stage}"`,
+                  t: nowTime(),
+                  ts: Date.now(),
+                },
+              ],
+            }));
+          }}
           onAddNote={handleAddNoteFromModal}
           onForwardToChat={(text, label) => {
             handleForwardResource(text, label);

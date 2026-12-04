@@ -13,6 +13,7 @@ import {
   Columns3,
   Copy,
   CreditCard,
+  ExternalLink,
   Eye,
   FileText,
   Filter,
@@ -64,6 +65,7 @@ import {
   type DocAttachmentItem,
 } from './DocumentValidationModal';
 import { PrescriptionViewerModal } from './PrescriptionViewerModal';
+import { SchedulingLinkModal } from './SchedulingLinkModal';
 import { getConsultationTone, StatusBadge } from './StatusBadge';
 
 type NegTab =
@@ -92,9 +94,13 @@ interface NegotiationModalProps {
     sendToChat: boolean;
     mode?: 'new' | 'reschedule';
     pagamento?: 'sem_pagamento' | 'pago';
+    pacienteNome?: string;
+    pacienteEmail?: string;
+    pacienteCpf?: string;
   }) => void;
   onChangeDoctor?: (medico: string, sendToChat: boolean) => void;
   onChangeStatus?: (status: string, sendToChat?: boolean) => void;
+  onChangePipelineStage?: (pipeline: string, stage: string) => void;
   onAddNote?: (text: string, tipo?: string) => void;
   onForwardToChat?: (text: string, label: string) => void;
 }
@@ -121,6 +127,7 @@ export function NegotiationModal({
   onReschedule,
   onChangeDoctor,
   onChangeStatus,
+  onChangePipelineStage,
   onAddNote,
   onForwardToChat,
 }: NegotiationModalProps) {
@@ -130,9 +137,18 @@ export function NegotiationModal({
   const [pipelineOpen, setPipelineOpen] = useState(false);
   const [pipelineStage, setPipelineStage] = useState(() =>
     patient.status === 'Aguardando agendamento'
-      ? 'Consulta Médica · Aguardando Agendamento'
-      : `${patient.dept} · Em atendimento`
+      ? 'Agendamento · Aguardando Agendamento'
+      : `${patient.dept} · ${patient.crm || 'Em atendimento'}`
   );
+  const [selectedPipelineName, setSelectedPipelineName] = useState(() => {
+    const raw = `${patient.dept || ''}`.toLowerCase();
+    if (raw.includes('agend') && !raw.includes('reag')) return 'Agendamento';
+    if (raw.includes('reag')) return 'Reagendamento';
+    if (raw.includes('confirm')) return 'Confirmação';
+    if (raw.includes('solicit')) return 'Solicitações';
+    if (raw.includes('pós') || raw.includes('pos')) return 'Pós-venda';
+    return 'Consulta Médica';
+  });
   const [showMoreProfile, setShowMoreProfile] = useState(false);
   const [profileName, setProfileName] = useState(patient.nome);
   const [profileTel, setProfileTel] = useState(patient.tel);
@@ -252,6 +268,8 @@ export function NegotiationModal({
     hasReceita: boolean;
   } | null>(null);
 
+  const [schedulingLinkOpen, setSchedulingLinkOpen] = useState(false);
+
   const { todayKey } = getTodayMeta();
   const [newMedico, setNewMedico] = useState(
     MEDS.includes(patient.medico) ? patient.medico : MEDS[0]
@@ -303,6 +321,8 @@ export function NegotiationModal({
   const [cancelReason, setCancelReason] = useState('Solicitação do paciente');
 
   const links = buildConsultationLinks(patient.proc);
+  const schedulingLinkSlug = patient.proc.replace('#', '').toLowerCase() || '00101';
+  const schedulingLinkUrl = `https://agendar.clickcannabis.com/${schedulingLinkSlug}`;
   const medOptions = MEDS.includes(patient.medico) ? MEDS : [patient.medico, ...MEDS];
 
   const isAwaitingScheduling =
@@ -334,9 +354,12 @@ export function NegotiationModal({
             num: `#${314500 + patient.k}`,
             data: patient.data.replaceAll('-', '/'),
             hora: patient.hora,
-            agendadoEm: `${patient.data.replaceAll('-', '/')} às 09:00`,
+            agendadoEm: `${getTodayMeta().todayBr} às 09:00`,
             tipo: 'Sem direcionamento',
-            medico: patient.medico,
+            medico:
+              patient.key === 'agendamento' || !patient.medico || patient.medico === 'Qualquer médico'
+                ? 'Qualquer médico'
+                : patient.medico,
             status: 'Aguardando agendamento',
             paymentLabel: 'Gratuita' as const,
             obs: 'Aguardando o paciente concluir o agendamento pelo link.',
@@ -507,7 +530,7 @@ export function NegotiationModal({
               </div>
             </div>
 
-            <div className="relative">
+            <div className="relative space-y-1.5">
               <button
                 type="button"
                 onClick={() => setPipelineOpen((o) => !o)}
@@ -516,34 +539,122 @@ export function NegotiationModal({
                 <span>Alterar Pipeline e etapa</span>
                 <ChevronDown className="h-3.5 w-3.5" />
               </button>
-              {pipelineOpen && (
-                <div className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-xl p-1 text-xs space-y-0.5">
-                  {[
-                    'Confirmação · Lembrete enviado',
-                    'Reagendamento · Aguardando escolha',
-                    'Consulta Médica · Em andamento',
-                    'Solicitações · Em análise',
-                    'Pós-venda · Concluído',
-                  ].map((stage) => (
-                    <button
-                      key={stage}
-                      type="button"
-                      onClick={() => {
-                        setPipelineStage(stage);
-                        setPipelineOpen(false);
-                        onToast(`Pipeline atualizado: ${stage}`);
-                      }}
-                      className={`w-full text-left px-2.5 py-2 rounded-lg ${
-                        pipelineStage === stage
-                          ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-bold'
-                          : 'hover:bg-[var(--surface-2)]'
-                      }`}
-                    >
-                      {stage}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <div className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-1.5">
+                <span className="text-[var(--muted)] shrink-0">Etapa:</span>
+                <strong className="text-[var(--ink)] truncate">{pipelineStage}</strong>
+              </div>
+              {pipelineOpen && (() => {
+                const pipelineGroups: Array<{ pipeline: string; stages: string[] }> = [
+                  {
+                    pipeline: 'Agendamento',
+                    stages: [
+                      'Aguardando Agendamento',
+                      'Link enviado',
+                      'Contato realizado',
+                      'Agendamento Feito',
+                    ],
+                  },
+                  {
+                    pipeline: 'Confirmação',
+                    stages: [
+                      'Agendamento Feito',
+                      'Lembrete enviado',
+                      'Confirmado',
+                      'Aguardando retorno',
+                      'Não confirmou',
+                    ],
+                  },
+                  {
+                    pipeline: 'Reagendamento',
+                    stages: [
+                      'Aguardando escolha',
+                      'Falta / Regra 2h',
+                      'Data específica solicitada',
+                      'Reagendamento Feito',
+                    ],
+                  },
+                  {
+                    pipeline: 'Consulta Médica',
+                    stages: [
+                      'Aguardando consulta',
+                      'Em andamento',
+                      'Consulta realizada',
+                      'Não realizada',
+                    ],
+                  },
+                  {
+                    pipeline: 'Solicitações',
+                    stages: [
+                      'Em análise',
+                      'Aguardando médico',
+                      'Solicitação Aberta',
+                      'Concluído',
+                    ],
+                  },
+                  {
+                    pipeline: 'Pós-venda',
+                    stages: [
+                      'Receita emitida',
+                      'Orçamento enviado',
+                      'Aguardando pagamento',
+                      'Documentação / Anvisa',
+                      'Em entrega',
+                      'Concluído',
+                    ],
+                  },
+                ];
+                const activeGroup =
+                  pipelineGroups.find((g) => g.pipeline === selectedPipelineName) ||
+                  pipelineGroups[0];
+                return (
+                  <div className="absolute left-0 right-0 top-11 z-30 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl p-2 text-xs space-y-2">
+                    <div className="flex flex-wrap gap-1 border-b border-[var(--line)] pb-2">
+                      {pipelineGroups.map((g) => (
+                        <button
+                          key={g.pipeline}
+                          type="button"
+                          onClick={() => setSelectedPipelineName(g.pipeline)}
+                          className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+                            activeGroup.pipeline === g.pipeline
+                              ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                              : 'bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          {g.pipeline}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="space-y-0.5 max-h-48 overflow-y-auto">
+                      <span className="block px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                        Selecione a etapa ({activeGroup.pipeline})
+                      </span>
+                      {activeGroup.stages.map((etapa) => {
+                        const fullLabel = `${activeGroup.pipeline} · ${etapa}`;
+                        return (
+                          <button
+                            key={fullLabel}
+                            type="button"
+                            onClick={() => {
+                              setPipelineStage(fullLabel);
+                              setPipelineOpen(false);
+                              onChangePipelineStage?.(activeGroup.pipeline, etapa);
+                              onToast(`Etapa atualizada: ${fullLabel}`);
+                            }}
+                            className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 ${
+                              pipelineStage === fullLabel
+                                ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-bold'
+                                : 'hover:bg-[var(--surface-2)] text-[var(--ink)]'
+                            }`}
+                          >
+                            <span>{etapa}</span>
+                            {pipelineStage === fullLabel && <Check className="h-3.5 w-3.5 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Interactive Arrow Tab Carousel matching ClickCannabis CRM screenshots */}
@@ -1832,9 +1943,46 @@ export function NegotiationModal({
                             )}
 
                             {/* Bottom card action bar */}
-                            {!isAwaitingLinkCard && (
-                              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--line)]">
-                                {isScheduledWaitingCard ? (
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--line)]">
+                              {isAwaitingLinkCard ? (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (onStartCall) {
+                                        onStartCall(patient);
+                                      } else {
+                                        copyToClipboard(
+                                          patient.tel,
+                                          onToast,
+                                          `Ligação iniciada / número ${patient.tel} copiado.`
+                                        );
+                                        onAddNote?.(`Tentativa de ligação para ${patient.tel}`, 'Nota');
+                                      }
+                                    }}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                                  >
+                                    <Phone className="h-3.5 w-3.5" />
+                                    Ligar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const msgText = `Olá, ${patient.first}! Segue o link para você escolher o melhor dia e horário para sua consulta médica:\n${schedulingLinkUrl}`;
+                                      copyToClipboard(
+                                        schedulingLinkUrl,
+                                        onToast,
+                                        'Link de agendamento enviado no chat e copiado.'
+                                      );
+                                      onForwardToChat?.(msgText, 'Link de agendamento');
+                                    }}
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3.5 py-1.5 text-xs font-semibold hover:brightness-105"
+                                  >
+                                    <span>Enviar link de agendamento</span>
+                                    <Send className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ) : isScheduledWaitingCard ? (
                                   <div className="flex flex-wrap items-center gap-2">
                                     <button
                                       type="button"
@@ -2033,6 +2181,67 @@ export function NegotiationModal({
                                   onClick={() => setCardMenuIdx(null)}
                                 />
                                 <div className="absolute right-0 bottom-full mb-1.5 z-30 w-[250px] rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl p-1.5 text-xs space-y-0.5">
+                                  {isAwaitingLinkCard ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setCardMenuIdx(null);
+                                          setSchedulingLinkOpen(true);
+                                        }}
+                                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)] font-semibold text-[var(--accent)]"
+                                      >
+                                        <ExternalLink className="h-3.5 w-3.5" />
+                                        Acessar link de agendamento
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setCardMenuIdx(null);
+                                          copyToClipboard(
+                                            schedulingLinkUrl,
+                                            onToast,
+                                            `Link de agendamento copiado: ${schedulingLinkUrl}`
+                                          );
+                                        }}
+                                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)] font-medium"
+                                      >
+                                        <Copy className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                        Copiar link de agendamento
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setCardMenuIdx(null);
+                                          setSubPanel('nota');
+                                        }}
+                                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left hover:bg-[var(--surface-2)] font-medium"
+                                      >
+                                        <SquarePen className="h-3.5 w-3.5 text-[var(--muted)]" />
+                                        Adicionar nota
+                                      </button>
+
+                                      {!patient.isMed && (
+                                        <>
+                                          <div className="my-1 border-t border-[var(--line)]" />
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setCardMenuIdx(null);
+                                              setSubPanel('cancelar');
+                                            }}
+                                            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left font-semibold text-[var(--danger)] hover:bg-[var(--danger-soft)]"
+                                          >
+                                            <XCircle className="h-3.5 w-3.5" />
+                                            Cancelar consulta
+                                          </button>
+                                        </>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <>
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -2196,12 +2405,13 @@ export function NegotiationModal({
                                     <XCircle className="h-3.5 w-3.5" />
                                     Cancelar consulta
                                   </button>
+                                    </>
+                                  )}
                                   </div>
                                 </>
                               )}
                             </div>
                           </div>
-                        )}
                       </div>
                     </div>
                   );
@@ -3723,6 +3933,40 @@ export function NegotiationModal({
           />
         );
       })()}
+      {schedulingLinkOpen && (
+        <SchedulingLinkModal
+          defaultNome={profileName}
+          defaultEmail={profileEmail}
+          defaultCpf={profileCpf}
+          linkUrl={schedulingLinkUrl}
+          onClose={() => setSchedulingLinkOpen(false)}
+          onConfirm={(payload) => {
+            const resolvedMed = MEDS.includes(patient.medico)
+              ? patient.medico
+              : MEDS[patient.k % MEDS.length];
+            setProfileName(payload.nome);
+            setProfileEmail(payload.email);
+            setProfileCpf(payload.cpf);
+            onReschedule?.({
+              dateKey: payload.dateKey,
+              dataBr: payload.dataBr,
+              hora: payload.hora,
+              medico: resolvedMed,
+              sendToChat: true,
+              mode: 'new',
+              pagamento: patient.paymentStatus === 'Gratuita' ? 'sem_pagamento' : 'pago',
+              pacienteNome: payload.nome,
+              pacienteEmail: payload.email,
+              pacienteCpf: payload.cpf,
+            });
+            onAddNote?.(
+              `Consulta agendada via link (${payload.nome} · ${payload.email} · CPF ${payload.cpf}) para ${payload.dataBr} às ${payload.hora} com ${resolvedMed}.`,
+              'Nota'
+            );
+            setSchedulingLinkOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

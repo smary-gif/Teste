@@ -9,8 +9,10 @@ import {
   Clock,
   Lock,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
+  Trash2,
   Unlock,
   UserCheck,
   X,
@@ -41,6 +43,7 @@ import {
   computeSimPerformanceStats,
   evaluateSimulationCase,
   formatResponseTime,
+  getCollaboratorOpMessages,
 } from '../utils/evaluation';
 import { initials, isConversationClosed, norm } from '../utils/helpers';
 import { StatusBadge } from './StatusBadge';
@@ -65,6 +68,8 @@ interface AdminMonitorModalProps {
   simEvaluationsByPerson?: Record<string, SimulationCaseEval[]>;
   patients?: PatientCase[];
   onEvaluateSimulation?: (evalResult: SimulationCaseEval) => void;
+  onResetSim?: () => void;
+  onClearSimEvaluations?: (personName: string) => void;
   onRefreshSync: () => Promise<void>;
   onGoView: (view: AppView) => void;
 }
@@ -77,10 +82,10 @@ const STAGE_META: Array<{ key: TraineeStageKey; label: string; min: number; maxT
 ];
 
 const RUBRIC_GUIDE = [
-  { name: 'Respondeu o que o contato perguntou', max: 40, desc: 'Verifica se todas as perguntas e regras solicitadas pelo paciente ou médico foram respondidas corretamente.' },
-  { name: 'Acolhimento e clareza sem jargão', max: 25, desc: 'Saudação cordial, explicação objetiva e zero exposição de termos internos (pipeline, nota interna, /atalho).' },
-  { name: 'Finalização da conversa pela equipe', max: 15, desc: 'Última mensagem enviada pela equipe após responder todas as dúvidas e status concluído como Resolvido.' },
-  { name: 'Tempo para finalizar a conversa', max: 20, desc: 'Tempo total desde o início até finalizar a conversa (≤ 2m30s = 20 pts; ≤ 5m = 17 pts; ≤ 8m = 14 pts).' },
+  { name: 'Respondeu o que foi perguntado', max: 35, desc: 'Avalia o contexto turno a turno para confirmar se todas as perguntas e regras do paciente ou médico foram respondidas.' },
+  { name: 'Caso do paciente solucionado', max: 30, desc: 'Verifica se o atendimento foi realmente resolvido no chat/CRM e concluído corretamente sem pendências abertas.' },
+  { name: 'Tempo de resposta', max: 20, desc: 'Mede a velocidade média de resposta ao contato (≤ 25s = 20 pts; ≤ 45s = 18 pts; ≤ 90s = 15 pts) e o tempo até concluir.' },
+  { name: 'Acolhimento e clareza sem jargão', max: 15, desc: 'Saudação cordial, explicação objetiva e zero exposição de termos internos (pipeline, nota interna, /atalho).' },
 ];
 
 export function AdminMonitorModal({
@@ -103,6 +108,8 @@ export function AdminMonitorModal({
   simEvaluationsByPerson = {},
   patients = [],
   onEvaluateSimulation,
+  onResetSim,
+  onClearSimEvaluations,
   onRefreshSync,
   onGoView,
 }: AdminMonitorModalProps) {
@@ -112,40 +119,47 @@ export function AdminMonitorModal({
   const [gradeDeptFilter, setGradeDeptFilter] = useState<string>('Todos');
   const [gradePatientId, setGradePatientId] = useState<string>('');
   const [showRubricGuide, setShowRubricGuide] = useState<boolean>(false);
+  const [confirmClearPerson, setConfirmClearPerson] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setInspectedName((prev) => prev || activeCollaborator);
+      setConfirmClearPerson(null);
     }
   }, [open, activeCollaborator]);
 
-  const allSimulatorCases = useMemo(() => {
-    const filtered =
-      gradeDeptFilter === 'Todos'
-        ? patients
-        : patients.filter((p) => p.key === gradeDeptFilter);
-    return [...filtered].sort((a, b) => {
-      const aActive = a.opCount > 0 || a.msgs.some((m) => m.from === 'op') || isConversationClosed(a.atend) ? 1 : 0;
-      const bActive = b.opCount > 0 || b.msgs.some((m) => m.from === 'op') || isConversationClosed(b.atend) ? 1 : 0;
-      if (bActive !== aActive) return bActive - aActive;
-      return b.opCount - a.opCount;
-    });
-  }, [patients, gradeDeptFilter]);
-
-  const respondedCasesCount = useMemo(
-    () => allSimulatorCases.filter((p) => p.opCount > 0 || p.msgs.some((m) => m.from === 'op')).length,
-    [allSimulatorCases]
+  const allRespondedPatients = useMemo(
+    () => patients.filter((p) => getCollaboratorOpMessages(p.msgs).length > 0),
+    [patients]
   );
 
+  const respondedSimulatorCases = useMemo(() => {
+    const filtered =
+      gradeDeptFilter === 'Todos'
+        ? allRespondedPatients
+        : allRespondedPatients.filter((p) => p.key === gradeDeptFilter);
+    return [...filtered].sort((a, b) => {
+      const aClosed = isConversationClosed(a.atend) ? 1 : 0;
+      const bClosed = isConversationClosed(b.atend) ? 1 : 0;
+      if (bClosed !== aClosed) return bClosed - aClosed;
+      return (
+        getCollaboratorOpMessages(b.msgs).length -
+        getCollaboratorOpMessages(a.msgs).length
+      );
+    });
+  }, [allRespondedPatients, gradeDeptFilter]);
+
+  const respondedCasesCount = respondedSimulatorCases.length;
+
   useEffect(() => {
-    if (!allSimulatorCases.length) {
+    if (!respondedSimulatorCases.length) {
       setGradePatientId('');
       return;
     }
-    if (!allSimulatorCases.some((p) => p.id === gradePatientId)) {
-      setGradePatientId(allSimulatorCases[0].id);
+    if (!respondedSimulatorCases.some((p) => p.id === gradePatientId)) {
+      setGradePatientId(respondedSimulatorCases[0].id);
     }
-  }, [allSimulatorCases, gradePatientId]);
+  }, [respondedSimulatorCases, gradePatientId]);
 
   const getSubsector = (name: string) => {
     if (adminTesterNames.includes(name)) return 'Administração';
@@ -256,7 +270,7 @@ export function AdminMonitorModal({
 
   const handleGradeSelectedNow = () => {
     if (!onEvaluateSimulation || !gradePatientId) return;
-    const p = patients.find((item) => item.id === gradePatientId);
+    const p = respondedSimulatorCases.find((item) => item.id === gradePatientId);
     if (!p) return;
     const evalRes = evaluateSimulationCase(
       p,
@@ -267,11 +281,8 @@ export function AdminMonitorModal({
   };
 
   const handleGradeAllResponded = () => {
-    if (!onEvaluateSimulation) return;
-    const targets = allSimulatorCases.filter(
-      (p) => p.opCount > 0 || p.msgs.some((m) => m.from === 'op')
-    );
-    targets.forEach((p) => {
+    if (!onEvaluateSimulation || !respondedSimulatorCases.length) return;
+    respondedSimulatorCases.forEach((p) => {
       onEvaluateSimulation(
         evaluateSimulationCase(p, activeAdminLabel || 'ADM', selectedName)
       );
@@ -678,14 +689,14 @@ export function AdminMonitorModal({
                 </div>
                 <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5">
                   <span className="text-[10px] font-bold uppercase text-[var(--muted)] block">
-                    Tempo p/ finalizar
+                    Tempo de resposta
                   </span>
                   <strong className="font-display text-xl tabular-nums text-[var(--ink)] inline-flex items-center gap-1">
                     <Clock className="h-4 w-4 text-[var(--accent)]" />
-                    {formatResponseTime(selectedSimStats.avgResolutionSecAll)}
+                    {formatResponseTime(selectedSimStats.avgResponseSecAll)}
                   </strong>
                   <span className="text-[10px] text-[var(--muted)] block">
-                    Resp. média: {formatResponseTime(selectedSimStats.avgResponseSecAll)}
+                    Finalização: {formatResponseTime(selectedSimStats.avgResolutionSecAll)}
                   </span>
                 </div>
                 <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5">
@@ -703,13 +714,13 @@ export function AdminMonitorModal({
                 </div>
                 <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5">
                   <span className="text-[10px] font-bold uppercase text-[var(--muted)] block">
-                    Casos avaliados
+                    Casos solucionados
                   </span>
                   <strong className="font-display text-xl tabular-nums text-[var(--ink)]">
                     {selectedSimStats.approvedCount}/{selectedSimStats.totalEvaluated}
                   </strong>
                   <span className="text-[10px] text-[var(--muted)] block">
-                    Aprovados no simulador
+                    Respondidos e resolvidos
                   </span>
                 </div>
               </div>
@@ -717,7 +728,7 @@ export function AdminMonitorModal({
               {showRubricGuide && (
                 <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 space-y-2">
                   <strong className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)] block">
-                    Critérios de Avaliação (100 pontos · Aprovação ≥ 75%)
+                    Critérios de Avaliação (100 pontos · Aprovação ≥ 75% + Perguntas e Solução)
                   </strong>
                   <div className="grid sm:grid-cols-2 gap-2">
                     {RUBRIC_GUIDE.map((item) => (
@@ -743,58 +754,105 @@ export function AdminMonitorModal({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <strong className="text-[11px] text-[var(--ink)] block">
-                        Levantar nota agora (Todos os simuladores e chats) para {selectedName}
+                        Avaliar contexto dos chats respondidos para {selectedName}
                       </strong>
                       <span className="text-[10px] text-[var(--muted)] block">
-                        Puxa todos os simuladores (Chat geral, Agendamento, Confirmação, Em andamento, Reagendamento, Suporte Médico e Reciclagem · {allSimulatorCases.length} chats).
+                        Mostra somente os chats em que houve resposta ({allRespondedPatients.length} respondido{allRespondedPatients.length === 1 ? '' : 's'} no total), avaliando perguntas, tempo de resposta e solução do caso.
                       </span>
                     </div>
-                    {respondedCasesCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleGradeAllResponded}
-                        className="rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold hover:brightness-95 whitespace-nowrap"
-                      >
-                        Avaliar respondidos ({respondedCasesCount})
-                      </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {respondedCasesCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleGradeAllResponded}
+                          className="rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold hover:brightness-95 whitespace-nowrap"
+                        >
+                          Avaliar respondidos ({respondedCasesCount})
+                        </button>
+                      )}
+                      {onResetSim && (
+                        <button
+                          type="button"
+                          onClick={onResetSim}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-[11px] font-semibold text-[var(--danger)] hover:border-[var(--danger)] whitespace-nowrap"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          Resetar simulações
+                        </button>
+                      )}
+                      {onClearSimEvaluations && selectedSimEvals.length > 0 && (
+                        confirmClearPerson === selectedName ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClearSimEvaluations(selectedName);
+                              setConfirmClearPerson(null);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[var(--danger)] text-white px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap"
+                          >
+                            Confirmar limpar notas
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmClearPerson(selectedName)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--danger)] whitespace-nowrap"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Limpar notas
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <select
+                      value={gradeDeptFilter}
+                      onChange={(e) => setGradeDeptFilter(e.target.value)}
+                      aria-label="Filtrar simulador por setor"
+                      className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[11px] text-[var(--ink)]"
+                    >
+                      <option value="Todos">Todos respondidos ({allRespondedPatients.length})</option>
+                      {TRAIN_DEPTS.map((d) => {
+                        const cnt = allRespondedPatients.filter((p) => p.key === d.key).length;
+                        return (
+                          <option key={d.key} value={d.key}>
+                            {d.nome} ({cnt})
+                          </option>
+                        );
+                      })}
+                    </select>
+                    {respondedSimulatorCases.length > 0 ? (
+                      <>
+                        <select
+                          value={gradePatientId}
+                          onChange={(e) => setGradePatientId(e.target.value)}
+                          aria-label="Selecionar caso respondido para levantar nota"
+                          className="flex-1 min-w-[220px] rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[11px] text-[var(--ink)]"
+                        >
+                          {respondedSimulatorCases.map((p) => {
+                            const respCount = getCollaboratorOpMessages(p.msgs).length;
+                            return (
+                              <option key={p.id} value={p.id}>
+                                {p.nome} · {p.dept} ({respCount} resp. · {p.atend})
+                              </option>
+                            );
+                          })}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={handleGradeSelectedNow}
+                          className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 text-[11px] font-semibold hover:brightness-105 whitespace-nowrap"
+                        >
+                          Levantar nota
+                        </button>
+                      </>
+                    ) : (
+                      <span className="text-[11px] text-[var(--muted)] italic">
+                        Nenhum chat respondido neste filtro ainda. Responda no simulador para liberar a avaliação contextual.
+                      </span>
                     )}
                   </div>
-                  {allSimulatorCases.length > 0 && (
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <select
-                        value={gradeDeptFilter}
-                        onChange={(e) => setGradeDeptFilter(e.target.value)}
-                        aria-label="Filtrar simulador por setor"
-                        className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[11px] text-[var(--ink)]"
-                      >
-                        <option value="Todos">Todos os simuladores ({patients.length})</option>
-                        {TRAIN_DEPTS.map((d) => (
-                          <option key={d.key} value={d.key}>
-                            {d.nome} ({patients.filter((p) => p.key === d.key).length})
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        value={gradePatientId}
-                        onChange={(e) => setGradePatientId(e.target.value)}
-                        aria-label="Selecionar caso para levantar nota"
-                        className="flex-1 min-w-[220px] rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[11px] text-[var(--ink)]"
-                      >
-                        {allSimulatorCases.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.nome} · {p.dept} ({p.opCount} resp. · {p.atend})
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={handleGradeSelectedNow}
-                        className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 text-[11px] font-semibold hover:brightness-105 whitespace-nowrap"
-                      >
-                        Levantar nota
-                      </button>
-                    </div>
-                  )}
                 </div>
               )}
 

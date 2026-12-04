@@ -2148,7 +2148,7 @@ export function ConsultationsView({
               {
                 id: 'pipe_aguard_0',
                 pid: null,
-                nome: 'Stephanye Mary Noronha',
+                nome: 'Fernanda Ribeiro Cavalcanti',
                 proc: '#376363',
                 medico: '',
                 dateKey: todayKey,

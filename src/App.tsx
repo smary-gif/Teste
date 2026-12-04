@@ -846,15 +846,77 @@ export default function App() {
     setView(nextView);
   };
 
-  const handleResetSim = () => {
+  const handleResetSim = useCallback(() => {
     const freshPatients = generatePatients(cfg);
     setPatients(freshPatients);
     setConsultations(generateConsultations(freshPatients));
-    setDeptFilter('Chat geral');
     setListTab('abertos');
-    setSelectedId('geral0');
-    showToast('Simulação reiniciada.');
-  };
+    const keepDept =
+      deptFilter && deptFilter !== 'Todos'
+        ? freshPatients.find((p) => deptKey(p.dept) === deptKey(deptFilter))
+        : null;
+    if (keepDept) {
+      setSelectedId(keepDept.id);
+    } else {
+      setDeptFilter('Chat geral');
+      setSelectedId('geral0');
+    }
+    showToast('Simulações resetadas — todos os chats voltaram ao início.');
+  }, [cfg, deptFilter, showToast]);
+
+  const handleResetSinglePatient = useCallback(
+    (patientId: string) => {
+      const freshPatients = generatePatients(cfg);
+      const freshMatch = freshPatients.find((p) => p.id === patientId);
+      setPatients((prev) =>
+        prev.map((p) => {
+          if (p.id !== patientId) return p;
+          if (freshMatch) return freshMatch;
+          const resetAtend: PatientCase['atend'] =
+            p.status === 'Aguardando agendamento' || p.status === 'Pendente'
+              ? 'Em Atendimento'
+              : p.atend === 'Resolvido' || p.atend === 'Fechado'
+                ? 'Em Atendimento'
+                : p.atend;
+          return {
+            ...p,
+            opCount: 0,
+            typing: false,
+            ev: 0,
+            fase: 'agendado',
+            scriptIdx: undefined,
+            manualScheduled: undefined,
+            atend: resetAtend,
+            notas: [],
+            msgs: p.msgs.slice(0, 1),
+          };
+        })
+      );
+      if (freshMatch) {
+        setConsultations((prev) => {
+          const freshCons = generateConsultations(freshPatients);
+          const freshRow = freshCons.find((c) => c.id === patientId);
+          if (!freshRow) return prev;
+          return prev.map((c) => (c.id === patientId ? freshRow : c));
+        });
+      }
+      showToast('Chat da simulação resetado para o início.');
+    },
+    [cfg, showToast]
+  );
+
+  const handleClearSimEvaluations = useCallback(
+    (personName: string) => {
+      setSimEvaluationsByPerson((prev) => {
+        const nextMap = { ...prev, [personName]: [] };
+        saveStorage('ct_sim_evals_v1', nextMap);
+        void persistSharedContent({ simEvaluationsByPerson: { [personName]: [] } });
+        return nextMap;
+      });
+      showToast(`Notas de simulação de ${personName} foram limpas.`);
+    },
+    [persistSharedContent, showToast]
+  );
 
   const handleUpdateConfig = (nextCfg: PortalConfig) => {
     const countChanged = nextCfg.pacientesSimulados !== cfg.pacientesSimulados;
@@ -1201,10 +1263,15 @@ export default function App() {
         hora?: string;
         medico?: string;
         status?: string;
+        nome?: string;
       }
     ) => {
       setConsultations((prev) =>
-        prev.map((r) => (r.pid === patientId ? { ...r, ...patch } : r))
+        prev.map((r) =>
+          r.pid === patientId || `consult_${r.id}` === patientId
+            ? { ...r, ...patch }
+            : r
+        )
       );
     },
     []
@@ -1308,8 +1375,8 @@ export default function App() {
               desc: `Lead do Pipeline (Aguardando Agendamento) ${row.proc}: pagamento confirmado (${row.dataBr}), porém o paciente ainda NÃO agendou a consulta. Entre em contato para agendar (Nome completo, E-mail e CPF).`,
               first: `Oi! Fiz o pagamento da consulta, mas ainda não consegui escolher um dia e horário para agendar.`,
               replies: [
-                'Queria agendar para amanhã na parte da tarde, pode ser? Meu CPF é 119.014.439-57.',
-                'Combinado! Pode confirmar o agendamento nesse horário e me enviar o link da anamnese.',
+                'Quero agendar ainda para hoje na parte da tarde, tem horário disponível? Meu CPF é 119.014.439-57.',
+                'Certo, quando estiver confirmado para hoje você me avisa aqui para eu seguir com a anamnese?',
               ],
             }
           : {
@@ -1823,6 +1890,7 @@ export default function App() {
               activeOperatorName={activeSimTesterName}
               reciclagemUnlocked={activeRecSimUnlocked}
               onResetSim={handleResetSim}
+              onResetSingleSim={handleResetSinglePatient}
               onGoView={handleSelectView}
               onOpenSolModal={(pid, mode) => handleOpenSolModal(pid, mode)}
               onSignalPractice={handleSignalPractice}
@@ -2077,6 +2145,8 @@ export default function App() {
               simEvaluationsByPerson={simEvaluationsByPerson}
               collaborators={collaborators}
               adminTesterNames={ADMIN_DIRECTORY.map((a) => a.label)}
+              onResetSim={handleResetSim}
+              onClearSimEvaluations={handleClearSimEvaluations}
             />
           )}
         </main>
@@ -2097,6 +2167,8 @@ export default function App() {
         evaluatorName={activeAdminLabel || 'ADM'}
         summary={traineeSummary}
         onOpenFullSimulator={(dKey, pid) => handleLaunchPractice(dKey, pid)}
+        onResetSim={handleResetSim}
+        onResetSingleSim={handleResetSinglePatient}
         onSignalPractice={handleSignalPractice}
         onSyncConsultation={handleSyncConsultationFromPatient}
         onCaseEvaluated={handleCaseEvaluated}
@@ -2146,17 +2218,25 @@ export default function App() {
                   ? 'Gratuita'
                   : 'Paga'
                 : crmPatient.paymentStatus;
+              const nextNome = payload.pacienteNome?.trim() || crmPatient.nome;
+              const nextFirst = nextNome.split(' ')[0] || crmPatient.first;
+              const nextEmail = payload.pacienteEmail?.trim() || crmPatient.email;
               setPatients((prev) =>
                 prev.map((p) =>
                   p.id !== crmPatient.id
                     ? p
                     : {
                         ...p,
+                        nome: nextNome,
+                        first: nextFirst,
+                        email: nextEmail,
                         data: dataDash,
                         hora: payload.hora,
                         medico: payload.medico,
                         status: nextStatus,
+                        manualScheduled: true,
                         paymentStatus: nextPaymentStatus,
+                        opCount: payload.sendToChat ? p.opCount + 1 : p.opCount,
                         msgs: [
                           ...p.msgs,
                           {
@@ -2194,12 +2274,13 @@ export default function App() {
                 hora: payload.hora,
                 medico: payload.medico,
                 status: nextStatus,
+                nome: nextNome,
               });
               handleSignalPractice(isNew ? 'd1_1' : 'd1_2');
               showToast(
                 isNew
-                  ? `Nova consulta de ${crmPatient.nome} agendada para ${payload.dataBr} às ${payload.hora}.`
-                  : `Consulta de ${crmPatient.nome} reagendada para ${payload.dataBr} às ${payload.hora}.`
+                  ? `Nova consulta de ${nextNome} agendada para ${payload.dataBr} às ${payload.hora}.`
+                  : `Consulta de ${nextNome} reagendada para ${payload.dataBr} às ${payload.hora}.`
               );
             }}
             onChangeDoctor={(medico, sendToChat) => {
@@ -2210,6 +2291,7 @@ export default function App() {
                     : {
                         ...p,
                         medico,
+                        opCount: sendToChat ? p.opCount + 1 : p.opCount,
                         msgs: [
                           ...p.msgs,
                           {
@@ -2246,6 +2328,7 @@ export default function App() {
                     : {
                         ...p,
                         status: nextStatus,
+                        opCount: sendToChat && nextStatus === 'Confirmada' ? p.opCount + 1 : p.opCount,
                         msgs: [
                           ...p.msgs,
                           {
@@ -2273,6 +2356,29 @@ export default function App() {
               );
               handleSyncConsultationFromPatient(crmPatient.id, { status: nextStatus });
               showToast(`Status atualizado para ${nextStatus}.`);
+            }}
+            onChangePipelineStage={(pipeline, stage) => {
+              setPatients((prev) =>
+                prev.map((p) =>
+                  p.id !== crmPatient.id
+                    ? p
+                    : {
+                        ...p,
+                        dept: pipeline,
+                        crm: stage as PatientCase['crm'],
+                        msgs: [
+                          ...p.msgs,
+                          {
+                            id: `crm_stage_${Date.now()}`,
+                            from: 'evt',
+                            text: `Pipeline e etapa alterados para "${pipeline} · ${stage}"`,
+                            t: nowTime(),
+                            ts: Date.now(),
+                          },
+                        ],
+                      }
+                )
+              );
             }}
             onAddNote={(text, tipo = 'Nota') => {
               setPatients((prev) =>
@@ -2361,6 +2467,8 @@ export default function App() {
           handleSaveSimulationEval(evalRes);
           handleCaseEvaluated(evalRes.approved);
         }}
+        onResetSim={handleResetSim}
+        onClearSimEvaluations={handleClearSimEvaluations}
         onRefreshSync={refreshSharedContent}
         onGoView={handleSelectView}
       />

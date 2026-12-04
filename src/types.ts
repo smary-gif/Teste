@@ -103,6 +103,7 @@ export interface ChatMessage {
   d?: string;
   t: string;
   ts?: number;
+  seeded?: boolean;
 }
 
 export interface InternalNote {

@@ -87,6 +87,8 @@ interface AdminViewProps {
   simEvaluationsByPerson?: Record<string, SimulationCaseEval[]>;
   collaborators?: string[];
   adminTesterNames?: string[];
+  onResetSim?: () => void;
+  onClearSimEvaluations?: (personName: string) => void;
 }
 
 function buildInitialVideosMap(
@@ -138,6 +140,8 @@ export function AdminView({
   simEvaluationsByPerson = {},
   collaborators = [],
   adminTesterNames = [],
+  onResetSim,
+  onClearSimEvaluations,
 }: AdminViewProps) {
   const [tab, setTab] = useState<AdminTab>('geral');
   const [selectedPerfPerson, setSelectedPerfPerson] = useState<string>('');
@@ -1735,20 +1739,20 @@ export function AdminView({
               </div>
               <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
                 <span className="text-[11px] font-bold uppercase text-[var(--muted)] block">
-                  Tempo p/ finalizar
+                  Tempo médio de resposta
                 </span>
                 <strong className="font-display text-2xl text-[var(--ink)] tabular-nums inline-flex items-center gap-1.5">
                   <Clock className="h-5 w-5 text-[var(--accent)]" />
-                  {formatResponseTime(globalStats.avgResolutionSecAll)}
+                  {formatResponseTime(globalStats.avgResponseSecAll)}
                 </strong>
                 <span className="text-xs text-[var(--muted)] block mt-0.5">
-                  Resp. média: {formatResponseTime(globalStats.avgResponseSecAll)} · 5 casos:{' '}
-                  {formatResponseTime(globalStats.avgResolutionSecLast5)}
+                  Finalização: {formatResponseTime(globalStats.avgResolutionSecAll)} · 5 casos:{' '}
+                  {formatResponseTime(globalStats.avgResponseSecLast5)}
                 </span>
               </div>
               <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
                 <span className="text-[11px] font-bold uppercase text-[var(--muted)] block">
-                  Taxa de aprovação
+                  Casos solucionados
                 </span>
                 <strong className="font-display text-2xl text-[var(--ink)] tabular-nums">
                   {approvalPct !== null ? `${approvalPct}%` : '—'}
@@ -1763,12 +1767,22 @@ export function AdminView({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold">
-                    Levantamento por Colaboradora & Testes ADM (Média de 5 casos)
+                    Levantamento por Colaboradora & Testes ADM (Chats respondidos)
                   </h2>
                   <p className="text-xs text-[var(--muted)]">
-                    Notas levantadas diretamente nos simuladores ficam visíveis apenas para a Administração.
+                    Avalia somente chats respondidos nos simuladores (contexto, solução do caso e tempo de resposta), visível apenas para a Administração.
                   </p>
                 </div>
+                {onResetSim && (
+                  <button
+                    type="button"
+                    onClick={onResetSim}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--danger)] hover:border-[var(--danger)]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Resetar simulações
+                  </button>
+                )}
               </div>
 
               <div className="overflow-x-auto">
@@ -1780,8 +1794,8 @@ export function AdminView({
                       <th className="py-2 pr-3">Casos avaliados</th>
                       <th className="py-2 pr-3">Média de 5 casos</th>
                       <th className="py-2 pr-3">Média geral</th>
-                      <th className="py-2 pr-3">Tempo p/ finalizar</th>
-                      <th className="py-2 pr-3">Aprovação</th>
+                      <th className="py-2 pr-3">Tempo de resposta</th>
+                      <th className="py-2 pr-3">Solucionados</th>
                       <th className="py-2 text-right">Detalhes</th>
                     </tr>
                   </thead>
@@ -1819,9 +1833,9 @@ export function AdminView({
                             {r.stats.avgScoreAll !== null ? `${r.stats.avgScoreAll}%` : '—'}
                           </td>
                           <td className="py-2.5 pr-3 font-mono-num">
-                            {formatResponseTime(r.stats.avgResolutionSecAll)}{' '}
+                            {formatResponseTime(r.stats.avgResponseSecAll)}{' '}
                             <span className="text-[10px] text-[var(--muted)]">
-                              (resp: {formatResponseTime(r.stats.avgResponseSecAll)})
+                              (fim: {formatResponseTime(r.stats.avgResolutionSecAll)})
                             </span>
                           </td>
                           <td className="py-2.5 pr-3 font-mono-num">
@@ -1850,14 +1864,14 @@ export function AdminView({
                   Como os simulados estão sendo avaliados (100 pontos)
                 </h3>
                 <p className="text-xs text-[var(--muted)]">
-                  Cada atendimento avaliado no Roteiro Padrão gera uma nota de 0 a 100% (aprovação ≥ 75% com as perguntas respondidas) e calcula a média dos últimos 5 casos e o tempo para finalizar a conversa:
+                  Avalia apenas chats efetivamente respondidos pela equipe (aprovação ≥ 75% com as perguntas respondidas e o caso solucionado):
                 </p>
                 <div className="space-y-2 text-xs">
                   {[
-                    ['Respondeu o que o contato perguntou', '40 pts', 'Verifica se todas as dúvidas e regras solicitadas pelo paciente ou médico foram respondidas corretamente.'],
-                    ['Acolhimento e clareza sem jargão', '25 pts', 'Saudação empática, objetividade e nenhum vazamento de termos internos (pipeline, nota interna, /atalho).'],
-                    ['Finalização da conversa pela equipe', '15 pts', 'Última mensagem enviada pela equipe após responder todas as dúvidas e caso encerrado como Resolvido.'],
-                    ['Tempo para finalizar a conversa', '20 pts', 'Mede o tempo total do início até concluir a conversa e a agilidade média de resposta (≤ 2m30s = 20 pts; ≤ 5m = 17 pts).'],
+                    ['Respondeu o que foi perguntado', '35 pts', 'Analisa o contexto turno a turno para confirmar se todas as dúvidas e regras do paciente ou médico foram respondidas.'],
+                    ['Caso do paciente solucionado', '30 pts', 'Verifica se o problema foi resolvido no chat/CRM e concluído corretamente como Resolvido.'],
+                    ['Tempo de resposta', '20 pts', 'Mede o tempo médio de resposta às mensagens do contato (≤ 25s = 20 pts; ≤ 45s = 18 pts) e o tempo total até finalizar.'],
+                    ['Acolhimento e clareza sem jargão', '15 pts', 'Saudação empática, objetividade e nenhum vazamento de termos internos (pipeline, nota interna, /atalho).'],
                   ].map(([title, pts, desc]) => (
                     <div
                       key={title}
@@ -1874,15 +1888,26 @@ export function AdminView({
               </section>
 
               <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <h3 className="text-sm font-bold text-[var(--ink)]">
                     Histórico avaliado · {activeInspection?.name || 'Selecione'}
                   </h3>
-                  {activeInspection && activeInspection.stats.avgScoreLast5 !== null && (
-                    <StatusBadge tone={activeInspection.stats.avgScoreLast5 >= 75 ? 'ok' : 'warn'}>
-                      Média 5 casos: {activeInspection.stats.avgScoreLast5}%
-                    </StatusBadge>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {activeInspection && activeInspection.stats.avgScoreLast5 !== null && (
+                      <StatusBadge tone={activeInspection.stats.avgScoreLast5 >= 75 ? 'ok' : 'warn'}>
+                        Média 5 casos: {activeInspection.stats.avgScoreLast5}%
+                      </StatusBadge>
+                    )}
+                    {onClearSimEvaluations && activeInspection && activeInspection.evals.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onClearSimEvaluations(activeInspection.name)}
+                        className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--danger)]"
+                      >
+                        Limpar notas
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {!activeInspection || activeInspection.evals.length === 0 ? (
