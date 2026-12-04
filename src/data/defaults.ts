@@ -3054,27 +3054,54 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
         if (d.key === 'confirmacao' && i === 6) hora = '17:00';
       }
 
-      const inferredTipo = normalizeConsultationTipo(
-        /novo lead|primeira consulta|primeira vez/i.test(`${sc.tipo || ''} ${sc.desc}`)
-          ? 'Primeira consulta'
-          : /recorrente|retorno|recorrência/i.test(`${sc.tipo || ''} ${sc.desc}`)
-            ? 'Recorrência'
-            : TIPOS_CONSULTA[k % TIPOS_CONSULTA.length],
-        k
+      const isAgendamentoLead = d.key === 'agendamento';
+      const isReturnScenario = /recorrente|retorno|recorr[eê]ncia|mesma m[eé]dic/i.test(
+        `${sc.tipo || ''} ${sc.desc || ''} ${sc.first || ''}`
       );
+      const inferredTipo = isAgendamentoLead
+        ? normalizeConsultationTipo(
+            isReturnScenario ? 'Recorrência' : 'Primeira consulta',
+            k
+          )
+        : normalizeConsultationTipo(
+            /novo lead|primeira consulta|primeira vez/i.test(`${sc.tipo || ''} ${sc.desc}`)
+              ? 'Primeira consulta'
+              : /recorrente|retorno|recorrência/i.test(`${sc.tipo || ''} ${sc.desc}`)
+                ? 'Recorrência'
+                : TIPOS_CONSULTA[k % TIPOS_CONSULTA.length],
+            k
+          );
 
       const isMissedReag =
         d.key === 'reagendamento' && (i === 4 || i === 5 || i === 6 || i === 7 || i === 8);
       const rawStatus =
-        d.key === 'agendamento'
+        isAgendamentoLead
           ? 'Aguardando agendamento'
           : isMissedReag
             ? 'Não realizada'
             : 'Pendente';
       const initialStatus =
-        d.key === 'agendamento'
+        isAgendamentoLead
           ? rawStatus
           : resolveEffectiveConsultationStatus(rawStatus, dataStr, hora);
+
+      const initialHist =
+        isAgendamentoLead && !sc.entrega
+          ? isReturnScenario
+            ? {
+                consultas: [
+                  {
+                    num: `#${280100 + k * 3}`,
+                    data: `${pad(3 + (k % 18))}/${pad((k % 9) + 1)}/2026`,
+                    tipo: 'Primeira consulta',
+                    medico: b.medico,
+                    obs: 'Consulta anterior concluída e registrada em prontuário.',
+                  },
+                ],
+                entregas: [],
+              }
+            : { consultas: [], entregas: [] }
+          : makeHistory(k, sc.entrega);
 
       const p: PatientCase = {
         ...b,
@@ -3082,14 +3109,18 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
         key: d.key,
         dept: d.key === 'solicitacoes' ? 'Chat geral' : d.nome,
         k,
-        hora: d.key === 'agendamento' ? 'Sem agendamento' : hora,
-        data: d.key === 'agendamento' ? 'Aguardando agendamento' : dataStr,
+        hora: isAgendamentoLead ? 'Sem agendamento' : hora,
+        data: isAgendamentoLead ? 'Aguardando agendamento' : dataStr,
         tipo: inferredTipo,
         origem: sc.origem || 'WhatsApp',
         nivel: sc.nivel || 'Trainee',
         critico: Boolean(sc.critico),
         status: initialStatus,
-        crm: sc.crm || (isMissedReag ? 'Faltou' : null),
+        paymentStatus: isAgendamentoLead ? 'Paga' : undefined,
+        pipeline: 'Consulta Médica',
+        crm: isAgendamentoLead
+          ? 'Aguardando Agendamento'
+          : sc.crm || (isMissedReag ? 'Faltou' : null),
         atend: 'Em Atendimento',
         fase: 'agendado',
         ev: 0,
@@ -3099,7 +3130,7 @@ export function generatePatients(cfg: PortalConfig): PatientCase[] {
         opCount: 0,
         typing: false,
         unread: false,
-        hist: makeHistory(k, sc.entrega),
+        hist: initialHist,
         medMsgs: [],
       };
 

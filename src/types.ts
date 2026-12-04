@@ -23,7 +23,7 @@ export type AtendStatus =
   | 'Em Atendimento';
 
 export type AtendTabKey = 'abertos' | 'aguardando' | 'finalizados';
-export type CrmStatus = 'Aguardando' | 'Em andamento' | 'Faltou';
+export type CrmStatus = string;
 export type SolStatus = 'pendente' | 'intervencao' | 'medico' | 'atraso' | 'concluido';
 export type ConfirmPhase = 'agendado' | 'confirmacao' | 'pre' | 'acesso';
 
@@ -182,6 +182,7 @@ export interface PatientCase {
   status: string;
   manualScheduled?: boolean;
   paymentStatus?: 'Gratuita' | 'Paga';
+  pipeline?: string;
   crm: CrmStatus | null;
   atend: AtendStatus;
   fase: ConfirmPhase;

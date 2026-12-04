@@ -37,6 +37,32 @@ export function getCollaboratorOpMessages(msgs: ChatMessage[]): ChatMessage[] {
   return msgs.filter(isCollaboratorOpMessage);
 }
 
+export function isPhantomSeededEvaluation(ev: SimulationCaseEval): boolean {
+  if (!ev) return true;
+  const hasTimedResponse =
+    (typeof ev.avgResponseSec === 'number' && ev.avgResponseSec > 0) ||
+    (Array.isArray(ev.responseTimesSec) && ev.responseTimesSec.length > 0) ||
+    (typeof ev.resolutionTimeSec === 'number' && ev.resolutionTimeSec > 0);
+  if (hasTimedResponse) return false;
+  const oldRubricMax = Array.isArray(ev.criteria)
+    ? ev.criteria.some((c) => c.max === 40 || c.max === 25)
+    : false;
+  const hasDashRespHint = Array.isArray(ev.improvements)
+    ? ev.improvements.some((imp) => imp.includes('resp. média: —'))
+    : false;
+  return Boolean(
+    !ev.approved &&
+      (ev.notesCount || 0) === 0 &&
+      (oldRubricMax || hasDashRespHint)
+  );
+}
+
+export function filterValidEvaluations(
+  records: SimulationCaseEval[] = []
+): SimulationCaseEval[] {
+  return records.filter((ev) => !isPhantomSeededEvaluation(ev));
+}
+
 export function computeCaseResponseMetrics(
   msgs: ChatMessage[],
   isClosed = false

@@ -81,7 +81,8 @@ import type {
   SolStatus,
   TraineeProgressStore,
 } from './types';
-import { getCollaboratorOpMessages } from './utils/evaluation';
+import { syncPatientRecordWithCrm } from './utils/crmPipeline';
+import { filterValidEvaluations, getCollaboratorOpMessages } from './utils/evaluation';
 import { ATEND_TAB, deptKey, nowTime } from './utils/helpers';
 
 function mergeRespondedCaseLists(
@@ -111,17 +112,18 @@ function overlaySavedPatients(
   basePatients: PatientCase[],
   savedForPerson: PatientCase[] = []
 ): PatientCase[] {
-  if (!savedForPerson.length) return basePatients;
+  if (!savedForPerson.length) return basePatients.map(syncPatientRecordWithCrm);
   const savedById = new Map(savedForPerson.map((p) => [p.id, p]));
   const seen = new Set<string>();
   const merged = basePatients.map((p) => {
     const saved = savedById.get(p.id);
     seen.add(p.id);
-    return saved && getCollaboratorOpMessages(saved.msgs).length > 0 ? saved : p;
+    const chosen = saved && getCollaboratorOpMessages(saved.msgs).length > 0 ? saved : p;
+    return syncPatientRecordWithCrm(chosen);
   });
-  const extras = savedForPerson.filter(
-    (p) => !seen.has(p.id) && getCollaboratorOpMessages(p.msgs).length > 0
-  );
+  const extras = savedForPerson
+    .filter((p) => !seen.has(p.id) && getCollaboratorOpMessages(p.msgs).length > 0)
+    .map(syncPatientRecordWithCrm);
   return extras.length ? [...extras, ...merged] : merged;
 }
 
@@ -140,6 +142,22 @@ function saveStorage<T>(key: string, value: T) {
   } catch {
     // ignore storage quota errors
   }
+}
+
+function normalizeTeamSubsectorsMap(
+  raw?: Record<string, string>
+): Record<string, string> {
+  if (!raw) return {};
+  const out: Record<string, string> = {};
+  Object.entries(raw).forEach(([k, v]) => {
+    const cleanVal = String(v || '').trim();
+    const canon = canonicalPersonKey(k);
+    if (!canon || !cleanVal) return;
+    if (k === canon || !out[canon]) {
+      out[canon] = cleanVal;
+    }
+  });
+  return out;
 }
 
 const SOL_LABEL: Record<SolStatus, string> = {
@@ -205,6 +223,8 @@ export default function App() {
       templates: { ...DEFAULT_CONFIG.templates, ...(saved.templates || {}) },
     };
   });
+  const cfgRef = useRef<PortalConfig>(cfg);
+  cfgRef.current = cfg;
 
   const [customCollaborators, setCustomCollaborators] = useState<string[]>(() =>
     loadStorage<string[]>('ct_custom_collabs_v1', []).filter(
@@ -328,7 +348,7 @@ export default function App() {
     loadStorage<AiVoiceProfile | null>('ct_ai_voice_profile_v1', null)
   );
   const [teamSubsectors, setTeamSubsectors] = useState<Record<string, string>>(() =>
-    loadStorage<Record<string, string>>('ct_team_subs_v1', {})
+    normalizeTeamSubsectorsMap(loadStorage<Record<string, string>>('ct_team_subs_v1', {}))
   );
   const [mentorsByPerson, setMentorsByPerson] = useState<Record<string, string>>(() =>
     loadStorage<Record<string, string>>('ct_apad_mentors_v1', {})
@@ -347,7 +367,14 @@ export default function App() {
   >(() => loadStorage<Record<string, 'unlocked' | 'locked'>>('ct_rec_sim_locks_v1', {}));
   const [simEvaluationsByPerson, setSimEvaluationsByPerson] = useState<
     Record<string, SimulationCaseEval[]>
-  >(() => loadStorage<Record<string, SimulationCaseEval[]>>('ct_sim_evals_v1', {}));
+  >(() => {
+    const raw = loadStorage<Record<string, SimulationCaseEval[]>>('ct_sim_evals_v1', {});
+    const cleaned: Record<string, SimulationCaseEval[]> = {};
+    Object.entries(raw || {}).forEach(([person, list]) => {
+      if (Array.isArray(list)) cleaned[person] = filterValidEvaluations(list);
+    });
+    return cleaned;
+  });
 
   const handleUpdateVoiceProfile = useCallback((next: AiVoiceProfile | null) => {
     setVoiceProfile(next);
@@ -532,62 +559,65 @@ export default function App() {
       .catch(() => setAiConfigured(false));
   }, []);
 
-  const applyRemotePortalData = useCallback((data: Partial<SharedPortalContent>) => {
-    if (data.cfg) {
-      const remoteCfg = data.cfg;
-      const remoteOrdem = Array.isArray(remoteCfg.treinoOrdem)
-        ? remoteCfg.treinoOrdem.filter((n) => !isAdminCollaboratorName(n))
-        : null;
-      const keepRemoteSubsetores =
-        remoteCfg.subsetoresVersion === OFFICIAL_SUBSETORES_VERSION &&
-        Array.isArray(remoteCfg.subsetores) &&
-        remoteCfg.subsetores.length > 0;
-      setCfg((prev) => {
-        const mergedFilters =
-          Array.isArray(remoteCfg.filtroDepartamentos) && remoteCfg.filtroDepartamentos.length
-            ? remoteCfg.filtroDepartamentos.slice()
-            : prev.filtroDepartamentos.slice();
-        if (!mergedFilters.includes('Reciclagem · Casos Difíceis')) {
-          mergedFilters.push('Reciclagem · Casos Difíceis');
-        }
-        const remoteRules = Array.isArray(remoteCfg.roteiroCustom)
-          ? remoteCfg.roteiroCustom
+  const applyRemotePortalData = useCallback(
+    (data: Partial<SharedPortalContent>, options?: { authoritative?: boolean }) => {
+      const isAuthoritative = Boolean(options?.authoritative);
+      if (data.cfg) {
+        const remoteCfg = data.cfg;
+        const remoteOrdem = Array.isArray(remoteCfg.treinoOrdem)
+          ? remoteCfg.treinoOrdem.filter((n) => !isAdminCollaboratorName(n))
           : null;
-        const defaultRulesById = new Map(
-          (DEFAULT_CONFIG.roteiroCustom || []).map((r) => [r.id, r])
-        );
-        const mergedRemoteRoteiro = !remoteRules
-          ? DEFAULT_CONFIG.roteiroCustom
-          : [
-              ...(DEFAULT_CONFIG.roteiroCustom || []),
-              ...remoteRules.filter((r) => !defaultRulesById.has(r.id)),
-            ];
-        const remoteEncaminhar = Array.isArray(remoteCfg.encaminharDepartamentos)
-          ? remoteCfg.encaminharDepartamentos
-          : [];
-        const upgradedRemoteEncaminhar =
-          remoteEncaminhar.length >= 20
-            ? remoteEncaminhar
-            : DEFAULT_CONFIG.encaminharDepartamentos.slice();
-        const nextCfg: PortalConfig = {
-          ...prev,
-          ...remoteCfg,
-          filtroDepartamentos: mergedFilters,
-          encaminharDepartamentos: upgradedRemoteEncaminhar,
-          roteiroCustom: mergedRemoteRoteiro,
-          subsetores: keepRemoteSubsetores ? remoteCfg.subsetores : DEFAULT_CONFIG.subsetores,
-          subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
-          treinoOrdem: remoteOrdem && remoteOrdem.length ? remoteOrdem : prev.treinoOrdem,
-          templates: { ...prev.templates, ...(remoteCfg.templates || {}) },
-        };
-        saveStorage('ct_cfg_v1', nextCfg);
-        return nextCfg;
-      });
-    }
-    if (data.teamSubsectors) {
-      setTeamSubsectors(data.teamSubsectors);
-      saveStorage('ct_team_subs_v1', data.teamSubsectors);
-    }
+        const keepRemoteSubsetores =
+          remoteCfg.subsetoresVersion === OFFICIAL_SUBSETORES_VERSION &&
+          Array.isArray(remoteCfg.subsetores) &&
+          remoteCfg.subsetores.length > 0;
+        setCfg((prev) => {
+          const mergedFilters =
+            Array.isArray(remoteCfg.filtroDepartamentos) && remoteCfg.filtroDepartamentos.length
+              ? remoteCfg.filtroDepartamentos.slice()
+              : prev.filtroDepartamentos.slice();
+          if (!mergedFilters.includes('Reciclagem · Casos Difíceis')) {
+            mergedFilters.push('Reciclagem · Casos Difíceis');
+          }
+          const remoteRules = Array.isArray(remoteCfg.roteiroCustom)
+            ? remoteCfg.roteiroCustom
+            : null;
+          const defaultRulesById = new Map(
+            (DEFAULT_CONFIG.roteiroCustom || []).map((r) => [r.id, r])
+          );
+          const mergedRemoteRoteiro = !remoteRules
+            ? DEFAULT_CONFIG.roteiroCustom
+            : [
+                ...(DEFAULT_CONFIG.roteiroCustom || []),
+                ...remoteRules.filter((r) => !defaultRulesById.has(r.id)),
+              ];
+          const remoteEncaminhar = Array.isArray(remoteCfg.encaminharDepartamentos)
+            ? remoteCfg.encaminharDepartamentos
+            : [];
+          const upgradedRemoteEncaminhar =
+            remoteEncaminhar.length >= 20
+              ? remoteEncaminhar
+              : DEFAULT_CONFIG.encaminharDepartamentos.slice();
+          const nextCfg: PortalConfig = {
+            ...prev,
+            ...remoteCfg,
+            filtroDepartamentos: mergedFilters,
+            encaminharDepartamentos: upgradedRemoteEncaminhar,
+            roteiroCustom: mergedRemoteRoteiro,
+            subsetores: keepRemoteSubsetores ? remoteCfg.subsetores : DEFAULT_CONFIG.subsetores,
+            subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
+            treinoOrdem: remoteOrdem && remoteOrdem.length ? remoteOrdem : prev.treinoOrdem,
+            templates: { ...prev.templates, ...(remoteCfg.templates || {}) },
+          };
+          saveStorage('ct_cfg_v1', nextCfg);
+          return nextCfg;
+        });
+      }
+      if (data.teamSubsectors) {
+        const normalizedSubs = normalizeTeamSubsectorsMap(data.teamSubsectors);
+        setTeamSubsectors(normalizedSubs);
+        saveStorage('ct_team_subs_v1', normalizedSubs);
+      }
     if (data.videoOverrides) {
       const freshOverrides: Record<string, EditableVideoScript> = {};
       Object.entries(data.videoOverrides).forEach(([k, v]) => {
@@ -692,20 +722,34 @@ export default function App() {
         Object.entries(data.simRespondedCasesByPerson || {}).forEach(([person, remoteList]) => {
           if (!Array.isArray(remoteList)) return;
           next[person] =
-            remoteList.length === 0
-              ? []
+            isAuthoritative || remoteList.length === 0
+              ? remoteList
               : mergeRespondedCaseLists(prev[person] || [], remoteList);
         });
         saveStorage('ct_sim_chats_by_person_v1', next);
         return next;
       });
-      if (
-        !remoteChatsHydratedRef.current &&
-        Array.isArray(remoteForCurTester) &&
-        remoteForCurTester.length > 0
-      ) {
-        remoteChatsHydratedRef.current = true;
-        setPatients((prev) => overlaySavedPatients(prev, remoteForCurTester));
+      if (Array.isArray(remoteForCurTester)) {
+        if (isAuthoritative) {
+          remoteChatsHydratedRef.current = true;
+          const sig = `${curTester}::${remoteForCurTester
+            .map(
+              (p) =>
+                `${p.id}:${p.msgs.length}:${p.notas.length}:${p.atend}:${p.status}:${p.crm || ''}:${p.dept}`
+            )
+            .join('|')}`;
+          lastSavedSimSigRef.current = sig;
+          setPatients((prev) => {
+            if (remoteForCurTester.length === 0) {
+              const hasLocalResponded = prev.some((p) => getCollaboratorOpMessages(p.msgs).length > 0);
+              return hasLocalResponded ? generatePatients(cfgRef.current) : prev;
+            }
+            return overlaySavedPatients(prev, remoteForCurTester);
+          });
+        } else if (!remoteChatsHydratedRef.current && remoteForCurTester.length > 0) {
+          remoteChatsHydratedRef.current = true;
+          setPatients((prev) => overlaySavedPatients(prev, remoteForCurTester));
+        }
       }
     }
     if (data.simEvaluationsByPerson) {
@@ -713,14 +757,15 @@ export default function App() {
         const next = { ...prev };
         Object.entries(data.simEvaluationsByPerson || {}).forEach(([person, remoteList]) => {
           if (!Array.isArray(remoteList)) return;
-          if (remoteList.length === 0) {
-            next[person] = [];
+          const cleanRemote = filterValidEvaluations(remoteList);
+          if (isAuthoritative || cleanRemote.length === 0) {
+            next[person] = cleanRemote;
             return;
           }
-          const localList = prev[person] || [];
+          const localList = filterValidEvaluations(prev[person] || []);
           const seen = new Set(localList.map((e) => e.id));
           const merged = [...localList];
-          remoteList.forEach((item) => {
+          cleanRemote.forEach((item) => {
             if (item && !seen.has(item.id)) {
               seen.add(item.id);
               merged.push(item);
@@ -753,17 +798,20 @@ export default function App() {
 
   const applyFirestoreSettings = useCallback(
     (settings: Partial<FirestorePortalSettingsDoc>) => {
-      applyRemotePortalData({
-        cfg: settings.cfg,
-        videoOverrides: settings.videoOverrides,
-        sceneAudioUrls: settings.sceneAudioUrls,
-        sharedVoiceProfile: settings.sharedVoiceProfile,
-        teamSubsectors: settings.teamSubsectors,
-        opsAccessOverrides: settings.opsAccessOverrides,
-        reciclagemAccessOverrides: settings.reciclagemAccessOverrides,
-        recSimAccessOverrides: settings.recSimAccessOverrides,
-        customCollaborators: settings.customCollaborators,
-      });
+      applyRemotePortalData(
+        {
+          cfg: settings.cfg,
+          videoOverrides: settings.videoOverrides,
+          sceneAudioUrls: settings.sceneAudioUrls,
+          sharedVoiceProfile: settings.sharedVoiceProfile,
+          teamSubsectors: settings.teamSubsectors,
+          opsAccessOverrides: settings.opsAccessOverrides,
+          reciclagemAccessOverrides: settings.reciclagemAccessOverrides,
+          recSimAccessOverrides: settings.recSimAccessOverrides,
+          customCollaborators: settings.customCollaborators,
+        },
+        { authoritative: true }
+      );
     },
     [applyRemotePortalData]
   );
@@ -801,29 +849,32 @@ export default function App() {
           chatsPatch[displayKey] = docItem.mentorshipChats;
         }
         if (Array.isArray(docItem.simEvaluations)) {
-          evalsPatch[displayKey] = docItem.simEvaluations;
+          evalsPatch[displayKey] = filterValidEvaluations(docItem.simEvaluations);
         }
         if (Array.isArray(docItem.simRespondedCases)) {
           casesPatch[displayKey] = docItem.simRespondedCases;
         }
       });
 
-      applyRemotePortalData({
-        ...(discoveredCollabs.length ? { customCollaborators: discoveredCollabs } : {}),
-        ...(Object.keys(traineePatch).length ? { traineeByPerson: traineePatch } : {}),
-        ...(Object.keys(reciclagemPatch).length ? { reciclagemByPerson: reciclagemPatch } : {}),
-        ...(Object.keys(trilhaPatch).length ? { trilhaData: trilhaPatch } : {}),
-        ...(Object.keys(cronoPatch).length ? { cronoRecords: cronoPatch } : {}),
-        ...(Object.keys(mentorsPatch).length ? { mentorsByPerson: mentorsPatch } : {}),
-        ...(Object.keys(commentsPatch).length ? { mentorshipComments: commentsPatch } : {}),
-        ...(Object.keys(chatsPatch).length ? { mentorshipChats: chatsPatch } : {}),
-        ...(Object.keys(evalsPatch).length ? { simEvaluationsByPerson: evalsPatch } : {}),
-        ...(Object.keys(casesPatch).length ? { simRespondedCasesByPerson: casesPatch } : {}),
-      });
+      applyRemotePortalData(
+        {
+          ...(discoveredCollabs.length ? { customCollaborators: discoveredCollabs } : {}),
+          ...(Object.keys(traineePatch).length ? { traineeByPerson: traineePatch } : {}),
+          ...(Object.keys(reciclagemPatch).length ? { reciclagemByPerson: reciclagemPatch } : {}),
+          ...(Object.keys(trilhaPatch).length ? { trilhaData: trilhaPatch } : {}),
+          ...(Object.keys(cronoPatch).length ? { cronoRecords: cronoPatch } : {}),
+          ...(Object.keys(mentorsPatch).length ? { mentorsByPerson: mentorsPatch } : {}),
+          ...(Object.keys(commentsPatch).length ? { mentorshipComments: commentsPatch } : {}),
+          ...(Object.keys(chatsPatch).length ? { mentorshipChats: chatsPatch } : {}),
+          ...(Object.keys(evalsPatch).length ? { simEvaluationsByPerson: evalsPatch } : {}),
+          ...(Object.keys(casesPatch).length ? { simRespondedCasesByPerson: casesPatch } : {}),
+        },
+        { authoritative: true }
+      );
 
       if (Object.keys(subsectorsPatch).length) {
         setTeamSubsectors((prev) => {
-          const next = { ...prev, ...subsectorsPatch };
+          const next = normalizeTeamSubsectorsMap({ ...prev, ...subsectorsPatch });
           saveStorage('ct_team_subs_v1', next);
           return next;
         });
@@ -833,6 +884,17 @@ export default function App() {
   );
 
   const refreshSharedContent = useCallback(async () => {
+    if (isSignedInVerifiedUser()) {
+      try {
+        const { settings, records } = await fetchAllFirestoreSnapshot(hasVerifiedAdminRef.current);
+        if (settings) applyFirestoreSettings(settings);
+        if (records.length) applyFirestoreCollaboratorDocs(records);
+        return;
+      } catch {
+        // fallback below if Firestore read fails
+      }
+    }
+
     try {
       const r = await fetch('/api/shared/content');
       if (r.ok) {
@@ -841,16 +903,6 @@ export default function App() {
       }
     } catch {
       // ignore offline refresh errors
-    }
-
-    if (isSignedInVerifiedUser()) {
-      try {
-        const { settings, records } = await fetchAllFirestoreSnapshot(hasVerifiedAdminRef.current);
-        if (settings) applyFirestoreSettings(settings);
-        if (records.length) applyFirestoreCollaboratorDocs(records);
-      } catch {
-        // structured error handled inside fetchAllFirestoreSnapshot
-      }
     }
   }, [applyFirestoreCollaboratorDocs, applyFirestoreSettings, applyRemotePortalData]);
 
@@ -1840,10 +1892,12 @@ export default function App() {
         row.status === 'Aguardando agendamento' || row.id.startsWith('pipe_aguard_');
       const statusLower = row.status.toLowerCase();
       const crmStatus: PatientCase['crm'] = isPipelineUnscheduled
-        ? 'Aguardando'
+        ? 'Aguardando Agendamento'
         : statusLower.includes('não realizada')
-          ? 'Faltou'
-          : 'Em andamento';
+          ? 'Consulta Não Aconteceu'
+          : statusLower.includes('aguardando')
+            ? 'Aguardando Consulta'
+            : 'Consulta Realizada';
 
       const fallbackDoctor = row.medico || MEDS[numSeed % MEDS.length];
       const synthesized: PatientCase = {
@@ -1865,6 +1919,8 @@ export default function App() {
         nivel: 'Trainee',
         critico: false,
         status: isPipelineUnscheduled ? 'Aguardando agendamento' : row.status,
+        paymentStatus: isPipelineUnscheduled ? 'Paga' : undefined,
+        pipeline: 'Consulta Médica',
         crm: crmStatus,
         atend: isPipelineUnscheduled ? 'Aberto Pelo Clico' : 'Em Atendimento',
         fase: isPipelineUnscheduled ? 'agendado' : 'confirmacao',
@@ -2091,12 +2147,16 @@ export default function App() {
 
   const handleChangeMemberSubsector = useCallback(
     (memberName: string, nextSubsector: string) => {
+      const canonKey = canonicalPersonKey(memberName);
       setTeamSubsectors((prev) => {
-        const updated = { ...prev, [memberName]: nextSubsector };
+        const updated = normalizeTeamSubsectorsMap({ ...prev, [canonKey]: nextSubsector });
         saveStorage('ct_team_subs_v1', updated);
         void persistSharedContent({ teamSubsectors: updated });
         return updated;
       });
+      if (isSignedInVerifiedUser() && hasVerifiedAdminRef.current) {
+        void saveCollaboratorRecordToFirestore(memberName, { subsector: nextSubsector }, true);
+      }
     },
     [persistSharedContent]
   );
@@ -2633,9 +2693,15 @@ export default function App() {
               onSaveConfig={handleUpdateConfig}
               teamSubsectors={teamSubsectors}
               onUpdateTeamSubsectors={(next) => {
-                setTeamSubsectors(next);
-                saveStorage('ct_team_subs_v1', next);
-                void persistSharedContent({ teamSubsectors: next });
+                const normalized = normalizeTeamSubsectorsMap(next);
+                setTeamSubsectors(normalized);
+                saveStorage('ct_team_subs_v1', normalized);
+                void persistSharedContent({ teamSubsectors: normalized });
+                if (isSignedInVerifiedUser() && hasVerifiedAdminRef.current) {
+                  Object.entries(normalized).forEach(([personKey, sub]) => {
+                    void saveCollaboratorRecordToFirestore(personKey, { subsector: sub }, true);
+                  });
+                }
               }}
               videoOverrides={videoOverrides}
               sharedSceneAudios={sharedSceneAudios}
@@ -2706,6 +2772,7 @@ export default function App() {
         if (!crmPatient) return null;
         return (
           <NegotiationModal
+            key={crmPatient.id}
             patient={crmPatient}
             onClose={() => setCrmNegPatientId(null)}
             onToast={showToast}
@@ -2873,7 +2940,7 @@ export default function App() {
                     ? p
                     : {
                         ...p,
-                        dept: pipeline,
+                        pipeline,
                         crm: stage as PatientCase['crm'],
                         msgs: [
                           ...p.msgs,

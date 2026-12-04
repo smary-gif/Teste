@@ -36,7 +36,11 @@ import type {
   RoteiroRule,
   SimulationCaseEval,
 } from '../types';
-import { computeSimPerformanceStats, formatResponseTime } from '../utils/evaluation';
+import {
+  computeSimPerformanceStats,
+  filterValidEvaluations,
+  formatResponseTime,
+} from '../utils/evaluation';
 import { cloneData } from '../utils/helpers';
 import { StatusBadge } from './StatusBadge';
 import { VoiceConfigPanel } from './VoiceConfigPanel';
@@ -704,7 +708,9 @@ export function AdminView({
             </div>
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {EQUIPE.map((member) => {
-                const currentSub = subsectorsDraft[member.nome] || member.subsetor;
+                const canonKey = canonicalPersonKey(member.nome);
+                const currentSub =
+                  subsectorsDraft[canonKey] || subsectorsDraft[member.nome] || member.subsetor;
                 return (
                   <div
                     key={member.nome}
@@ -719,10 +725,13 @@ export function AdminView({
                     <select
                       value={currentSub}
                       onChange={(e) => {
-                        setSubsectorsDraft((prev) => ({
-                          ...prev,
-                          [member.nome]: e.target.value,
-                        }));
+                        const nextVal = e.target.value;
+                        setSubsectorsDraft((prev) => {
+                          const next = { ...prev };
+                          delete next[member.nome];
+                          next[canonKey] = nextVal;
+                          return next;
+                        });
                         setDirty(true);
                       }}
                       className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold max-w-[155px]"
@@ -1689,7 +1698,7 @@ export function AdminView({
         ).filter(Boolean);
 
         const rows = personKeys.map((name) => {
-          const evals = simEvaluationsByPerson[name] || [];
+          const evals = filterValidEvaluations(simEvaluationsByPerson[name] || []);
           const stats = computeSimPerformanceStats(evals);
           const isAdmTester = adminTesterNames.includes(name);
           const cKey = canonicalPersonKey(name);
@@ -1702,7 +1711,7 @@ export function AdminView({
           return { name, isAdmTester, subsector, evals, stats };
         });
 
-        const allEvals = Object.values(simEvaluationsByPerson).flat();
+        const allEvals = filterValidEvaluations(Object.values(simEvaluationsByPerson).flat());
         const globalStats = computeSimPerformanceStats(allEvals);
         const approvalPct = globalStats.totalEvaluated
           ? Math.round((globalStats.approvedCount / globalStats.totalEvaluated) * 100)

@@ -42,6 +42,7 @@ import type {
 import {
   computeSimPerformanceStats,
   evaluateSimulationCase,
+  filterValidEvaluations,
   formatResponseTime,
   getCollaboratorOpMessages,
 } from '../utils/evaluation';
@@ -252,7 +253,7 @@ export function AdminMonitorModal({
   const selectedLock = getTraineeLockStatus(selectedName);
   const selectedRecUnlocked = isReciclagemUnlockedFor(selectedName);
   const selectedSub = getSubsector(selectedName);
-  const selectedSimEvals = simEvaluationsByPerson[selectedName] || [];
+  const selectedSimEvals = filterValidEvaluations(simEvaluationsByPerson[selectedName] || []);
   const selectedSimStats = computeSimPerformanceStats(selectedSimEvals);
 
   const cronoEntries = selectedCrono ? Object.entries(selectedCrono.subs || {}) : [];
@@ -271,7 +272,7 @@ export function AdminMonitorModal({
     Object.values(tr?.quiz || {}).forEach((q) => {
       if (typeof q === 'number') vals.push(q);
     });
-    const simList = simEvaluationsByPerson[name] || [];
+    const simList = filterValidEvaluations(simEvaluationsByPerson[name] || []);
     simList.slice(-5).forEach((ev) => vals.push(ev.score));
     const avg = vals.length
       ? Math.round(vals.reduce((acc, n) => acc + n, 0) / vals.length)
@@ -392,7 +393,9 @@ export function AdminMonitorModal({
                 const lockInfo = getTraineeLockStatus(name);
                 const recUnlocked = isReciclagemUnlockedFor(name);
                 const { avg } = getAllGrades(name);
-                const simStats = computeSimPerformanceStats(simEvaluationsByPerson[name] || []);
+                const simStats = computeSimPerformanceStats(
+                  filterValidEvaluations(simEvaluationsByPerson[name] || [])
+                );
 
                 return (
                   <button
@@ -471,7 +474,7 @@ export function AdminMonitorModal({
                   {filteredAdmins.map((admName) => {
                     const isSel = admName === selectedName;
                     const simStats = computeSimPerformanceStats(
-                      simEvaluationsByPerson[admName] || []
+                      filterValidEvaluations(simEvaluationsByPerson[admName] || [])
                     );
                     return (
                       <button

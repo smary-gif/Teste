@@ -1107,6 +1107,7 @@ export function QuickSimulatorDrawer({
 
       {negOpen && selected && (
         <NegotiationModal
+          key={selected.id}
           patient={selected}
           onClose={() => setNegOpen(false)}
           onToast={onToast}
@@ -1117,7 +1118,7 @@ export function QuickSimulatorDrawer({
           onChangePipelineStage={(pipeline, stage) => {
             updatePatient(selected.id, (p) => ({
               ...p,
-              dept: pipeline,
+              pipeline,
               crm: stage as PatientCase['crm'],
               msgs: [
                 ...p.msgs,

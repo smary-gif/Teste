@@ -1,0 +1,166 @@
+{
+  "traineeByPerson": {
+    "Stephanye (Smary)": {
+      "prac": {},
+      "best": {},
+      "tries": {},
+      "date": {},
+      "simSignals": {},
+      "aiCasesEvaluated": 7,
+      "aiCasesApproved": 5
+    },
+    "Greicy": {
+      "prac": {
+        "d1_1": true,
+        "d1_0": true
+      },
+      "best": {},
+      "tries": {},
+      "date": {},
+      "simSignals": {
+        "d1_1": true,
+        "d1_0": true
+      },
+      "aiCasesEvaluated": 0,
+      "aiCasesApproved": 0
+    }
+  },
+  "updatedAt": 1796386633500,
+  "simEvaluationsByPerson": {
+    "Stephanye (Smary)": [
+      {
+        "id": "eval_consult_pipe_aguard_0_1796384466529",
+        "caseId": "consult_pipe_aguard_0",
+        "patientName": "Gabriel",
+        "dept": "Agendamento",
+        "deptKey": "agendamento",
+        "testerName": "Stephanye (Smary)",
+        "evaluatedBy": "Stephanye (Smary)",
+        "evaluatedAt": 1796384466529,
+        "score": 95,
+        "approved": true,
+        "avgResponseSec": 65,
+        "resolutionTimeSec": 197,
+        "responseTimesSec": [
+          16,
+          51,
+          128
+        ],
+        "turnsCount": 4,
+        "notesCount": 1,
+        "atendStatus": "Resolvido",
+        "criteria": [
+          {
+            "key": "perguntas_respondidas",
+            "label": "Respondeu o que foi perguntado",
+            "earned": 35,
+            "max": 35,
+            "passed": true,
+            "detail": "Todas as perguntas do contexto foram respondidas (1/1)."
+          },
+          {
+            "key": "caso_solucionado",
+            "label": "Caso do paciente solucionado",
+            "earned": 30,
+            "max": 30,
+            "passed": true,
+            "detail": "Caso respondido, solucionado e encerrado corretamente como Resolvido."
+          },
+          {
+            "key": "tempo_resposta",
+            "label": "Tempo de resposta",
+            "earned": 15,
+            "max": 20,
+            "passed": true,
+            "detail": "Bom tempo de resposta (1m 5s em média) · Finalizado em 3m 17s."
+          },
+          {
+            "key": "linguagem_acolhimento",
+            "label": "Acolhimento e clareza sem jargão",
+            "earned": 15,
+            "max": 15,
+            "passed": true,
+            "detail": "Comunicação cordial, clara e sem termos internos."
+          }
+        ],
+        "strengths": [
+          "Todas as perguntas do contexto foram respondidas (1/1).",
+          "Caso respondido, solucionado e encerrado corretamente como Resolvido.",
+          "Bom tempo de resposta (1m 5s em média) · Finalizado em 3m 17s.",
+          "Comunicação cordial, clara e sem termos internos."
+        ],
+        "improvements": []
+      },
+      {
+        "id": "eval_geral0_1796385934223",
+        "caseId": "geral0",
+        "patientName": "Pedro Siqueira",
+        "dept": "Chat geral",
+        "deptKey": "geral",
+        "testerName": "Stephanye (Smary)",
+        "evaluatedBy": "Stephanye (Smary)",
+        "evaluatedAt": 1796385934223,
+        "score": 95,
+        "approved": true,
+        "avgResponseSec": 69,
+        "resolutionTimeSec": 209,
+        "responseTimesSec": [
+          118,
+          82,
+          7
+        ],
+        "turnsCount": 3,
+        "notesCount": 0,
+        "atendStatus": "Resolvido",
+        "criteria": [
+          {
+            "key": "perguntas_respondidas",
+            "label": "Respondeu o que foi perguntado",
+            "earned": 35,
+            "max": 35,
+            "passed": true,
+            "detail": "Todas as perguntas do contexto foram respondidas (2/2)."
+          },
+          {
+            "key": "caso_solucionado",
+            "label": "Caso do paciente solucionado",
+            "earned": 30,
+            "max": 30,
+            "passed": true,
+            "detail": "Caso respondido, solucionado e encerrado corretamente como Resolvido."
+          },
+          {
+            "key": "tempo_resposta",
+            "label": "Tempo de resposta",
+            "earned": 15,
+            "max": 20,
+            "passed": true,
+            "detail": "Bom tempo de resposta (1m 9s em média) · Finalizado em 3m 29s."
+          },
+          {
+            "key": "linguagem_acolhimento",
+            "label": "Acolhimento e clareza sem jargão",
+            "earned": 15,
+            "max": 15,
+            "passed": true,
+            "detail": "Comunicação cordial, clara e sem termos internos."
+          }
+        ],
+        "strengths": [
+          "Todas as perguntas do contexto foram respondidas (2/2).",
+          "Caso respondido, solucionado e encerrado corretamente como Resolvido.",
+          "Bom tempo de resposta (1m 9s em média) · Finalizado em 3m 29s.",
+          "Comunicação cordial, clara e sem termos internos."
+        ],
+        "improvements": []
+      }
+    ],
+    "Greicy": [],
+    "Aninha": [],
+    "Ana Gabriela": []
+  },
+  "simRespondedCasesByPerson": {
+    "Aninha": [],
+    "Greicy": []
+  }
+}

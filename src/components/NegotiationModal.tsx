@@ -44,6 +44,10 @@ import {
 import { inferDoctorGender, MEDS } from '../data/defaults';
 import type { PatientCase, SolStatus } from '../types';
 import {
+  CRM_PIPELINES,
+  resolvePatientCrmState,
+} from '../utils/crmPipeline';
+import {
   formatLongDatePt,
   getTodayMeta,
   initials,
@@ -131,24 +135,16 @@ export function NegotiationModal({
   onAddNote,
   onForwardToChat,
 }: NegotiationModalProps) {
+  const crmState = resolvePatientCrmState(patient);
   const [tab, setTab] = useState<NegTab>(initialTab === 'links' ? 'consultas' : initialTab);
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
   const [cardMenuIdx, setCardMenuIdx] = useState<number | null>(null);
   const [pipelineOpen, setPipelineOpen] = useState(false);
-  const [pipelineStage, setPipelineStage] = useState(() =>
-    patient.status === 'Aguardando agendamento'
-      ? 'Agendamento · Aguardando Agendamento'
-      : `${patient.dept} · ${patient.crm || 'Em atendimento'}`
-  );
-  const [selectedPipelineName, setSelectedPipelineName] = useState(() => {
-    const raw = `${patient.dept || ''}`.toLowerCase();
-    if (raw.includes('agend') && !raw.includes('reag')) return 'Agendamento';
-    if (raw.includes('reag')) return 'Reagendamento';
-    if (raw.includes('confirm')) return 'Confirmação';
-    if (raw.includes('solicit')) return 'Solicitações';
-    if (raw.includes('pós') || raw.includes('pos')) return 'Pós-venda';
-    return 'Consulta Médica';
-  });
+  const [pipelineSelectOpen, setPipelineSelectOpen] = useState(false);
+  const [stageSelectOpen, setStageSelectOpen] = useState(false);
+  const [selectedPipelineName, setSelectedPipelineName] = useState(crmState.pipeline);
+  const [selectedStageName, setSelectedStageName] = useState(crmState.stage);
+  const pipelineStage = `${selectedPipelineName} · ${selectedStageName}`;
   const [showMoreProfile, setShowMoreProfile] = useState(false);
   const [profileName, setProfileName] = useState(patient.nome);
   const [profileTel, setProfileTel] = useState(patient.tel);
@@ -193,40 +189,57 @@ export function NegotiationModal({
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
   const [docMenuId, setDocMenuId] = useState<string | null>(null);
   const [validatingDocId, setValidatingDocId] = useState<string | null>(null);
-  const [docItems, setDocItems] = useState<DocAttachmentItem[]>(() => [
-    {
-      id: `doc_val_${patient.id}`,
-      title: `Receita - ${patient.nome}`,
-      date: '30/01/2026',
-      size: '0.64MB',
-      category: 'Receita médica',
-      fileType: 'PDF',
-      status: 'validado',
-      isRecipe: true,
-      medico: patient.medico,
-      confirmed: true,
-      validatedMeds: [
-        {
-          id: 'cbdmd_01',
-          brand: 'cbdMD',
-          name: '#01 Full Spectrum CBD 30ml',
-          spectrum: 'Full Spectrum',
-          qty: 3,
-        },
-      ],
-    },
-    {
-      id: `doc_pend_${patient.id}`,
-      title: `Receita - ${patient.nome}`,
-      date: patient.data === 'Aguardando agendamento' ? getTodayMeta().todayBr : patient.data.replaceAll('-', '/'),
-      size: '0.64MB',
-      category: 'Receita médica',
-      fileType: 'PDF',
-      status: 'pendente',
-      isRecipe: true,
-      medico: patient.medico,
-    },
-  ]);
+  const [docItems, setDocItems] = useState<DocAttachmentItem[]>(() => {
+    if (!crmState.hasAnyPrescription) {
+      return [];
+    }
+    const items: DocAttachmentItem[] = [];
+    const pastConsult = patient.hist.consultas[0];
+    if (pastConsult || crmState.hasCompletedConsult) {
+      items.push({
+        id: `doc_val_${patient.id}`,
+        title: `Receita - ${patient.nome}`,
+        date:
+          pastConsult?.data ||
+          (patient.data === 'Aguardando agendamento'
+            ? getTodayMeta().todayBr
+            : patient.data.replaceAll('-', '/')),
+        size: '0.64MB',
+        category: 'Receita médica',
+        fileType: 'PDF',
+        status: 'validado',
+        isRecipe: true,
+        medico: pastConsult?.medico || patient.medico,
+        confirmed: true,
+        validatedMeds: [
+          {
+            id: 'cbdmd_01',
+            brand: 'cbdMD',
+            name: '#01 Full Spectrum CBD 30ml',
+            spectrum: 'Full Spectrum',
+            qty: 3,
+          },
+        ],
+      });
+    }
+    if (!crmState.awaitingScheduling && (crmState.hasCompletedConsult || Boolean(patient.sol?.receita))) {
+      items.push({
+        id: `doc_pend_${patient.id}`,
+        title: `Receita - ${patient.nome}`,
+        date:
+          patient.data === 'Aguardando agendamento'
+            ? getTodayMeta().todayBr
+            : patient.data.replaceAll('-', '/'),
+        size: '0.64MB',
+        category: 'Receita médica',
+        fileType: 'PDF',
+        status: 'pendente',
+        isRecipe: true,
+        medico: patient.medico,
+      });
+    }
+    return items;
+  });
   const [entregaFilter, setEntregaFilter] = useState<
     'todas' | 'aguardando' | 'em_andamento' | 'entregues'
   >('todas');
@@ -530,127 +543,159 @@ export function NegotiationModal({
               </div>
             </div>
 
-            <div className="relative space-y-1.5">
+            <div className="relative space-y-2">
               <button
                 type="button"
-                onClick={() => setPipelineOpen((o) => !o)}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] py-2.5 px-3 text-xs font-semibold hover:brightness-105"
+                onClick={() => {
+                  setPipelineOpen((o) => !o);
+                  setPipelineSelectOpen(false);
+                  setStageSelectOpen(false);
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#165e28] text-white py-2.5 px-3 text-xs font-semibold hover:brightness-110 transition-all"
               >
                 <span>Alterar Pipeline e etapa</span>
-                <ChevronDown className="h-3.5 w-3.5" />
+                {pipelineOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
               </button>
-              <div className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-1.5">
-                <span className="text-[var(--muted)] shrink-0">Etapa:</span>
-                <strong className="text-[var(--ink)] truncate">{pipelineStage}</strong>
-              </div>
+
+              {!pipelineOpen && (
+                <div className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-1.5">
+                  <span className="text-[var(--muted)] shrink-0">Etapa:</span>
+                  <strong className="text-[var(--ink)] truncate">{pipelineStage}</strong>
+                </div>
+              )}
+
               {pipelineOpen && (() => {
-                const pipelineGroups: Array<{ pipeline: string; stages: string[] }> = [
-                  {
-                    pipeline: 'Agendamento',
-                    stages: [
-                      'Aguardando Agendamento',
-                      'Link enviado',
-                      'Contato realizado',
-                      'Agendamento Feito',
-                    ],
-                  },
-                  {
-                    pipeline: 'Confirmação',
-                    stages: [
-                      'Agendamento Feito',
-                      'Lembrete enviado',
-                      'Confirmado',
-                      'Aguardando retorno',
-                      'Não confirmou',
-                    ],
-                  },
-                  {
-                    pipeline: 'Reagendamento',
-                    stages: [
-                      'Aguardando escolha',
-                      'Falta / Regra 2h',
-                      'Data específica solicitada',
-                      'Reagendamento Feito',
-                    ],
-                  },
-                  {
-                    pipeline: 'Consulta Médica',
-                    stages: [
-                      'Aguardando consulta',
-                      'Em andamento',
-                      'Consulta realizada',
-                      'Não realizada',
-                    ],
-                  },
-                  {
-                    pipeline: 'Solicitações',
-                    stages: [
-                      'Em análise',
-                      'Aguardando médico',
-                      'Solicitação Aberta',
-                      'Concluído',
-                    ],
-                  },
-                  {
-                    pipeline: 'Pós-venda',
-                    stages: [
-                      'Receita emitida',
-                      'Orçamento enviado',
-                      'Aguardando pagamento',
-                      'Documentação / Anvisa',
-                      'Em entrega',
-                      'Concluído',
-                    ],
-                  },
-                ];
                 const activeGroup =
-                  pipelineGroups.find((g) => g.pipeline === selectedPipelineName) ||
-                  pipelineGroups[0];
+                  CRM_PIPELINES.find((g) => g.pipeline === selectedPipelineName) ||
+                  CRM_PIPELINES[1];
                 return (
-                  <div className="absolute left-0 right-0 top-11 z-30 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl p-2 text-xs space-y-2">
-                    <div className="flex flex-wrap gap-1 border-b border-[var(--line)] pb-2">
-                      {pipelineGroups.map((g) => (
-                        <button
-                          key={g.pipeline}
-                          type="button"
-                          onClick={() => setSelectedPipelineName(g.pipeline)}
-                          className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
-                            activeGroup.pipeline === g.pipeline
-                              ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                              : 'bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)]'
-                          }`}
-                        >
-                          {g.pipeline}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="space-y-0.5 max-h-48 overflow-y-auto">
-                      <span className="block px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                        Selecione a etapa ({activeGroup.pipeline})
+                  <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-lg p-3 space-y-3 text-xs">
+                    {/* Pipeline Dropdown */}
+                    <div className="space-y-1 relative">
+                      <span className="text-[11px] text-[var(--muted)] font-medium block">
+                        Pipeline
                       </span>
-                      {activeGroup.stages.map((etapa) => {
-                        const fullLabel = `${activeGroup.pipeline} · ${etapa}`;
-                        return (
-                          <button
-                            key={fullLabel}
-                            type="button"
-                            onClick={() => {
-                              setPipelineStage(fullLabel);
-                              setPipelineOpen(false);
-                              onChangePipelineStage?.(activeGroup.pipeline, etapa);
-                              onToast(`Etapa atualizada: ${fullLabel}`);
-                            }}
-                            className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 ${
-                              pipelineStage === fullLabel
-                                ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-bold'
-                                : 'hover:bg-[var(--surface-2)] text-[var(--ink)]'
-                            }`}
-                          >
-                            <span>{etapa}</span>
-                            {pipelineStage === fullLabel && <Check className="h-3.5 w-3.5 shrink-0" />}
-                          </button>
-                        );
-                      })}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPipelineSelectOpen((o) => !o);
+                          setStageSelectOpen(false);
+                        }}
+                        className={`w-full rounded-xl border bg-[var(--surface)] px-3 py-2 flex items-center justify-between gap-2 text-left font-medium text-[var(--ink)] transition-colors ${
+                          pipelineSelectOpen
+                            ? 'border-[#2563eb] ring-1 ring-[#2563eb]/20'
+                            : 'border-[var(--line)] hover:border-[var(--accent)]'
+                        }`}
+                      >
+                        <span className="truncate">{selectedPipelineName}</span>
+                        <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
+                      </button>
+
+                      {pipelineSelectOpen && (
+                        <div className="absolute left-0 right-0 top-full mt-1 z-40 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl p-1.5 max-h-56 overflow-y-auto space-y-0.5">
+                          {CRM_PIPELINES.map((g) => {
+                            const selected = g.pipeline === selectedPipelineName;
+                            return (
+                              <button
+                                key={g.pipeline}
+                                type="button"
+                                onClick={() => {
+                                  const nextStage = g.stages.includes(selectedStageName)
+                                    ? selectedStageName
+                                    : g.stages[0];
+                                  setSelectedPipelineName(g.pipeline);
+                                  setSelectedStageName(nextStage);
+                                  setPipelineSelectOpen(false);
+                                  onChangePipelineStage?.(g.pipeline, nextStage);
+                                  onToast(`Pipeline alterado: ${g.pipeline} · ${nextStage}`);
+                                }}
+                                className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center gap-2.5 transition-colors ${
+                                  selected
+                                    ? 'bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
+                                    : 'hover:bg-[var(--surface-2)] text-[var(--ink)]'
+                                }`}
+                              >
+                                <span
+                                  className={`h-4 w-4 rounded-full shrink-0 flex items-center justify-center ${
+                                    selected
+                                      ? 'border-2 border-[#15803d]'
+                                      : 'border border-[#cbd5e1] dark:border-[#3c4640]'
+                                  }`}
+                                >
+                                  {selected && (
+                                    <span className="h-2 w-2 rounded-full bg-[#15803d]" />
+                                  )}
+                                </span>
+                                <span className="truncate">{g.pipeline}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Etapa Dropdown */}
+                    <div className="space-y-1 relative">
+                      <span className="text-[11px] text-[var(--muted)] font-medium block">
+                        Etapa
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStageSelectOpen((o) => !o);
+                          setPipelineSelectOpen(false);
+                        }}
+                        className={`w-full rounded-xl border bg-[var(--surface)] px-3 py-2 flex items-center justify-between gap-2 text-left font-medium text-[var(--ink)] transition-colors ${
+                          stageSelectOpen
+                            ? 'border-[#2563eb] ring-1 ring-[#2563eb]/20'
+                            : 'border-[var(--line)] hover:border-[var(--accent)]'
+                        }`}
+                      >
+                        <span className="truncate">{selectedStageName}</span>
+                        <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)] shrink-0" />
+                      </button>
+
+                      {stageSelectOpen && (
+                        <div className="absolute left-0 right-0 top-full mt-1 z-40 rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-2xl p-1.5 max-h-60 overflow-y-auto space-y-0.5">
+                          {activeGroup.stages.map((etapa) => {
+                            const selected = selectedStageName === etapa;
+                            return (
+                              <button
+                                key={etapa}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedStageName(etapa);
+                                  setStageSelectOpen(false);
+                                  onChangePipelineStage?.(activeGroup.pipeline, etapa);
+                                  onToast(`Etapa atualizada: ${activeGroup.pipeline} · ${etapa}`);
+                                }}
+                                className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center gap-2.5 transition-colors ${
+                                  selected
+                                    ? 'bg-[var(--surface-2)] font-semibold text-[var(--ink)]'
+                                    : 'hover:bg-[var(--surface-2)] text-[var(--ink)]'
+                                }`}
+                              >
+                                <span
+                                  className={`h-4 w-4 rounded-full shrink-0 flex items-center justify-center ${
+                                    selected
+                                      ? 'border-2 border-[#15803d]'
+                                      : 'border border-[#cbd5e1] dark:border-[#3c4640]'
+                                  }`}
+                                >
+                                  {selected && (
+                                    <span className="h-2 w-2 rounded-full bg-[#15803d]" />
+                                  )}
+                                </span>
+                                <span className="truncate">{etapa}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -2424,18 +2469,49 @@ export function NegotiationModal({
             {/* OVERVIEW TAB (matching image_65fce319.png & image_9a3fa9d1.png) */}
             {tab === 'overview' && (() => {
               const refCode = `J6A${String(100 + patient.k).slice(-3)}`;
+              const scheduledOrDoneCount = isAwaitingScheduling
+                ? patient.hist.consultas.length
+                : consultas.length;
+              const dealEventsCount =
+                1 +
+                patient.notas.length +
+                scheduledOrDoneCount +
+                (patient.sol ? 1 : 0) +
+                patient.hist.entregas.length;
               const sections = [
-                { key: 'Deal', count: 14 + (patient.k % 15), detail: `Pipeline: ${pipelineStage}` },
+                {
+                  key: 'Deal',
+                  count: dealEventsCount,
+                  detail: `Pipeline: ${pipelineStage}`,
+                },
                 {
                   key: 'Consulta',
-                  count: consultas.length,
-                  detail: consultas[0]
-                    ? `Última: ${consultas[0].data} · ${consultas[0].medico}`
-                    : 'Sem consulta agendada no momento (Aguardando Agendamento)',
+                  count: scheduledOrDoneCount,
+                  detail: isAwaitingScheduling
+                    ? patient.hist.consultas[0]
+                      ? `Última anterior: ${patient.hist.consultas[0].data} · ${patient.hist.consultas[0].medico} (Nova consulta aguardando agendamento)`
+                      : 'Sem consulta agendada no momento (Aguardando Agendamento)'
+                    : consultas[0]
+                      ? `Próxima/Atual: ${consultas[0].data} · ${consultas[0].medico}`
+                      : 'Sem consulta agendada no momento',
                 },
-                { key: 'Pagamentos', count: 2 + (patient.k % 3), detail: `Split R$ 50,00 (R$ 45 Médico + R$ 5 Click)` },
-                { key: 'Entrega', count: patient.hist.entregas.length || 1, detail: patient.hist.entregas[0]?.status || 'Sem entregas registradas' },
-                { key: 'Solicitações', count: patient.sol ? 1 : 0, detail: patient.sol ? `${patient.sol.tipo} (${patient.sol.st})` : 'Nenhuma solicitação aberta' },
+                {
+                  key: 'Pagamentos',
+                  count: 1,
+                  detail: `Consulta (R$ 50,00 · Split R$ 45 Médico + R$ 5 Click)`,
+                },
+                {
+                  key: 'Entrega',
+                  count: patient.hist.entregas.length,
+                  detail: patient.hist.entregas[0]?.status || 'Sem entregas registradas',
+                },
+                {
+                  key: 'Solicitações',
+                  count: patient.sol ? 1 : 0,
+                  detail: patient.sol
+                    ? `${patient.sol.tipo} (${patient.sol.st})`
+                    : 'Nenhuma solicitação aberta',
+                },
               ];
               return (
                 <div className="space-y-4 text-xs">
@@ -2698,7 +2774,7 @@ export function NegotiationModal({
                       </div>
                     </div>
                   </>
-                ) : (
+                ) : crmState.hasAnyPrescription || crmState.hasDelivery ? (
                   <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
                     <div className="flex items-center justify-between">
                       <h4 className="text-sm font-bold">Orçamento Tratamento · #{160200 + patient.k}</h4>
@@ -2720,6 +2796,15 @@ export function NegotiationModal({
                       <Send className="h-3.5 w-3.5" />
                       Encaminhar orçamento no chat
                     </button>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] p-6 text-center space-y-1.5">
+                    <strong className="block text-sm text-[var(--ink)]">Nenhum orçamento disponível</strong>
+                    <p className="text-xs text-[var(--muted)]">
+                      {isAwaitingScheduling
+                        ? 'O paciente ainda está aguardando agendamento no Pipeline e não realizou consulta médica.'
+                        : 'O orçamento de tratamento só é gerado após a consulta e emissão da receita médica.'}
+                    </p>
                   </div>
                 )}
               </div>
@@ -3149,69 +3234,84 @@ export function NegotiationModal({
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-[#1a4d24] text-white p-5 max-w-[360px] space-y-8 shadow-md">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-full bg-white text-[#1a4d24] font-bold grid place-items-center text-xs shrink-0">
-                      {initials(patient.nome)}
-                    </div>
-                    <div>
-                      <strong className="text-base block leading-tight">{patient.nome}</strong>
-                      <span className="text-[11px] text-emerald-100">Válida até 09/2027</span>
-                    </div>
+                {!crmState.hasAnyPrescription && !crmState.hasDelivery ? (
+                  <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] p-6 text-center space-y-1.5">
+                    <strong className="block text-sm text-[var(--ink)]">
+                      Carteirinha ainda não disponível
+                    </strong>
+                    <p className="text-xs text-[var(--muted)]">
+                      {isAwaitingScheduling
+                        ? 'O paciente ainda não agendou nem realizou sua consulta médica.'
+                        : 'A carteirinha é emitida apenas após a realização da consulta e prescrição médica.'}
+                    </p>
                   </div>
-                  <div className="flex items-center justify-between pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setCarteirinhaDetailsOpen((v) => !v)}
-                      className="inline-flex items-center gap-1 font-semibold hover:underline"
-                    >
-                      Ver detalhes <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                    <span className="text-sm font-bold opacity-90">ClickCannabis</span>
-                  </div>
-                </div>
+                ) : (
+                  <>
+                    <div className="rounded-2xl bg-[#1a4d24] text-white p-5 max-w-[360px] space-y-8 shadow-md">
+                      <div className="flex items-center gap-3">
+                        <div className="h-10 w-10 rounded-full bg-white text-[#1a4d24] font-bold grid place-items-center text-xs shrink-0">
+                          {initials(patient.nome)}
+                        </div>
+                        <div>
+                          <strong className="text-base block leading-tight">{patient.nome}</strong>
+                          <span className="text-[11px] text-emerald-100">Válida até 09/2027</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setCarteirinhaDetailsOpen((v) => !v)}
+                          className="inline-flex items-center gap-1 font-semibold hover:underline"
+                        >
+                          Ver detalhes <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="text-sm font-bold opacity-90">ClickCannabis</span>
+                      </div>
+                    </div>
 
-                {carteirinhaDetailsOpen && (
-                  <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 space-y-1">
-                    <p>
-                      <span className="text-[var(--muted)]">Titular:</span>{' '}
-                      <strong>{patient.nome}</strong>
-                    </p>
-                    <p>
-                      <span className="text-[var(--muted)]">Protocolo:</span>{' '}
-                      <strong className="font-mono-num">{patient.proc}</strong>
-                    </p>
-                    <p>
-                      <span className="text-[var(--muted)]">Médico prescritor:</span>{' '}
-                      <strong>{patient.medico}</strong>
-                    </p>
-                  </div>
+                    {carteirinhaDetailsOpen && (
+                      <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 space-y-1">
+                        <p>
+                          <span className="text-[var(--muted)]">Titular:</span>{' '}
+                          <strong>{patient.nome}</strong>
+                        </p>
+                        <p>
+                          <span className="text-[var(--muted)]">Protocolo:</span>{' '}
+                          <strong className="font-mono-num">{patient.proc}</strong>
+                        </p>
+                        <p>
+                          <span className="text-[var(--muted)]">Médico prescritor:</span>{' '}
+                          <strong>{patient.hist.consultas[0]?.medico || patient.medico}</strong>
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <strong className="block">Compartilhar carteirinha</strong>
+                        <span className="text-[11px] text-[var(--muted)]">
+                          Envie um documento PDF da carteirinha para o paciente.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const msg = `Olá, ${patient.first}! Segue a 2ª via da sua Carteirinha de Paciente ClickCannabis (Válida até 09/2027 · Protocolo ${patient.proc}):\nhttps://app.clickcannabis.com/carteirinha/${patient.proc.replace('#', '')}`;
+                          copyToClipboard(
+                            `https://app.clickcannabis.com/carteirinha/${patient.proc.replace('#', '')}`,
+                            onToast,
+                            'Link da carteirinha copiado.'
+                          );
+                          onForwardToChat?.(msg, 'Carteirinha do paciente');
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 font-semibold hover:border-[var(--accent)]"
+                      >
+                        <Share2 className="h-3.5 w-3.5 text-[var(--accent)]" />
+                        Compartilhar
+                      </button>
+                    </div>
+                  </>
                 )}
-
-                <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <strong className="block">Compartilhar carteirinha</strong>
-                    <span className="text-[11px] text-[var(--muted)]">
-                      Envie um documento PDF da carteirinha para o paciente.
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const msg = `Olá, ${patient.first}! Segue a 2ª via da sua Carteirinha de Paciente ClickCannabis (Válida até 09/2027 · Protocolo ${patient.proc}):\nhttps://app.clickcannabis.com/carteirinha/${patient.proc.replace('#', '')}`;
-                      copyToClipboard(
-                        `https://app.clickcannabis.com/carteirinha/${patient.proc.replace('#', '')}`,
-                        onToast,
-                        'Link da carteirinha copiado.'
-                      );
-                      onForwardToChat?.(msg, 'Carteirinha do paciente');
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 font-semibold hover:border-[var(--accent)]"
-                  >
-                    <Share2 className="h-3.5 w-3.5 text-[var(--accent)]" />
-                    Compartilhar
-                  </button>
-                </div>
               </div>
             )}
 
@@ -3330,45 +3430,60 @@ export function NegotiationModal({
                       <span className="font-mono-num text-[var(--ink)]">{links.anamnese}</span>
                     </p>
                   </div>
-                  <StatusBadge tone={patient.k % 2 === 0 ? 'ok' : 'warn'}>
-                    {patient.k % 2 === 0 ? 'Anamnese respondida' : 'Aguardando preenchimento'}
+                  <StatusBadge
+                    tone={
+                      !isAwaitingScheduling && patient.k % 2 === 0 ? 'ok' : 'warn'
+                    }
+                  >
+                    {isAwaitingScheduling
+                      ? 'Liberada após agendamento'
+                      : patient.k % 2 === 0
+                        ? 'Anamnese respondida'
+                        : 'Aguardando preenchimento'}
                   </StatusBadge>
                 </div>
 
-                <div className="grid sm:grid-cols-2 gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)] block">
-                      Queixa / Objetivo principal
-                    </span>
-                    <strong className="text-xs">
-                      {patient.k % 3 === 0
-                        ? 'Ansiedade e qualidade do sono'
-                        : patient.k % 3 === 1
-                          ? 'Dor crônica e relaxamento muscular'
-                          : 'Controle de estresse e foco'}
-                    </strong>
+                {isAwaitingScheduling ? (
+                  <div className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--surface-2)] p-4 text-[var(--muted)]">
+                    O questionário de anamnese desta consulta ainda não foi respondido porque o paciente está em{' '}
+                    <strong className="text-[var(--ink)]">Aguardando Agendamento</strong>.
                   </div>
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)] block">
-                      Uso prévio de Cannabis medicinal
-                    </span>
-                    <strong className="text-xs">
-                      {normalizedConsultTipo === 'Recorrência' ? 'Sim · Em acompanhamento' : 'Não · Primeira avaliação'}
-                    </strong>
+                ) : (
+                  <div className="grid sm:grid-cols-2 gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3.5">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)] block">
+                        Queixa / Objetivo principal
+                      </span>
+                      <strong className="text-xs">
+                        {patient.k % 3 === 0
+                          ? 'Ansiedade e qualidade do sono'
+                          : patient.k % 3 === 1
+                            ? 'Dor crônica e relaxamento muscular'
+                            : 'Controle de estresse e foco'}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)] block">
+                        Uso prévio de Cannabis medicinal
+                      </span>
+                      <strong className="text-xs">
+                        {normalizedConsultTipo === 'Recorrência' ? 'Sim · Em acompanhamento' : 'Não · Primeira avaliação'}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)] block">
+                        Alergias conhecidas
+                      </span>
+                      <strong className="text-xs">Nenhuma referida no cadastro</strong>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)] block">
+                        Medicações de uso contínuo
+                      </span>
+                      <strong className="text-xs">Informadas no prontuário para avaliação médica</strong>
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)] block">
-                      Alergias conhecidas
-                    </span>
-                    <strong className="text-xs">Nenhuma referida no cadastro</strong>
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted)] block">
-                      Medicações de uso contínuo
-                    </span>
-                    <strong className="text-xs">Informadas no prontuário para avaliação médica</strong>
-                  </div>
-                </div>
+                )}
 
                 <div className="flex flex-wrap gap-2">
                   <button

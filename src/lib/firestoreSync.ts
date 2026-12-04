@@ -31,6 +31,7 @@ import type {
   TraineeProgressStore,
   TrilhaStore,
 } from '../types';
+import { filterValidEvaluations, isPhantomSeededEvaluation } from '../utils/evaluation';
 import { norm } from '../utils/helpers';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 
@@ -155,7 +156,16 @@ function sanitizePortalSettingsPatch(
       : null;
   }
   if (patch.teamSubsectors !== undefined) {
-    out.teamSubsectors = stripUndefinedDeep(patch.teamSubsectors);
+    const normalizedSubs: Record<string, string> = {};
+    Object.entries(patch.teamSubsectors || {}).forEach(([k, v]) => {
+      const cleanVal = String(v || '').trim();
+      const canon = canonicalPersonKey(k);
+      if (!canon || !cleanVal) return;
+      if (k === canon || !normalizedSubs[canon]) {
+        normalizedSubs[canon] = cleanVal;
+      }
+    });
+    out.teamSubsectors = stripUndefinedDeep(normalizedSubs);
   }
   if (patch.opsAccessOverrides !== undefined) {
     out.opsAccessOverrides = stripUndefinedDeep(patch.opsAccessOverrides);
@@ -200,7 +210,9 @@ function sanitizeCollaboratorPatch(
     out.mentorshipChats = stripUndefinedDeep(patch.mentorshipChats.slice(-300));
   }
   if (patch.simEvaluations !== undefined) {
-    out.simEvaluations = stripUndefinedDeep(patch.simEvaluations.slice(-100));
+    out.simEvaluations = stripUndefinedDeep(
+      filterValidEvaluations(patch.simEvaluations).slice(-100)
+    );
   }
   if (patch.simRespondedCases !== undefined) {
     out.simRespondedCases = sanitizePatientCasesForFirestore(patch.simRespondedCases);
@@ -582,6 +594,27 @@ export async function migrateMissingLocalDataToFirestore(params: {
       },
       true
     );
+  } else if (isAdminUser && settings?.teamSubsectors) {
+    const rawSubs = settings.teamSubsectors;
+    const rawEntries = Object.entries(rawSubs);
+    const hasNonCanonicalKeys = rawEntries.some(([k]) => k !== canonicalPersonKey(k));
+    if (hasNonCanonicalKeys) {
+      const cleanedSubs: Record<string, string> = {};
+      rawEntries.forEach(([k, v]) => {
+        const canon = canonicalPersonKey(k);
+        const cleanVal = String(v || '').trim();
+        if (!canon || !cleanVal) return;
+        const memberDefault = EQUIPE.find((m) => canonicalPersonKey(m.nome) === canon);
+        // Drop legacy un-canonicalized display-name overrides that conflict with official EQUIPE subsector
+        if (k !== canon && memberDefault && cleanVal !== memberDefault.subsetor && !rawSubs[canon]) {
+          return;
+        }
+        if (k === canon || !cleanedSubs[canon]) {
+          cleanedSubs[canon] = cleanVal;
+        }
+      });
+      await savePortalSettingsToFirestore({ teamSubsectors: cleanedSubs }, true);
+    }
   }
 
   const allPersonNames = new Set<string>();
@@ -662,8 +695,18 @@ export async function migrateMissingLocalDataToFirestore(params: {
       patch.mentorshipChats = localChats;
     }
 
-    const localEvals = pickVal(localSnapshot.simEvaluationsByPerson, group.keys);
-    if (localEvals && localEvals.length > 0 && (!remote || remote.simEvaluations === undefined)) {
+    const rawLocalEvals = pickVal(localSnapshot.simEvaluationsByPerson, group.keys);
+    const localEvals = rawLocalEvals ? filterValidEvaluations(rawLocalEvals) : undefined;
+    const remoteHasPhantoms = Boolean(
+      remote?.simEvaluations?.some((ev) => isPhantomSeededEvaluation(ev))
+    );
+    if (remoteHasPhantoms && remote?.simEvaluations) {
+      patch.simEvaluations = filterValidEvaluations(remote.simEvaluations);
+    } else if (
+      localEvals &&
+      localEvals.length > 0 &&
+      (!remote || remote.simEvaluations === undefined)
+    ) {
       patch.simEvaluations = localEvals;
     }
 
@@ -678,10 +721,18 @@ export async function migrateMissingLocalDataToFirestore(params: {
         patch.mentorName = localMentor;
       }
       const canonKey = canonicalPersonKey(group.displayName);
-      const localSub =
-        localSnapshot.teamSubsectors?.[canonKey] ||
-        pickVal(localSnapshot.teamSubsectors, group.keys);
-      if (localSub && (!remote || !remote.subsector)) {
+      const localSub = localSnapshot.teamSubsectors?.[canonKey];
+      const memberDefaultSub = EQUIPE.find((m) => canonicalPersonKey(m.nome) === canonKey)?.subsetor;
+      if (
+        remote?.subsector &&
+        memberDefaultSub &&
+        settings?.teamSubsectors &&
+        settings.teamSubsectors[group.displayName] &&
+        !settings.teamSubsectors[canonKey] &&
+        remote.subsector !== memberDefaultSub
+      ) {
+        patch.subsector = memberDefaultSub;
+      } else if (localSub && (!remote || !remote.subsector)) {
         patch.subsector = localSub;
       }
     }
@@ -690,6 +741,26 @@ export async function migrateMissingLocalDataToFirestore(params: {
       await saveCollaboratorRecordToFirestore(
         remote?.personName || group.displayName,
         patch,
+        isAdminUser,
+        activeSelfName
+      );
+    }
+  }
+
+  // Also scrub any phantom seeded 03/12 evaluations on Firestore records that weren't in localSnapshot
+  for (const remote of records) {
+    if (
+      !isAdminUser &&
+      canonicalPersonKey(remote.personName || remote.personId) !==
+        canonicalPersonKey(activeSelfName)
+    ) {
+      continue;
+    }
+    if (byDocId.has(remote.personId)) continue;
+    if (Array.isArray(remote.simEvaluations) && remote.simEvaluations.some(isPhantomSeededEvaluation)) {
+      await saveCollaboratorRecordToFirestore(
+        remote.personName || remote.personId,
+        { simEvaluations: filterValidEvaluations(remote.simEvaluations) },
         isAdminUser,
         activeSelfName
       );
