@@ -236,6 +236,9 @@ export default function App() {
   const activeSimTesterName = isAdmin
     ? adminSimPersona || activeAdminLabel || ADMIN_DIRECTORY[0].label
     : activeCollaborator;
+  const activeSimTesterRef = useRef<string>(activeSimTesterName);
+  activeSimTesterRef.current = activeSimTesterName;
+  const remoteChatsHydratedRef = useRef<boolean>(false);
 
   const [view, setView] = useState<AppView>('trainee');
   const [simRespondedCasesByPerson, setSimRespondedCasesByPerson] = useState<
@@ -545,21 +548,38 @@ export default function App() {
         });
       }
       if (data.simRespondedCasesByPerson) {
+        const curTester = activeSimTesterRef.current;
+        const remoteForCurTester = data.simRespondedCasesByPerson[curTester];
         setSimRespondedCasesByPerson((prev) => {
           const next = { ...prev };
           Object.entries(data.simRespondedCasesByPerson || {}).forEach(([person, remoteList]) => {
             if (!Array.isArray(remoteList)) return;
-            next[person] = mergeRespondedCaseLists(prev[person] || [], remoteList);
+            next[person] =
+              remoteList.length === 0
+                ? []
+                : mergeRespondedCaseLists(prev[person] || [], remoteList);
           });
           saveStorage('ct_sim_chats_by_person_v1', next);
           return next;
         });
+        if (
+          !remoteChatsHydratedRef.current &&
+          Array.isArray(remoteForCurTester) &&
+          remoteForCurTester.length > 0
+        ) {
+          remoteChatsHydratedRef.current = true;
+          setPatients((prev) => overlaySavedPatients(prev, remoteForCurTester));
+        }
       }
       if (data.simEvaluationsByPerson) {
         setSimEvaluationsByPerson((prev) => {
           const next = { ...prev };
           Object.entries(data.simEvaluationsByPerson || {}).forEach(([person, remoteList]) => {
             if (!Array.isArray(remoteList)) return;
+            if (remoteList.length === 0) {
+              next[person] = [];
+              return;
+            }
             const localList = prev[person] || [];
             const seen = new Set(localList.map((e) => e.id));
             const merged = [...localList];
@@ -636,7 +656,7 @@ export default function App() {
       void persistSharedContent({
         simRespondedCasesByPerson: { [activeSimTesterName]: responded },
       });
-    }, 300);
+    }, 120);
     return () => window.clearTimeout(timer);
   }, [patients, activeSimTesterName, persistSharedContent]);
 
