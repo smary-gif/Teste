@@ -116,11 +116,43 @@ function extractApiError(err: unknown): { status: number; message: string } {
   return { status: parsedStatus, message: parsedMsg };
 }
 
+function computeAppVersion(): string {
+  const roots = [
+    path.resolve(__dirname, 'src'),
+    path.resolve(__dirname, 'index.html'),
+    path.resolve(__dirname, 'dist', 'index.html'),
+  ];
+  let maxMtime = 0;
+  let count = 0;
+  const walk = (target: string) => {
+    try {
+      const st = fs.statSync(target);
+      if (st.isDirectory()) {
+        for (const entry of fs.readdirSync(target)) {
+          walk(path.join(target, entry));
+        }
+      } else {
+        count++;
+        if (st.mtimeMs > maxMtime) maxMtime = st.mtimeMs;
+      }
+    } catch {
+      // ignore missing paths
+    }
+  };
+  roots.forEach(walk);
+  return `${Math.round(maxMtime)}-${count}`;
+}
+
 async function startServer() {
   fs.mkdirSync(SHARED_MEDIA_DIR, { recursive: true });
   const app = express();
   app.use(express.json({ limit: '25mb' }));
   app.use('/shared-media', express.static(SHARED_MEDIA_DIR));
+
+  app.get('/api/app-version', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.json({ version: computeAppVersion() });
+  });
 
   app.get('/api/ai/status', (_req: Request, res: Response) => {
     const ai = getAiClient();

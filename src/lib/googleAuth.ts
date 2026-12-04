@@ -1,30 +1,19 @@
-import { getApps, initializeApp } from 'firebase/app';
 import {
-  getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
   signOut,
-  type Auth,
   type Unsubscribe,
   type User,
 } from 'firebase/auth';
 import { canonicalPersonKey, EQUIPE } from '../data/defaults';
+import { auth } from './firebase';
 
 export interface GoogleAuthProfile {
   uid: string;
   displayName: string;
   email: string;
   photoURL: string | null;
-}
-
-interface FirebaseWebConfig {
-  apiKey: string;
-  authDomain: string;
-  projectId: string;
-  storageBucket?: string;
-  messagingSenderId?: string;
-  appId: string;
 }
 
 const SCOPES = [
@@ -39,53 +28,6 @@ provider.setCustomParameters({ prompt: 'select_account' });
 // In-memory access token cache (never persisted in localStorage/sessionStorage)
 let isSigningIn = false;
 let cachedAccessToken: string | null = null;
-let cachedAuth: Auth | null = null;
-
-interface EnsureAuthResult {
-  auth: Auth | null;
-  issueCode?: string | null;
-  issueMessage?: string | null;
-}
-
-async function ensureAuth(): Promise<EnsureAuthResult> {
-  if (cachedAuth) {
-    return { auth: cachedAuth };
-  }
-  try {
-    const resp = await fetch('/api/auth/firebase-config');
-    if (!resp.ok) {
-      return {
-        auth: null,
-        issueCode: 'CONFIG_FETCH_ERROR',
-        issueMessage: 'Não foi possível consultar a configuração de acesso no servidor.',
-      };
-    }
-    const data = (await resp.json()) as {
-      configured?: boolean;
-      config?: FirebaseWebConfig | null;
-      issueCode?: string | null;
-      issueMessage?: string | null;
-    };
-    if (!data.configured || !data.config?.apiKey) {
-      return {
-        auth: null,
-        issueCode: data.issueCode || 'MISSING_API_KEY',
-        issueMessage:
-          data.issueMessage ||
-          'Configure a chave FIREBASE_API_KEY em Settings > Secrets para ativar o Login com Google.',
-      };
-    }
-    const app = getApps().length > 0 ? getApps()[0] : initializeApp(data.config);
-    cachedAuth = getAuth(app);
-    return { auth: cachedAuth };
-  } catch {
-    return {
-      auth: null,
-      issueCode: 'CONFIG_FETCH_ERROR',
-      issueMessage: 'Erro de conexão ao verificar a autenticação Google.',
-    };
-  }
-}
 
 function toProfile(user: User): GoogleAuthProfile {
   const email = user.email || '';
@@ -102,40 +44,20 @@ export function initGoogleAuth(
   onUserSignedIn: (profile: GoogleAuthProfile, token: string | null) => void,
   onUserSignedOut: () => void
 ): Unsubscribe {
-  let active = true;
-  let innerUnsub: Unsubscribe | null = null;
-
-  void ensureAuth().then(({ auth }) => {
-    if (!active || !auth) return;
-    innerUnsub = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        onUserSignedIn(toProfile(user), cachedAccessToken);
-      } else if (!isSigningIn) {
-        cachedAccessToken = null;
-        onUserSignedOut();
-      }
-    });
+  return onAuthStateChanged(auth, (user) => {
+    if (user) {
+      onUserSignedIn(toProfile(user), cachedAccessToken);
+    } else if (!isSigningIn) {
+      cachedAccessToken = null;
+      onUserSignedOut();
+    }
   });
-
-  return () => {
-    active = false;
-    innerUnsub?.();
-  };
 }
 
 export async function signInWithGoogle(): Promise<{
   profile: GoogleAuthProfile;
   accessToken: string | null;
 }> {
-  const { auth, issueCode, issueMessage } = await ensureAuth();
-  if (!auth) {
-    const err = new Error(issueMessage || 'Firebase Auth não configurado') as Error & {
-      code?: string;
-    };
-    err.code =
-      issueCode === 'INVALID_API_KEY_FORMAT' ? 'auth/invalid-api-key' : 'auth/not-configured';
-    throw err;
-  }
   isSigningIn = true;
   try {
     const result = await signInWithPopup(auth, provider);
@@ -152,10 +74,7 @@ export async function signInWithGoogle(): Promise<{
 
 export async function signOutGoogle(): Promise<void> {
   cachedAccessToken = null;
-  const { auth } = await ensureAuth();
-  if (auth) {
-    await signOut(auth);
-  }
+  await signOut(auth);
 }
 
 export function getGoogleAccessToken(): string | null {

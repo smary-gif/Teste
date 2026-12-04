@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Award, BarChart3, Bot, ChevronRight, LogOut, ShieldCheck, UserCheck, UserPlus, X } from 'lucide-react';
+import { Award, BarChart3, Bot, ChevronRight, LogOut, RefreshCw, ShieldCheck, UserCheck, UserPlus, X } from 'lucide-react';
 import type { GoogleAuthProfile } from '../lib/googleAuth';
 import type { AppView, TraineeSummary } from '../types';
 import { ClickCannabisLogo } from './ClickCannabisLogo';
@@ -23,6 +23,10 @@ interface TopEnterpriseBarProps {
   onChangeAdminSimPersona?: (name: string) => void;
   adminChoices?: string[];
   onOpenAdminMonitor?: () => void;
+  siteUpdateAvailable?: boolean;
+  checkingSiteUpdate?: boolean;
+  onRefreshSite?: () => void;
+  onReloadSite?: () => void;
 }
 
 export function TopEnterpriseBar({
@@ -43,6 +47,10 @@ export function TopEnterpriseBar({
   onChangeAdminSimPersona,
   adminChoices = [],
   onOpenAdminMonitor,
+  siteUpdateAvailable = false,
+  checkingSiteUpdate = false,
+  onRefreshSite,
+  onReloadSite,
 }: TopEnterpriseBarProps) {
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
@@ -58,8 +66,26 @@ export function TopEnterpriseBar({
   };
 
   return (
-    <header className="no-print sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--surface)]/95 backdrop-blur-xs px-4 md:px-6 py-2.5">
-      <div className="max-w-[1460px] mx-auto flex flex-wrap items-center justify-between gap-3">
+    <header className="no-print sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--surface)]/95 backdrop-blur-xs">
+      {siteUpdateAvailable && (
+        <div className="bg-[var(--accent)] text-[var(--accent-ink)] px-4 md:px-6 py-1.5">
+          <div className="max-w-[1460px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold flex items-center gap-2">
+              <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+              O site foi atualizado com melhorias recentes. Clique ao lado para carregar a nova versão.
+            </span>
+            <button
+              type="button"
+              onClick={onReloadSite || onRefreshSite}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white text-[#14532d] px-3 py-1 text-xs font-bold shadow-xs hover:brightness-95 whitespace-nowrap"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Atualizar agora
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="px-4 md:px-6 py-2.5 max-w-[1460px] mx-auto flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
           <ClickCannabisLogo />
           <span className="hidden sm:inline text-[var(--line)]">/</span>
@@ -217,6 +243,30 @@ export function TopEnterpriseBar({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
+          {onRefreshSite && (
+            <button
+              type="button"
+              onClick={siteUpdateAvailable && onReloadSite ? onReloadSite : onRefreshSite}
+              disabled={checkingSiteUpdate}
+              title={
+                siteUpdateAvailable
+                  ? 'Nova atualização disponível — clique para atualizar'
+                  : 'Verificar atualizações do site e sincronizar notas'
+              }
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                siteUpdateAvailable
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink)] hover:border-[var(--accent)]'
+              }`}
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 text-[var(--accent)] shrink-0 ${
+                  checkingSiteUpdate ? 'animate-spin' : ''
+                }`}
+              />
+              <span>{siteUpdateAvailable ? 'Nova atualização' : 'Atualizar'}</span>
+            </button>
+          )}
           {isAdmin && onOpenAdminMonitor && (
             <button
               type="button"

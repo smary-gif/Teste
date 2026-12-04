@@ -1,0 +1,337 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email.lower() in [
+        'smary@clickcannabis.com',
+        'stephanye@clickcannabis.com',
+        'andreia@clickcannabis.com',
+        'iris@clickcannabis.com',
+        'kat@clickcannabis.com',
+        'katlen@clickcannabis.com',
+        'kpfeifer@clickcannabis.com'
+      ];
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAdminUser(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'label', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'label', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == adminUid
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 160
+        && data.label is string
+        && data.label.size() >= 1
+        && data.label.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPortalSettings(data, settingId) {
+      return data.keys().hasAll(['settingId', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'settingId',
+          'cfg',
+          'videoOverrides',
+          'sceneAudioUrls',
+          'sharedVoiceProfile',
+          'teamSubsectors',
+          'opsAccessOverrides',
+          'reciclagemAccessOverrides',
+          'recSimAccessOverrides',
+          'customCollaborators',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.settingId is string
+        && data.settingId == settingId
+        && isValidId(data.settingId)
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && isValidId(data.updatedByUid)
+        && (!('cfg' in data) || data.cfg is map)
+        && (!('videoOverrides' in data) || data.videoOverrides is map)
+        && (!('sceneAudioUrls' in data) || data.sceneAudioUrls is map)
+        && (!('sharedVoiceProfile' in data) || data.sharedVoiceProfile == null || data.sharedVoiceProfile is map)
+        && (!('teamSubsectors' in data) || data.teamSubsectors is map)
+        && (!('opsAccessOverrides' in data) || data.opsAccessOverrides is map)
+        && (!('reciclagemAccessOverrides' in data) || data.reciclagemAccessOverrides is map)
+        && (!('recSimAccessOverrides' in data) || data.recSimAccessOverrides is map)
+        && (!('customCollaborators' in data) || (
+          data.customCollaborators is list
+          && data.customCollaborators.size() <= 100
+          && (data.customCollaborators.size() == 0 || (
+            data.customCollaborators[0] is string
+            && data.customCollaborators[0].size() <= 120
+          ))
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCollaboratorRecord(data, personId) {
+      return data.keys().hasAll([
+          'personId',
+          'personName',
+          'ownerUid',
+          'ownerEmail',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'personId',
+          'personName',
+          'ownerUid',
+          'ownerEmail',
+          'createdByUid',
+          'traineeProgress',
+          'reciclagemProgress',
+          'trilha',
+          'crono',
+          'mentorName',
+          'subsector',
+          'mentorshipComments',
+          'mentorshipChats',
+          'simEvaluations',
+          'simRespondedCases',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.personId is string
+        && data.personId == personId
+        && isValidId(data.personId)
+        && data.personName is string
+        && data.personName.size() >= 1
+        && data.personName.size() <= 120
+        && data.ownerUid is string
+        && data.ownerUid.size() <= 128
+        && (data.ownerUid == '' || isValidId(data.ownerUid))
+        && data.ownerEmail is string
+        && data.ownerEmail.size() <= 160
+        && data.createdByUid is string
+        && isValidId(data.createdByUid)
+        && (!('traineeProgress' in data) || data.traineeProgress is map)
+        && (!('reciclagemProgress' in data) || data.reciclagemProgress is map)
+        && (!('trilha' in data) || data.trilha is map)
+        && (!('crono' in data) || data.crono == null || data.crono is map)
+        && (!('mentorName' in data) || (data.mentorName is string && data.mentorName.size() <= 120))
+        && (!('subsector' in data) || (data.subsector is string && data.subsector.size() <= 80))
+        && (!('mentorshipComments' in data) || (
+          data.mentorshipComments is list
+          && data.mentorshipComments.size() <= 150
+          && (data.mentorshipComments.size() == 0 || data.mentorshipComments[0] is map)
+        ))
+        && (!('mentorshipChats' in data) || (
+          data.mentorshipChats is list
+          && data.mentorshipChats.size() <= 300
+          && (data.mentorshipChats.size() == 0 || data.mentorshipChats[0] is map)
+        ))
+        && (!('simEvaluations' in data) || (
+          data.simEvaluations is list
+          && data.simEvaluations.size() <= 100
+          && (data.simEvaluations.size() == 0 || data.simEvaluations[0] is map)
+        ))
+        && (!('simRespondedCases' in data) || (
+          data.simRespondedCases is list
+          && data.simRespondedCases.size() <= 80
+          && (data.simRespondedCases.size() == 0 || data.simRespondedCases[0] is map)
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collections ---
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(adminUid)
+        && isValidAdminUser(incoming(), adminUid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (request.auth.uid == adminUid && incoming().email.lower() == request.auth.token.email.lower() && isBootstrappedAdmin())
+          || isAdmin()
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(adminUid)
+        && isValidAdminUser(incoming(), adminUid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'label', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /portalSettings/{settingId} {
+      allow get: if isVerifiedUser() && isValidId(settingId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(settingId)
+        && isValidPortalSettings(incoming(), settingId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(settingId)
+        && isValidPortalSettings(incoming(), settingId)
+        && incoming().settingId == existing().settingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'cfg',
+          'videoOverrides',
+          'sceneAudioUrls',
+          'sharedVoiceProfile',
+          'teamSubsectors',
+          'opsAccessOverrides',
+          'reciclagemAccessOverrides',
+          'recSimAccessOverrides',
+          'customCollaborators',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /collaboratorRecords/{personId} {
+      allow get: if isVerifiedUser()
+        && isValidId(personId)
+        && (
+          isAdmin()
+          || (resource != null && (
+            existing().ownerUid == request.auth.uid
+            || (existing().ownerEmail != '' && existing().ownerEmail.lower() == request.auth.token.email.lower())
+          ))
+        );
+
+      allow list: if isVerifiedUser()
+        && (
+          isBootstrappedAdmin()
+          || resource.data.ownerUid == request.auth.uid
+          || (resource.data.ownerEmail != '' && resource.data.ownerEmail.lower() == request.auth.token.email.lower())
+        );
+
+      allow create: if isVerifiedUser()
+        && isValidId(personId)
+        && isValidCollaboratorRecord(incoming(), personId)
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            incoming().ownerUid == request.auth.uid
+            && incoming().ownerEmail.lower() == request.auth.token.email.lower()
+            && !('mentorName' in incoming())
+            && !('subsector' in incoming())
+          )
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(personId)
+        && isValidCollaboratorRecord(incoming(), personId)
+        && incoming().personId == existing().personId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'personName',
+            'ownerUid',
+            'ownerEmail',
+            'traineeProgress',
+            'reciclagemProgress',
+            'trilha',
+            'crono',
+            'mentorName',
+            'subsector',
+            'mentorshipComments',
+            'mentorshipChats',
+            'simEvaluations',
+            'simRespondedCases',
+            'updatedAt'
+          ]))
+          || (
+            existing().ownerUid == ''
+            && existing().ownerEmail != ''
+            && existing().ownerEmail.lower() == request.auth.token.email.lower()
+            && incoming().ownerUid == request.auth.uid
+            && incoming().ownerEmail == existing().ownerEmail
+            && incoming().personName == existing().personName
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'ownerUid',
+              'traineeProgress',
+              'reciclagemProgress',
+              'trilha',
+              'crono',
+              'mentorshipComments',
+              'mentorshipChats',
+              'simEvaluations',
+              'simRespondedCases',
+              'updatedAt'
+            ])
+          )
+          || (
+            existing().ownerUid == request.auth.uid
+            && incoming().ownerUid == existing().ownerUid
+            && incoming().ownerEmail == existing().ownerEmail
+            && incoming().personName == existing().personName
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'traineeProgress',
+              'reciclagemProgress',
+              'trilha',
+              'crono',
+              'mentorshipComments',
+              'mentorshipChats',
+              'simEvaluations',
+              'simRespondedCases',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(personId) && isAdmin();
+    }
+  }
+}

@@ -411,18 +411,26 @@ export function ScheduleView({
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                {draftMap[activeName] && (
-                  <span className="text-[11px] font-semibold text-[var(--warn)]">
-                    Alterações pendentes
+                {(isAdmin || isMe(activeName)) ? (
+                  <>
+                    {draftMap[activeName] && (
+                      <span className="text-[11px] font-semibold text-[var(--warn)]">
+                        Alterações pendentes
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleSavePerson}
+                      className="rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-4 py-2 text-xs font-semibold hover:brightness-105"
+                    >
+                      Salvar acompanhamento
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-[11px] font-medium text-[var(--muted)]">
+                    Somente visualização (ficha de {activeName})
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={handleSavePerson}
-                  className="rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-4 py-2 text-xs font-semibold hover:brightness-105"
-                >
-                  Salvar acompanhamento
-                </button>
               </div>
             </div>
 

@@ -1,0 +1,215 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Administrador autorizado da Central de Treinamentos ClickCannabis.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID do administrador.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "E-mail verificado do administrador.",
+          "maxLength": 160
+        },
+        "label": {
+          "type": "string",
+          "description": "Nome de exibição na liderança.",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Data/hora de criação no servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Data/hora da última atualização no servidor."
+        }
+      },
+      "required": ["uid", "email", "label", "createdAt", "updatedAt"]
+    },
+    "PortalSettings": {
+      "title": "PortalSettings",
+      "description": "Configurações globais compartilhadas do portal, roteiros, áudios, subsetores da equipe e travas de acesso.",
+      "type": "object",
+      "properties": {
+        "settingId": {
+          "type": "string",
+          "description": "Identificador do documento de configuração.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cfg": {
+          "type": "object",
+          "description": "Configuração geral do portal (guias, atalhos, templates, subsetores, ordem e roteiro)."
+        },
+        "videoOverrides": {
+          "type": "object",
+          "description": "Roteiros editáveis dos vídeos dos subsetores."
+        },
+        "sceneAudioUrls": {
+          "type": "object",
+          "description": "URLs dos áudios gravados ou anexados por cena."
+        },
+        "sharedVoiceProfile": {
+          "type": "object",
+          "description": "Perfil vocal compartilhado da IA para narração."
+        },
+        "teamSubsectors": {
+          "type": "object",
+          "description": "Mapa de subsetor atual por chave canônica de colaboradora."
+        },
+        "opsAccessOverrides": {
+          "type": "object",
+          "description": "Travas de acesso manual ao Treinamento Trainee."
+        },
+        "reciclagemAccessOverrides": {
+          "type": "object",
+          "description": "Travas de acesso manual à Reciclagem (Veteranas)."
+        },
+        "recSimAccessOverrides": {
+          "type": "object",
+          "description": "Travas de acesso manual ao Simulador de Reciclagem."
+        },
+        "customCollaborators": {
+          "type": "array",
+          "description": "Lista limitada de colaboradoras adicionadas fora da lista padrão."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "UID do administrador que realizou a última alteração.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Data/hora de criação no servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Data/hora da última atualização no servidor."
+        }
+      },
+      "required": ["settingId", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "CollaboratorRecord": {
+      "title": "CollaboratorRecord",
+      "description": "Ficha individual sincronizada de progresso, trilha, cronograma, reciclagem, apadrinhamento, notas de avaliação e chats respondidos no simulador.",
+      "type": "object",
+      "properties": {
+        "personId": {
+          "type": "string",
+          "description": "Identificador canônico seguro da colaboradora.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "personName": {
+          "type": "string",
+          "description": "Nome completo ou de exibição da colaboradora.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "UID Firebase Auth da titular (ou vazio enquanto não vinculado).",
+          "maxLength": 128
+        },
+        "ownerEmail": {
+          "type": "string",
+          "description": "E-mail corporativo/Google associado para reivindicação segura.",
+          "maxLength": 160
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID de quem criou o documento.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "traineeProgress": {
+          "type": "object",
+          "description": "Progresso nos dias Trainee, práticas e tentativas de prova."
+        },
+        "reciclagemProgress": {
+          "type": "object",
+          "description": "Progresso na trilha e prova de Reciclagem."
+        },
+        "trilha": {
+          "type": "object",
+          "description": "Itens concluídos, quizzes e validações na Trilha de Integração."
+        },
+        "crono": {
+          "type": "object",
+          "description": "Registro individual no Cronograma de Treinamento."
+        },
+        "mentorName": {
+          "type": "string",
+          "description": "Nome da madrinha/instrutora designada.",
+          "maxLength": 120
+        },
+        "subsector": {
+          "type": "string",
+          "description": "Subsetor operacional atual da colaboradora.",
+          "maxLength": 80
+        },
+        "mentorshipComments": {
+          "type": "array",
+          "description": "Comentários e feedbacks registrados no Apadrinhamento."
+        },
+        "mentorshipChats": {
+          "type": "array",
+          "description": "Mensagens de chat no Apadrinhamento."
+        },
+        "simEvaluations": {
+          "type": "array",
+          "description": "Histórico de avaliações automáticas e manuais do simulador."
+        },
+        "simRespondedCases": {
+          "type": "array",
+          "description": "Chats respondidos no simulador salvos para auditoria."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Data/hora de criação no servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Data/hora da última atualização no servidor."
+        }
+      },
+      "required": [
+        "personId",
+        "personName",
+        "ownerUid",
+        "ownerEmail",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Lista de administradores autenticados."
+    },
+    "/portalSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/PortalSettings" },
+      "description": "Documento principal de configurações compartilhadas do portal."
+    },
+    "/collaboratorRecords/{personId}": {
+      "schema": { "$ref": "#/entities/CollaboratorRecord" },
+      "description": "Registros individuais de progresso, notas e chats respondidos por colaboradora."
+    }
+  }
+}

@@ -21,6 +21,18 @@ import { SolicitationsView } from './components/SolicitationsView';
 import { SubsectorsView } from './components/SubsectorsView';
 import { TopEnterpriseBar } from './components/TopEnterpriseBar';
 import { TraineeView } from './components/TraineeView';
+import { auth } from './lib/firebase';
+import {
+  ensureAdminUserDoc,
+  fetchAllFirestoreSnapshot,
+  isSignedInVerifiedUser,
+  migrateMissingLocalDataToFirestore,
+  saveCollaboratorRecordToFirestore,
+  savePortalSettingsToFirestore,
+  subscribeToPortalFirestore,
+  type FirestoreCollaboratorRecordDoc,
+  type FirestorePortalSettingsDoc,
+} from './lib/firestoreSync';
 import {
   initGoogleAuth,
   resolveCollaboratorFromGoogle,
@@ -265,6 +277,9 @@ export default function App() {
   const [googleModalOpen, setGoogleModalOpen] = useState<boolean>(false);
   const [adminMonitorOpen, setAdminMonitorOpen] = useState<boolean>(false);
   const adminAutoPromptedRef = useRef<boolean>(false);
+  const initialAppVersionRef = useRef<string | null>(null);
+  const [siteUpdateAvailable, setSiteUpdateAvailable] = useState<boolean>(false);
+  const [checkingSiteUpdate, setCheckingSiteUpdate] = useState<boolean>(false);
 
   const [traineeByPerson, setTraineeByPerson] = useState<
     Record<string, TraineeProgressStore>
@@ -339,6 +354,37 @@ export default function App() {
     saveStorage('ct_ai_voice_profile_v1', next);
   }, []);
 
+  const activeCollaboratorRef = useRef<string>(activeCollaborator);
+  activeCollaboratorRef.current = activeCollaborator;
+
+  const hasVerifiedAdminPrivilege = Boolean(
+    googleUser && auth.currentUser?.emailVerified && resolveAdminFromGoogle(googleUser)
+  );
+  const hasVerifiedAdminRef = useRef<boolean>(hasVerifiedAdminPrivilege);
+  hasVerifiedAdminRef.current = hasVerifiedAdminPrivilege;
+
+  const localSnapshotRef = useRef<SharedPortalContent>({});
+  localSnapshotRef.current = {
+    cfg,
+    videoOverrides,
+    sceneAudioUrls: sharedSceneAudios,
+    sharedVoiceProfile,
+    teamSubsectors,
+    opsAccessOverrides,
+    reciclagemAccessOverrides,
+    recSimAccessOverrides,
+    traineeByPerson,
+    reciclagemByPerson,
+    trilhaData,
+    cronoRecords,
+    mentorsByPerson,
+    mentorshipComments,
+    mentorshipChats,
+    customCollaborators,
+    simEvaluationsByPerson,
+    simRespondedCasesByPerson,
+  };
+
   const persistSharedContent = useCallback(async (patch: Partial<SharedPortalContent>) => {
     try {
       await fetch('/api/shared/content', {
@@ -347,7 +393,97 @@ export default function App() {
         body: JSON.stringify(patch),
       });
     } catch {
-      // ignore offline save failures cleanly
+      // ignore offline local backup save failures cleanly
+    }
+
+    if (!isSignedInVerifiedUser()) return;
+
+    const canWriteSettings = hasVerifiedAdminRef.current;
+    if (
+      canWriteSettings &&
+      (patch.cfg !== undefined ||
+        patch.videoOverrides !== undefined ||
+        patch.sceneAudioUrls !== undefined ||
+        patch.sharedVoiceProfile !== undefined ||
+        patch.teamSubsectors !== undefined ||
+        patch.opsAccessOverrides !== undefined ||
+        patch.reciclagemAccessOverrides !== undefined ||
+        patch.recSimAccessOverrides !== undefined ||
+        patch.customCollaborators !== undefined)
+    ) {
+      await savePortalSettingsToFirestore(
+        {
+          ...(patch.cfg !== undefined ? { cfg: patch.cfg } : {}),
+          ...(patch.videoOverrides !== undefined ? { videoOverrides: patch.videoOverrides } : {}),
+          ...(patch.sceneAudioUrls !== undefined ? { sceneAudioUrls: patch.sceneAudioUrls } : {}),
+          ...(patch.sharedVoiceProfile !== undefined
+            ? { sharedVoiceProfile: patch.sharedVoiceProfile }
+            : {}),
+          ...(patch.teamSubsectors !== undefined ? { teamSubsectors: patch.teamSubsectors } : {}),
+          ...(patch.opsAccessOverrides !== undefined
+            ? { opsAccessOverrides: patch.opsAccessOverrides }
+            : {}),
+          ...(patch.reciclagemAccessOverrides !== undefined
+            ? { reciclagemAccessOverrides: patch.reciclagemAccessOverrides }
+            : {}),
+          ...(patch.recSimAccessOverrides !== undefined
+            ? { recSimAccessOverrides: patch.recSimAccessOverrides }
+            : {}),
+          ...(patch.customCollaborators !== undefined
+            ? { customCollaborators: patch.customCollaborators }
+            : {}),
+        },
+        true
+      );
+    }
+
+    const perPersonPatches = new Map<string, Partial<FirestoreCollaboratorRecordDoc>>();
+    const ensureEntry = (person: string) => {
+      const k = person.trim();
+      let cur = perPersonPatches.get(k);
+      if (!cur) {
+        cur = {};
+        perPersonPatches.set(k, cur);
+      }
+      return cur;
+    };
+
+    Object.entries(patch.traineeByPerson || {}).forEach(([person, val]) => {
+      ensureEntry(person).traineeProgress = val;
+    });
+    Object.entries(patch.reciclagemByPerson || {}).forEach(([person, val]) => {
+      ensureEntry(person).reciclagemProgress = val;
+    });
+    Object.entries(patch.trilhaData || {}).forEach(([person, val]) => {
+      ensureEntry(person).trilha = val;
+    });
+    Object.entries(patch.cronoRecords || {}).forEach(([person, val]) => {
+      ensureEntry(person).crono = val;
+    });
+    Object.entries(patch.mentorsByPerson || {}).forEach(([person, val]) => {
+      if (canWriteSettings) ensureEntry(person).mentorName = val;
+    });
+    Object.entries(patch.mentorshipComments || {}).forEach(([person, val]) => {
+      ensureEntry(person).mentorshipComments = val;
+    });
+    Object.entries(patch.mentorshipChats || {}).forEach(([person, val]) => {
+      ensureEntry(person).mentorshipChats = val;
+    });
+    Object.entries(patch.simEvaluationsByPerson || {}).forEach(([person, val]) => {
+      ensureEntry(person).simEvaluations = val;
+    });
+    Object.entries(patch.simRespondedCasesByPerson || {}).forEach(([person, val]) => {
+      ensureEntry(person).simRespondedCases = val;
+    });
+
+    for (const [person, personPatch] of perPersonPatches.entries()) {
+      if (Object.keys(personPatch).length === 0) continue;
+      await saveCollaboratorRecordToFirestore(
+        person,
+        personPatch,
+        canWriteSettings,
+        activeCollaboratorRef.current
+      );
     }
   }, []);
 
@@ -396,214 +532,427 @@ export default function App() {
       .catch(() => setAiConfigured(false));
   }, []);
 
+  const applyRemotePortalData = useCallback((data: Partial<SharedPortalContent>) => {
+    if (data.cfg) {
+      const remoteCfg = data.cfg;
+      const remoteOrdem = Array.isArray(remoteCfg.treinoOrdem)
+        ? remoteCfg.treinoOrdem.filter((n) => !isAdminCollaboratorName(n))
+        : null;
+      const keepRemoteSubsetores =
+        remoteCfg.subsetoresVersion === OFFICIAL_SUBSETORES_VERSION &&
+        Array.isArray(remoteCfg.subsetores) &&
+        remoteCfg.subsetores.length > 0;
+      setCfg((prev) => {
+        const mergedFilters =
+          Array.isArray(remoteCfg.filtroDepartamentos) && remoteCfg.filtroDepartamentos.length
+            ? remoteCfg.filtroDepartamentos.slice()
+            : prev.filtroDepartamentos.slice();
+        if (!mergedFilters.includes('Reciclagem · Casos Difíceis')) {
+          mergedFilters.push('Reciclagem · Casos Difíceis');
+        }
+        const remoteRules = Array.isArray(remoteCfg.roteiroCustom)
+          ? remoteCfg.roteiroCustom
+          : null;
+        const defaultRulesById = new Map(
+          (DEFAULT_CONFIG.roteiroCustom || []).map((r) => [r.id, r])
+        );
+        const mergedRemoteRoteiro = !remoteRules
+          ? DEFAULT_CONFIG.roteiroCustom
+          : [
+              ...(DEFAULT_CONFIG.roteiroCustom || []),
+              ...remoteRules.filter((r) => !defaultRulesById.has(r.id)),
+            ];
+        const remoteEncaminhar = Array.isArray(remoteCfg.encaminharDepartamentos)
+          ? remoteCfg.encaminharDepartamentos
+          : [];
+        const upgradedRemoteEncaminhar =
+          remoteEncaminhar.length >= 20
+            ? remoteEncaminhar
+            : DEFAULT_CONFIG.encaminharDepartamentos.slice();
+        const nextCfg: PortalConfig = {
+          ...prev,
+          ...remoteCfg,
+          filtroDepartamentos: mergedFilters,
+          encaminharDepartamentos: upgradedRemoteEncaminhar,
+          roteiroCustom: mergedRemoteRoteiro,
+          subsetores: keepRemoteSubsetores ? remoteCfg.subsetores : DEFAULT_CONFIG.subsetores,
+          subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
+          treinoOrdem: remoteOrdem && remoteOrdem.length ? remoteOrdem : prev.treinoOrdem,
+          templates: { ...prev.templates, ...(remoteCfg.templates || {}) },
+        };
+        saveStorage('ct_cfg_v1', nextCfg);
+        return nextCfg;
+      });
+    }
+    if (data.teamSubsectors) {
+      setTeamSubsectors(data.teamSubsectors);
+      saveStorage('ct_team_subs_v1', data.teamSubsectors);
+    }
+    if (data.videoOverrides) {
+      const freshOverrides: Record<string, EditableVideoScript> = {};
+      Object.entries(data.videoOverrides).forEach(([k, v]) => {
+        if (v && v.version === OFFICIAL_VIDEO_VERSION) {
+          freshOverrides[k] = v;
+        }
+      });
+      setVideoOverrides(freshOverrides);
+    }
+    if (data.sceneAudioUrls) {
+      setSharedSceneAudios(data.sceneAudioUrls);
+    }
+    if (data.sharedVoiceProfile !== undefined) {
+      setSharedVoiceProfile(data.sharedVoiceProfile);
+    }
+    if (data.opsAccessOverrides) {
+      setOpsAccessOverrides(data.opsAccessOverrides);
+      saveStorage('ct_ops_locks_v1', data.opsAccessOverrides);
+    }
+    if (data.reciclagemAccessOverrides) {
+      setReciclagemAccessOverrides(data.reciclagemAccessOverrides);
+      saveStorage('ct_rec_locks_v1', data.reciclagemAccessOverrides);
+    }
+    if (data.recSimAccessOverrides) {
+      setRecSimAccessOverrides(data.recSimAccessOverrides);
+      saveStorage('ct_rec_sim_locks_v1', data.recSimAccessOverrides);
+    }
+    if (Array.isArray(data.customCollaborators) && data.customCollaborators.length) {
+      const cleaned = data.customCollaborators.filter((n) => !isAdminCollaboratorName(n));
+      setCustomCollaborators((prev) => {
+        const seen = new Set(prev.map((x) => canonicalPersonKey(x)));
+        const next = [...prev];
+        cleaned.forEach((n) => {
+          const k = canonicalPersonKey(n);
+          if (!seen.has(k)) {
+            seen.add(k);
+            next.push(n);
+          }
+        });
+        saveStorage('ct_custom_collabs_v1', next);
+        return next;
+      });
+    }
+    if (data.traineeByPerson) {
+      setTraineeByPerson((prev) => {
+        const next = { ...prev, ...data.traineeByPerson };
+        saveStorage('ct_trn_by_person_v2', next);
+        return next;
+      });
+    }
+    if (data.reciclagemByPerson) {
+      setReciclagemByPerson((prev) => {
+        const next = { ...prev, ...data.reciclagemByPerson };
+        saveStorage('ct_reciclagem_v1', next);
+        return next;
+      });
+    }
+    if (data.trilhaData) {
+      setTrilhaData((prev) => {
+        const next = { ...prev, ...data.trilhaData };
+        saveStorage('ct_trilha_v1', next);
+        return next;
+      });
+    }
+    if (data.cronoRecords) {
+      setCronoRecords((prev) => {
+        const next = { ...prev, ...data.cronoRecords };
+        saveStorage('ct_crono_v1', next);
+        return next;
+      });
+    }
+    if (data.mentorsByPerson) {
+      setMentorsByPerson((prev) => {
+        const next = { ...prev, ...data.mentorsByPerson };
+        saveStorage('ct_apad_mentors_v1', next);
+        return next;
+      });
+    }
+    if (data.mentorshipComments) {
+      setMentorshipComments((prev) => {
+        const next = { ...prev, ...data.mentorshipComments };
+        saveStorage('ct_apad_v1', next);
+        return next;
+      });
+    }
+    if (data.mentorshipChats) {
+      setMentorshipChats((prev) => {
+        const next = { ...prev, ...data.mentorshipChats };
+        saveStorage('ct_mchat_v1', next);
+        return next;
+      });
+    }
+    if (data.simRespondedCasesByPerson) {
+      const curTester = activeSimTesterRef.current;
+      const curTesterKey = canonicalPersonKey(curTester);
+      const matchedEntry = Object.entries(data.simRespondedCasesByPerson).find(
+        ([person]) => person === curTester || canonicalPersonKey(person) === curTesterKey
+      );
+      const remoteForCurTester = matchedEntry?.[1];
+      setSimRespondedCasesByPerson((prev) => {
+        const next = { ...prev };
+        Object.entries(data.simRespondedCasesByPerson || {}).forEach(([person, remoteList]) => {
+          if (!Array.isArray(remoteList)) return;
+          next[person] =
+            remoteList.length === 0
+              ? []
+              : mergeRespondedCaseLists(prev[person] || [], remoteList);
+        });
+        saveStorage('ct_sim_chats_by_person_v1', next);
+        return next;
+      });
+      if (
+        !remoteChatsHydratedRef.current &&
+        Array.isArray(remoteForCurTester) &&
+        remoteForCurTester.length > 0
+      ) {
+        remoteChatsHydratedRef.current = true;
+        setPatients((prev) => overlaySavedPatients(prev, remoteForCurTester));
+      }
+    }
+    if (data.simEvaluationsByPerson) {
+      setSimEvaluationsByPerson((prev) => {
+        const next = { ...prev };
+        Object.entries(data.simEvaluationsByPerson || {}).forEach(([person, remoteList]) => {
+          if (!Array.isArray(remoteList)) return;
+          if (remoteList.length === 0) {
+            next[person] = [];
+            return;
+          }
+          const localList = prev[person] || [];
+          const seen = new Set(localList.map((e) => e.id));
+          const merged = [...localList];
+          remoteList.forEach((item) => {
+            if (item && !seen.has(item.id)) {
+              seen.add(item.id);
+              merged.push(item);
+            }
+          });
+          merged.sort((a, b) => a.evaluatedAt - b.evaluatedAt);
+          next[person] = merged;
+        });
+        saveStorage('ct_sim_evals_v1', next);
+        return next;
+      });
+    }
+  }, []);
+
+  const resolveDisplayKeyForCollaborator = useCallback((rawName: string): string => {
+    const clean = rawName.trim();
+    if (!clean) return 'Colaboradora';
+    if (isAdminCollaboratorName(clean)) {
+      const adm = ADMIN_DIRECTORY.find(
+        (a) =>
+          canonicalPersonKey(a.label) === canonicalPersonKey(clean) ||
+          a.aliases.some((al) => canonicalPersonKey(clean).includes(al))
+      );
+      return adm?.label || clean;
+    }
+    const targetKey = canonicalPersonKey(clean);
+    const match = collaboratorsRef.current.find((c) => canonicalPersonKey(c) === targetKey);
+    return match || clean;
+  }, []);
+
+  const applyFirestoreSettings = useCallback(
+    (settings: Partial<FirestorePortalSettingsDoc>) => {
+      applyRemotePortalData({
+        cfg: settings.cfg,
+        videoOverrides: settings.videoOverrides,
+        sceneAudioUrls: settings.sceneAudioUrls,
+        sharedVoiceProfile: settings.sharedVoiceProfile,
+        teamSubsectors: settings.teamSubsectors,
+        opsAccessOverrides: settings.opsAccessOverrides,
+        reciclagemAccessOverrides: settings.reciclagemAccessOverrides,
+        recSimAccessOverrides: settings.recSimAccessOverrides,
+        customCollaborators: settings.customCollaborators,
+      });
+    },
+    [applyRemotePortalData]
+  );
+
+  const applyFirestoreCollaboratorDocs = useCallback(
+    (docs: FirestoreCollaboratorRecordDoc[]) => {
+      if (!docs.length) return;
+      const traineePatch: Record<string, TraineeProgressStore> = {};
+      const reciclagemPatch: Record<string, ReciclagemPersonProgress> = {};
+      const trilhaPatch: Record<string, TrilhaStore> = {};
+      const cronoPatch: Record<string, CronoRecord> = {};
+      const mentorsPatch: Record<string, string> = {};
+      const subsectorsPatch: Record<string, string> = {};
+      const commentsPatch: Record<string, MentorshipComment[]> = {};
+      const chatsPatch: Record<string, MentorshipChatMsg[]> = {};
+      const evalsPatch: Record<string, SimulationCaseEval[]> = {};
+      const casesPatch: Record<string, PatientCase[]> = {};
+      const discoveredCollabs: string[] = [];
+
+      docs.forEach((docItem) => {
+        const displayKey = resolveDisplayKeyForCollaborator(docItem.personName || docItem.personId);
+        if (!isAdminCollaboratorName(displayKey)) {
+          discoveredCollabs.push(displayKey);
+        }
+        if (docItem.traineeProgress) traineePatch[displayKey] = docItem.traineeProgress;
+        if (docItem.reciclagemProgress) reciclagemPatch[displayKey] = docItem.reciclagemProgress;
+        if (docItem.trilha) trilhaPatch[displayKey] = docItem.trilha;
+        if (docItem.crono) cronoPatch[displayKey] = docItem.crono;
+        if (docItem.mentorName) mentorsPatch[displayKey] = docItem.mentorName;
+        if (docItem.subsector) subsectorsPatch[canonicalPersonKey(displayKey)] = docItem.subsector;
+        if (Array.isArray(docItem.mentorshipComments)) {
+          commentsPatch[displayKey] = docItem.mentorshipComments;
+        }
+        if (Array.isArray(docItem.mentorshipChats)) {
+          chatsPatch[displayKey] = docItem.mentorshipChats;
+        }
+        if (Array.isArray(docItem.simEvaluations)) {
+          evalsPatch[displayKey] = docItem.simEvaluations;
+        }
+        if (Array.isArray(docItem.simRespondedCases)) {
+          casesPatch[displayKey] = docItem.simRespondedCases;
+        }
+      });
+
+      applyRemotePortalData({
+        ...(discoveredCollabs.length ? { customCollaborators: discoveredCollabs } : {}),
+        ...(Object.keys(traineePatch).length ? { traineeByPerson: traineePatch } : {}),
+        ...(Object.keys(reciclagemPatch).length ? { reciclagemByPerson: reciclagemPatch } : {}),
+        ...(Object.keys(trilhaPatch).length ? { trilhaData: trilhaPatch } : {}),
+        ...(Object.keys(cronoPatch).length ? { cronoRecords: cronoPatch } : {}),
+        ...(Object.keys(mentorsPatch).length ? { mentorsByPerson: mentorsPatch } : {}),
+        ...(Object.keys(commentsPatch).length ? { mentorshipComments: commentsPatch } : {}),
+        ...(Object.keys(chatsPatch).length ? { mentorshipChats: chatsPatch } : {}),
+        ...(Object.keys(evalsPatch).length ? { simEvaluationsByPerson: evalsPatch } : {}),
+        ...(Object.keys(casesPatch).length ? { simRespondedCasesByPerson: casesPatch } : {}),
+      });
+
+      if (Object.keys(subsectorsPatch).length) {
+        setTeamSubsectors((prev) => {
+          const next = { ...prev, ...subsectorsPatch };
+          saveStorage('ct_team_subs_v1', next);
+          return next;
+        });
+      }
+    },
+    [applyRemotePortalData, resolveDisplayKeyForCollaborator]
+  );
+
   const refreshSharedContent = useCallback(async () => {
     try {
       const r = await fetch('/api/shared/content');
-      if (!r.ok) return;
-      const data = (await r.json()) as SharedPortalContent;
-      if (data.cfg) {
-        const remoteCfg = data.cfg;
-        const remoteOrdem = Array.isArray(remoteCfg.treinoOrdem)
-          ? remoteCfg.treinoOrdem.filter((n) => !isAdminCollaboratorName(n))
-          : null;
-        const keepRemoteSubsetores =
-          remoteCfg.subsetoresVersion === OFFICIAL_SUBSETORES_VERSION &&
-          Array.isArray(remoteCfg.subsetores) &&
-          remoteCfg.subsetores.length > 0;
-        setCfg((prev) => {
-          const mergedFilters =
-            Array.isArray(remoteCfg.filtroDepartamentos) && remoteCfg.filtroDepartamentos.length
-              ? remoteCfg.filtroDepartamentos.slice()
-              : prev.filtroDepartamentos.slice();
-          if (!mergedFilters.includes('Reciclagem · Casos Difíceis')) {
-            mergedFilters.push('Reciclagem · Casos Difíceis');
-          }
-          const remoteRules = Array.isArray(remoteCfg.roteiroCustom)
-            ? remoteCfg.roteiroCustom
-            : null;
-          const defaultRulesById = new Map(
-            (DEFAULT_CONFIG.roteiroCustom || []).map((r) => [r.id, r])
-          );
-          const mergedRemoteRoteiro = !remoteRules
-            ? DEFAULT_CONFIG.roteiroCustom
-            : [
-                ...(DEFAULT_CONFIG.roteiroCustom || []),
-                ...remoteRules.filter((r) => !defaultRulesById.has(r.id)),
-              ];
-          const remoteEncaminhar = Array.isArray(remoteCfg.encaminharDepartamentos)
-            ? remoteCfg.encaminharDepartamentos
-            : [];
-          const upgradedRemoteEncaminhar =
-            remoteEncaminhar.length >= 20
-              ? remoteEncaminhar
-              : DEFAULT_CONFIG.encaminharDepartamentos.slice();
-          return {
-            ...prev,
-            ...remoteCfg,
-            filtroDepartamentos: mergedFilters,
-            encaminharDepartamentos: upgradedRemoteEncaminhar,
-            roteiroCustom: mergedRemoteRoteiro,
-            subsetores: keepRemoteSubsetores ? remoteCfg.subsetores : DEFAULT_CONFIG.subsetores,
-            subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
-            treinoOrdem:
-              remoteOrdem && remoteOrdem.length ? remoteOrdem : prev.treinoOrdem,
-            templates: { ...prev.templates, ...(remoteCfg.templates || {}) },
-          };
-        });
-      }
-      if (data.teamSubsectors) {
-        setTeamSubsectors(data.teamSubsectors);
-        saveStorage('ct_team_subs_v1', data.teamSubsectors);
-      }
-      if (data.videoOverrides) {
-        const freshOverrides: Record<string, EditableVideoScript> = {};
-        Object.entries(data.videoOverrides).forEach(([k, v]) => {
-          if (v && v.version === OFFICIAL_VIDEO_VERSION) {
-            freshOverrides[k] = v;
-          }
-        });
-        setVideoOverrides(freshOverrides);
-      }
-      if (data.sceneAudioUrls) {
-        setSharedSceneAudios(data.sceneAudioUrls);
-      }
-      if (data.sharedVoiceProfile !== undefined) {
-        setSharedVoiceProfile(data.sharedVoiceProfile);
-      }
-      if (data.opsAccessOverrides) {
-        setOpsAccessOverrides(data.opsAccessOverrides);
-        saveStorage('ct_ops_locks_v1', data.opsAccessOverrides);
-      }
-      if (data.reciclagemAccessOverrides) {
-        setReciclagemAccessOverrides(data.reciclagemAccessOverrides);
-        saveStorage('ct_rec_locks_v1', data.reciclagemAccessOverrides);
-      }
-      if (data.recSimAccessOverrides) {
-        setRecSimAccessOverrides(data.recSimAccessOverrides);
-        saveStorage('ct_rec_sim_locks_v1', data.recSimAccessOverrides);
-      }
-      if (Array.isArray(data.customCollaborators) && data.customCollaborators.length) {
-        const cleaned = data.customCollaborators.filter((n) => !isAdminCollaboratorName(n));
-        setCustomCollaborators((prev) => {
-          const seen = new Set(prev.map((x) => canonicalPersonKey(x)));
-          const next = [...prev];
-          cleaned.forEach((n) => {
-            const k = canonicalPersonKey(n);
-            if (!seen.has(k)) {
-              seen.add(k);
-              next.push(n);
-            }
-          });
-          saveStorage('ct_custom_collabs_v1', next);
-          return next;
-        });
-      }
-      if (data.traineeByPerson) {
-        setTraineeByPerson((prev) => {
-          const next = { ...prev, ...data.traineeByPerson };
-          saveStorage('ct_trn_by_person_v2', next);
-          return next;
-        });
-      }
-      if (data.reciclagemByPerson) {
-        setReciclagemByPerson((prev) => {
-          const next = { ...prev, ...data.reciclagemByPerson };
-          saveStorage('ct_reciclagem_v1', next);
-          return next;
-        });
-      }
-      if (data.trilhaData) {
-        setTrilhaData((prev) => {
-          const next = { ...prev, ...data.trilhaData };
-          saveStorage('ct_trilha_v1', next);
-          return next;
-        });
-      }
-      if (data.cronoRecords) {
-        setCronoRecords((prev) => {
-          const next = { ...prev, ...data.cronoRecords };
-          saveStorage('ct_crono_v1', next);
-          return next;
-        });
-      }
-      if (data.mentorsByPerson) {
-        setMentorsByPerson((prev) => {
-          const next = { ...prev, ...data.mentorsByPerson };
-          saveStorage('ct_apad_mentors_v1', next);
-          return next;
-        });
-      }
-      if (data.mentorshipComments) {
-        setMentorshipComments((prev) => {
-          const next = { ...prev, ...data.mentorshipComments };
-          saveStorage('ct_apad_v1', next);
-          return next;
-        });
-      }
-      if (data.mentorshipChats) {
-        setMentorshipChats((prev) => {
-          const next = { ...prev, ...data.mentorshipChats };
-          saveStorage('ct_mchat_v1', next);
-          return next;
-        });
-      }
-      if (data.simRespondedCasesByPerson) {
-        const curTester = activeSimTesterRef.current;
-        const remoteForCurTester = data.simRespondedCasesByPerson[curTester];
-        setSimRespondedCasesByPerson((prev) => {
-          const next = { ...prev };
-          Object.entries(data.simRespondedCasesByPerson || {}).forEach(([person, remoteList]) => {
-            if (!Array.isArray(remoteList)) return;
-            next[person] =
-              remoteList.length === 0
-                ? []
-                : mergeRespondedCaseLists(prev[person] || [], remoteList);
-          });
-          saveStorage('ct_sim_chats_by_person_v1', next);
-          return next;
-        });
-        if (
-          !remoteChatsHydratedRef.current &&
-          Array.isArray(remoteForCurTester) &&
-          remoteForCurTester.length > 0
-        ) {
-          remoteChatsHydratedRef.current = true;
-          setPatients((prev) => overlaySavedPatients(prev, remoteForCurTester));
-        }
-      }
-      if (data.simEvaluationsByPerson) {
-        setSimEvaluationsByPerson((prev) => {
-          const next = { ...prev };
-          Object.entries(data.simEvaluationsByPerson || {}).forEach(([person, remoteList]) => {
-            if (!Array.isArray(remoteList)) return;
-            if (remoteList.length === 0) {
-              next[person] = [];
-              return;
-            }
-            const localList = prev[person] || [];
-            const seen = new Set(localList.map((e) => e.id));
-            const merged = [...localList];
-            remoteList.forEach((item) => {
-              if (item && !seen.has(item.id)) {
-                seen.add(item.id);
-                merged.push(item);
-              }
-            });
-            merged.sort((a, b) => a.evaluatedAt - b.evaluatedAt);
-            next[person] = merged;
-          });
-          saveStorage('ct_sim_evals_v1', next);
-          return next;
-        });
+      if (r.ok) {
+        const data = (await r.json()) as SharedPortalContent;
+        applyRemotePortalData(data);
       }
     } catch {
       // ignore offline refresh errors
     }
-  }, []);
+
+    if (isSignedInVerifiedUser()) {
+      try {
+        const { settings, records } = await fetchAllFirestoreSnapshot(hasVerifiedAdminRef.current);
+        if (settings) applyFirestoreSettings(settings);
+        if (records.length) applyFirestoreCollaboratorDocs(records);
+      } catch {
+        // structured error handled inside fetchAllFirestoreSnapshot
+      }
+    }
+  }, [applyFirestoreCollaboratorDocs, applyFirestoreSettings, applyRemotePortalData]);
 
   useEffect(() => {
     void refreshSharedContent();
   }, [refreshSharedContent]);
+
+  useEffect(() => {
+    if (!googleUser?.uid || !auth.currentUser?.emailVerified) return;
+    const verifiedAdmin = Boolean(resolveAdminFromGoogle(googleUser));
+    const adminLabel =
+      resolveAdminFromGoogle(googleUser)?.label || googleUser.displayName || 'ADM';
+
+    let active = true;
+    let unsubFirestore: (() => void) | null = null;
+
+    const startSync = async () => {
+      if (verifiedAdmin) {
+        await ensureAdminUserDoc(googleUser.uid, googleUser.email, adminLabel);
+      }
+      await migrateMissingLocalDataToFirestore({
+        isAdminUser: verifiedAdmin,
+        activeSelfName: activeCollaboratorRef.current,
+        localSnapshot: localSnapshotRef.current,
+      });
+      if (!active) return;
+      unsubFirestore = subscribeToPortalFirestore({
+        uid: googleUser.uid,
+        email: googleUser.email,
+        isAdminUser: verifiedAdmin,
+        onSettingsUpdate: applyFirestoreSettings,
+        onCollaboratorDocsUpdate: applyFirestoreCollaboratorDocs,
+      });
+    };
+
+    void startSync();
+
+    return () => {
+      active = false;
+      unsubFirestore?.();
+    };
+  }, [
+    googleUser?.uid,
+    googleUser?.email,
+    googleUser?.displayName,
+    applyFirestoreSettings,
+    applyFirestoreCollaboratorDocs,
+  ]);
+
+  const checkSiteUpdate = useCallback(
+    async (silent = true) => {
+      if (!silent) setCheckingSiteUpdate(true);
+      try {
+        const resp = await fetch('/api/app-version', { cache: 'no-store' });
+        if (resp.ok) {
+          const data = (await resp.json()) as { version?: string };
+          if (data.version) {
+            if (initialAppVersionRef.current === null) {
+              initialAppVersionRef.current = data.version;
+            } else if (data.version !== initialAppVersionRef.current) {
+              setSiteUpdateAvailable(true);
+              if (!silent) {
+                window.location.reload();
+                return;
+              }
+            }
+          }
+        }
+        if (!silent) {
+          await refreshSharedContent();
+          showToast('Site e dados sincronizados com a versão mais recente.');
+        }
+      } catch {
+        if (!silent) {
+          await refreshSharedContent();
+          showToast('Dados sincronizados.');
+        }
+      } finally {
+        if (!silent) setCheckingSiteUpdate(false);
+      }
+    },
+    [refreshSharedContent, showToast]
+  );
+
+  useEffect(() => {
+    void checkSiteUpdate(true);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void checkSiteUpdate(true);
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    const interval = window.setInterval(() => {
+      void checkSiteUpdate(true);
+    }, 15000);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.clearInterval(interval);
+    };
+  }, [checkSiteUpdate]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -1072,6 +1421,7 @@ export default function App() {
     const countChanged = nextCfg.pacientesSimulados !== cfg.pacientesSimulados;
     setCfg(nextCfg);
     saveStorage('ct_cfg_v1', nextCfg);
+    void persistSharedContent({ cfg: nextCfg });
     if (countChanged) {
       const fresh = generatePatients(nextCfg);
       setPatients(fresh);
@@ -1829,6 +2179,14 @@ export default function App() {
             void refreshSharedContent();
             setAdminMonitorOpen(true);
           }}
+          siteUpdateAvailable={siteUpdateAvailable}
+          checkingSiteUpdate={checkingSiteUpdate}
+          onRefreshSite={() => {
+            void checkSiteUpdate(false);
+          }}
+          onReloadSite={() => {
+            window.location.reload();
+          }}
         />
 
         <main className="min-w-0 flex-1 p-4 md:p-6 lg:p-7 overflow-x-hidden">
@@ -2277,6 +2635,7 @@ export default function App() {
               onUpdateTeamSubsectors={(next) => {
                 setTeamSubsectors(next);
                 saveStorage('ct_team_subs_v1', next);
+                void persistSharedContent({ teamSubsectors: next });
               }}
               videoOverrides={videoOverrides}
               sharedSceneAudios={sharedSceneAudios}
