@@ -66,9 +66,11 @@ interface AdminMonitorModalProps {
   reciclagemAccessOverrides?: Record<string, 'unlocked' | 'locked'>;
   onToggleReciclagemAccess?: (personName: string, nextUnlocked: boolean) => void;
   simEvaluationsByPerson?: Record<string, SimulationCaseEval[]>;
+  simRespondedCasesByPerson?: Record<string, PatientCase[]>;
+  activeSimTesterName?: string;
   patients?: PatientCase[];
   onEvaluateSimulation?: (evalResult: SimulationCaseEval) => void;
-  onResetSim?: () => void;
+  onResetSim?: (personName?: string) => void;
   onClearSimEvaluations?: (personName: string) => void;
   onRefreshSync: () => Promise<void>;
   onGoView: (view: AppView) => void;
@@ -106,6 +108,8 @@ export function AdminMonitorModal({
   reciclagemAccessOverrides = {},
   onToggleReciclagemAccess,
   simEvaluationsByPerson = {},
+  simRespondedCasesByPerson = {},
+  activeSimTesterName = '',
   patients = [],
   onEvaluateSimulation,
   onResetSim,
@@ -128,10 +132,32 @@ export function AdminMonitorModal({
     }
   }, [open, activeCollaborator]);
 
-  const allRespondedPatients = useMemo(
-    () => patients.filter((p) => getCollaboratorOpMessages(p.msgs).length > 0),
-    [patients]
-  );
+  const allSelectablePreview = [...collaborators, ...adminTesterNames];
+  const inspectedPerson = allSelectablePreview.includes(inspectedName)
+    ? inspectedName
+    : collaborators[0] || activeCollaborator;
+
+  const allRespondedPatients = useMemo(() => {
+    const savedForPerson = simRespondedCasesByPerson[inspectedPerson] || [];
+    const byId = new Map<string, PatientCase>();
+    savedForPerson.forEach((p) => {
+      if (p?.id && getCollaboratorOpMessages(p.msgs).length > 0) {
+        byId.set(p.id, p);
+      }
+    });
+    if (inspectedPerson === activeSimTesterName) {
+      patients.forEach((p) => {
+        const liveOps = getCollaboratorOpMessages(p.msgs).length;
+        if (liveOps <= 0) return;
+        const existing = byId.get(p.id);
+        const existingOps = existing ? getCollaboratorOpMessages(existing.msgs).length : 0;
+        if (!existing || liveOps >= existingOps) {
+          byId.set(p.id, p);
+        }
+      });
+    }
+    return Array.from(byId.values());
+  }, [simRespondedCasesByPerson, inspectedPerson, activeSimTesterName, patients]);
 
   const respondedSimulatorCases = useMemo(() => {
     const filtered =
@@ -757,7 +783,11 @@ export function AdminMonitorModal({
                         Avaliar contexto dos chats respondidos para {selectedName}
                       </strong>
                       <span className="text-[10px] text-[var(--muted)] block">
-                        Mostra somente os chats em que houve resposta ({allRespondedPatients.length} respondido{allRespondedPatients.length === 1 ? '' : 's'} no total), avaliando perguntas, tempo de resposta e solução do caso.
+                        {allRespondedPatients.length > 0
+                          ? `${allRespondedPatients.length} chat${allRespondedPatients.length === 1 ? '' : 's'} respondido${allRespondedPatients.length === 1 ? '' : 's'} por ${selectedName} · ${selectedSimEvals.length} avaliação(ões) no histórico.`
+                          : selectedSimEvals.length > 0
+                            ? `${selectedSimEvals.length} avaliação(ões) salva(s) no histórico abaixo (realizadas antes da gravação por colaboradora). A partir de agora, todo chat respondido por ${selectedName} fica salvo aqui automaticamente.`
+                            : `Mostra somente os chats em que ${selectedName} respondeu no simulador, avaliando perguntas, tempo de resposta e solução do caso.`}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -773,7 +803,7 @@ export function AdminMonitorModal({
                       {onResetSim && (
                         <button
                           type="button"
-                          onClick={onResetSim}
+                          onClick={() => onResetSim(selectedName)}
                           className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1 text-[11px] font-semibold text-[var(--danger)] hover:border-[var(--danger)] whitespace-nowrap"
                         >
                           <RotateCcw className="h-3 w-3" />

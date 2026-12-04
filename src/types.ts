@@ -474,5 +474,6 @@ export interface SharedPortalContent {
   mentorshipChats?: Record<string, MentorshipChatMsg[]>;
   customCollaborators?: string[];
   simEvaluationsByPerson?: Record<string, SimulationCaseEval[]>;
+  simRespondedCasesByPerson?: Record<string, PatientCase[]>;
   updatedAt?: number;
 }

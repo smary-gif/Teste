@@ -391,6 +391,7 @@ async function startServer() {
         'cronoRecords',
         'mentorsByPerson',
         'simEvaluationsByPerson',
+        'simRespondedCasesByPerson',
         'mentorshipComments',
         'mentorshipChats',
       ]) {

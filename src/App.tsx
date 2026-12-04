@@ -69,7 +69,49 @@ import type {
   SolStatus,
   TraineeProgressStore,
 } from './types';
+import { getCollaboratorOpMessages } from './utils/evaluation';
 import { ATEND_TAB, deptKey, nowTime } from './utils/helpers';
+
+function mergeRespondedCaseLists(
+  localList: PatientCase[] = [],
+  remoteList: PatientCase[] = []
+): PatientCase[] {
+  const byId = new Map<string, PatientCase>();
+  const pickBetter = (a: PatientCase, b: PatientCase): PatientCase => {
+    const aOps = getCollaboratorOpMessages(a.msgs).length;
+    const bOps = getCollaboratorOpMessages(b.msgs).length;
+    if (bOps !== aOps) return bOps > aOps ? b : a;
+    if (b.msgs.length !== a.msgs.length) return b.msgs.length > a.msgs.length ? b : a;
+    return b;
+  };
+  localList.forEach((c) => {
+    if (c?.id) byId.set(c.id, c);
+  });
+  remoteList.forEach((c) => {
+    if (!c?.id) return;
+    const existing = byId.get(c.id);
+    byId.set(c.id, existing ? pickBetter(existing, c) : c);
+  });
+  return Array.from(byId.values());
+}
+
+function overlaySavedPatients(
+  basePatients: PatientCase[],
+  savedForPerson: PatientCase[] = []
+): PatientCase[] {
+  if (!savedForPerson.length) return basePatients;
+  const savedById = new Map(savedForPerson.map((p) => [p.id, p]));
+  const seen = new Set<string>();
+  const merged = basePatients.map((p) => {
+    const saved = savedById.get(p.id);
+    seen.add(p.id);
+    return saved && getCollaboratorOpMessages(saved.msgs).length > 0 ? saved : p;
+  });
+  const extras = savedForPerson.filter(
+    (p) => !seen.has(p.id) && getCollaboratorOpMessages(p.msgs).length > 0
+  );
+  return extras.length ? [...extras, ...merged] : merged;
+}
 
 function loadStorage<T>(key: string, fallback: T): T {
   try {
@@ -196,7 +238,17 @@ export default function App() {
     : activeCollaborator;
 
   const [view, setView] = useState<AppView>('trainee');
-  const [patients, setPatients] = useState<PatientCase[]>(() => generatePatients(cfg));
+  const [simRespondedCasesByPerson, setSimRespondedCasesByPerson] = useState<
+    Record<string, PatientCase[]>
+  >(() => loadStorage<Record<string, PatientCase[]>>('ct_sim_chats_by_person_v1', {}));
+  const [patients, setPatients] = useState<PatientCase[]>(() => {
+    const base = generatePatients(cfg);
+    const savedChats = loadStorage<Record<string, PatientCase[]>>(
+      'ct_sim_chats_by_person_v1',
+      {}
+    );
+    return overlaySavedPatients(base, savedChats[activeSimTesterName] || []);
+  });
   const [consultations, setConsultations] = useState<ConsultationRow[]>(() =>
     generateConsultations(patients)
   );
@@ -492,6 +544,17 @@ export default function App() {
           return next;
         });
       }
+      if (data.simRespondedCasesByPerson) {
+        setSimRespondedCasesByPerson((prev) => {
+          const next = { ...prev };
+          Object.entries(data.simRespondedCasesByPerson || {}).forEach(([person, remoteList]) => {
+            if (!Array.isArray(remoteList)) return;
+            next[person] = mergeRespondedCaseLists(prev[person] || [], remoteList);
+          });
+          saveStorage('ct_sim_chats_by_person_v1', next);
+          return next;
+        });
+      }
       if (data.simEvaluationsByPerson) {
         setSimEvaluationsByPerson((prev) => {
           const next = { ...prev };
@@ -536,6 +599,46 @@ export default function App() {
       window.clearInterval(interval);
     };
   }, [isAdmin, refreshSharedContent]);
+
+  const prevTesterRef = useRef<string>(activeSimTesterName);
+  const lastSavedSimSigRef = useRef<string>('');
+
+  useEffect(() => {
+    if (prevTesterRef.current === activeSimTesterName) return;
+    prevTesterRef.current = activeSimTesterName;
+    lastSavedSimSigRef.current = '';
+    const fresh = generatePatients(cfg);
+    const savedForTester = simRespondedCasesByPerson[activeSimTesterName] || [];
+    const nextPatients = overlaySavedPatients(fresh, savedForTester);
+    setPatients(nextPatients);
+    setConsultations(generateConsultations(nextPatients));
+  }, [activeSimTesterName, cfg, simRespondedCasesByPerson]);
+
+  useEffect(() => {
+    const responded = patients.filter((p) => getCollaboratorOpMessages(p.msgs).length > 0);
+    if (!responded.length) return;
+    const sig = `${activeSimTesterName}::${responded
+      .map(
+        (p) =>
+          `${p.id}:${p.msgs.length}:${p.notas.length}:${p.atend}:${p.status}:${p.crm || ''}:${p.dept}`
+      )
+      .join('|')}`;
+    if (sig === lastSavedSimSigRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      lastSavedSimSigRef.current = sig;
+      setSimRespondedCasesByPerson((prev) => {
+        const mergedPerson = responded;
+        const nextMap = { ...prev, [activeSimTesterName]: mergedPerson };
+        saveStorage('ct_sim_chats_by_person_v1', nextMap);
+        return nextMap;
+      });
+      void persistSharedContent({
+        simRespondedCasesByPerson: { [activeSimTesterName]: responded },
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [patients, activeSimTesterName, persistSharedContent]);
 
   const activeProgress: TraineeProgressStore =
     traineeByPerson[activeCollaborator] || EMPTY_TRAINEE_PROGRESS();
@@ -846,28 +949,55 @@ export default function App() {
     setView(nextView);
   };
 
-  const handleResetSim = useCallback(() => {
-    const freshPatients = generatePatients(cfg);
-    setPatients(freshPatients);
-    setConsultations(generateConsultations(freshPatients));
-    setListTab('abertos');
-    const keepDept =
-      deptFilter && deptFilter !== 'Todos'
-        ? freshPatients.find((p) => deptKey(p.dept) === deptKey(deptFilter))
-        : null;
-    if (keepDept) {
-      setSelectedId(keepDept.id);
-    } else {
-      setDeptFilter('Chat geral');
-      setSelectedId('geral0');
-    }
-    showToast('Simulações resetadas — todos os chats voltaram ao início.');
-  }, [cfg, deptFilter, showToast]);
+  const handleResetSim = useCallback(
+    (targetPersonArg?: string) => {
+      const targetPerson =
+        typeof targetPersonArg === 'string' && targetPersonArg.trim()
+          ? targetPersonArg
+          : activeSimTesterName;
+      setSimRespondedCasesByPerson((prev) => {
+        const nextMap = { ...prev, [targetPerson]: [] };
+        saveStorage('ct_sim_chats_by_person_v1', nextMap);
+        return nextMap;
+      });
+      void persistSharedContent({ simRespondedCasesByPerson: { [targetPerson]: [] } });
+
+      if (targetPerson === activeSimTesterName) {
+        lastSavedSimSigRef.current = `${targetPerson}::`;
+        const freshPatients = generatePatients(cfg);
+        setPatients(freshPatients);
+        setConsultations(generateConsultations(freshPatients));
+        setListTab('abertos');
+        const keepDept =
+          deptFilter && deptFilter !== 'Todos'
+            ? freshPatients.find((p) => deptKey(p.dept) === deptKey(deptFilter))
+            : null;
+        if (keepDept) {
+          setSelectedId(keepDept.id);
+        } else {
+          setDeptFilter('Chat geral');
+          setSelectedId('geral0');
+        }
+      }
+      showToast(`Simulações de ${targetPerson} resetadas — chats voltaram ao início.`);
+    },
+    [activeSimTesterName, cfg, deptFilter, persistSharedContent, showToast]
+  );
 
   const handleResetSinglePatient = useCallback(
     (patientId: string) => {
       const freshPatients = generatePatients(cfg);
       const freshMatch = freshPatients.find((p) => p.id === patientId);
+      setSimRespondedCasesByPerson((prev) => {
+        const cur = prev[activeSimTesterName] || [];
+        const filtered = cur.filter((p) => p.id !== patientId);
+        const nextMap = { ...prev, [activeSimTesterName]: filtered };
+        saveStorage('ct_sim_chats_by_person_v1', nextMap);
+        void persistSharedContent({
+          simRespondedCasesByPerson: { [activeSimTesterName]: filtered },
+        });
+        return nextMap;
+      });
       setPatients((prev) =>
         prev.map((p) => {
           if (p.id !== patientId) return p;
@@ -902,7 +1032,7 @@ export default function App() {
       }
       showToast('Chat da simulação resetado para o início.');
     },
-    [cfg, showToast]
+    [activeSimTesterName, cfg, persistSharedContent, showToast]
   );
 
   const handleClearSimEvaluations = useCallback(
@@ -1889,7 +2019,7 @@ export default function App() {
               isAdmin={isAdmin}
               activeOperatorName={activeSimTesterName}
               reciclagemUnlocked={activeRecSimUnlocked}
-              onResetSim={handleResetSim}
+              onResetSim={() => handleResetSim()}
               onResetSingleSim={handleResetSinglePatient}
               onGoView={handleSelectView}
               onOpenSolModal={(pid, mode) => handleOpenSolModal(pid, mode)}
@@ -2145,7 +2275,7 @@ export default function App() {
               simEvaluationsByPerson={simEvaluationsByPerson}
               collaborators={collaborators}
               adminTesterNames={ADMIN_DIRECTORY.map((a) => a.label)}
-              onResetSim={handleResetSim}
+              onResetSim={() => handleResetSim()}
               onClearSimEvaluations={handleClearSimEvaluations}
             />
           )}
@@ -2167,7 +2297,7 @@ export default function App() {
         evaluatorName={activeAdminLabel || 'ADM'}
         summary={traineeSummary}
         onOpenFullSimulator={(dKey, pid) => handleLaunchPractice(dKey, pid)}
-        onResetSim={handleResetSim}
+        onResetSim={() => handleResetSim()}
         onResetSingleSim={handleResetSinglePatient}
         onSignalPractice={handleSignalPractice}
         onSyncConsultation={handleSyncConsultationFromPatient}
@@ -2462,12 +2592,14 @@ export default function App() {
         reciclagemAccessOverrides={reciclagemAccessOverrides}
         onToggleReciclagemAccess={handleToggleReciclagemAccess}
         simEvaluationsByPerson={simEvaluationsByPerson}
+        simRespondedCasesByPerson={simRespondedCasesByPerson}
+        activeSimTesterName={activeSimTesterName}
         patients={patients}
         onEvaluateSimulation={(evalRes) => {
           handleSaveSimulationEval(evalRes);
           handleCaseEvaluated(evalRes.approved);
         }}
-        onResetSim={handleResetSim}
+        onResetSim={(personName) => handleResetSim(personName)}
         onClearSimEvaluations={handleClearSimEvaluations}
         onRefreshSync={refreshSharedContent}
         onGoView={handleSelectView}
