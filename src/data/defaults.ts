@@ -4681,13 +4681,16 @@ export function canonicalPersonKey(raw: string): string {
 }
 
 export function getCollaboratorList(cfg: PortalConfig): string[] {
+  const removed = new Set(
+    (cfg.removedCollaborators || []).map((n) => canonicalPersonKey(n)).filter(Boolean)
+  );
   const seen = new Set<string>();
   const out: string[] = [];
   const push = (n: string) => {
     const clean = n.trim();
     if (!clean || isAdminCollaboratorName(clean)) return;
     const key = canonicalPersonKey(clean);
-    if (seen.has(key)) return;
+    if (removed.has(key) || seen.has(key)) return;
     seen.add(key);
     out.push(clean);
   };

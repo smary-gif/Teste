@@ -134,11 +134,15 @@ export function resolvePatientCrmState(p: PatientCase): ResolvedPatientCrmState 
   let stage = 'Aguardando Consulta';
 
   if (explicitPipeline && rawCrm) {
-    const matchedInExplicit = CRM_PIPELINES.find(
-      (g) =>
-        g.pipeline === explicitPipeline &&
-        g.stages.some((s) => s.toLowerCase() === rawCrm.toLowerCase())
-    );
+    const isStaleAwaiting =
+      !awaitingScheduling && rawCrm.toLowerCase() === 'aguardando agendamento';
+    const matchedInExplicit = !isStaleAwaiting
+      ? CRM_PIPELINES.find(
+          (g) =>
+            g.pipeline === explicitPipeline &&
+            g.stages.some((s) => s.toLowerCase() === rawCrm.toLowerCase())
+        )
+      : null;
     if (matchedInExplicit) {
       return {
         pipeline: explicitPipeline,
@@ -152,7 +156,10 @@ export function resolvePatientCrmState(p: PatientCase): ResolvedPatientCrmState 
     }
   }
 
-  const matchedPipeline = rawCrm ? findPipelineForStage(rawCrm) : null;
+  const isStaleAwaitingRaw =
+    !awaitingScheduling && rawCrm.toLowerCase() === 'aguardando agendamento';
+  const matchedPipeline =
+    rawCrm && !isStaleAwaitingRaw ? findPipelineForStage(rawCrm) : null;
   if (matchedPipeline) {
     pipeline = matchedPipeline;
     stage = normalizeStageLabel(matchedPipeline, rawCrm);
@@ -223,6 +230,41 @@ export function resolvePatientCrmState(p: PatientCase): ResolvedPatientCrmState 
     hasAnyPrescription,
     hasDelivery,
   };
+}
+
+export function buildScheduledPatientChatMessage(opts: {
+  proc: string;
+  firstName: string;
+  dataBr: string;
+  hora: string;
+  medico: string;
+  isNew: boolean;
+  tipo?: string;
+  link?: string;
+}): string {
+  const cleanProc = (opts.proc || '').replace('#', '').toLowerCase() || '00101';
+  const consultLink =
+    opts.link || `https://sala.clickcannabis.com/consulta/${cleanProc}`;
+  const anamneseLink = `https://anamnese.clickcannabis.com/${cleanProc}`;
+  const dataSlash = opts.dataBr.replaceAll('-', '/');
+  const tipoLabel = opts.tipo || 'Consulta médica';
+
+  if (opts.isNew) {
+    return [
+      `Olá, ${opts.firstName}! Sua consulta (${tipoLabel}) foi agendada com sucesso.`,
+      `Data: ${dataSlash} às ${opts.hora}`,
+      `Médico(a): ${opts.medico}`,
+      `Preencha sua anamnese antes da consulta: ${anamneseLink}`,
+      `Link de acesso à sala (disponível 10 min antes): ${consultLink}`,
+    ].join('\n');
+  }
+
+  return [
+    `Olá, ${opts.firstName}! Sua consulta foi reagendada com sucesso.`,
+    `Nova data: ${dataSlash} às ${opts.hora}`,
+    `Médico(a): ${opts.medico}`,
+    `Link de acesso à sala: ${consultLink}`,
+  ].join('\n');
 }
 
 export function syncPatientRecordWithCrm(p: PatientCase): PatientCase {

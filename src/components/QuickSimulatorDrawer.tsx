@@ -20,6 +20,7 @@ import type {
   SimulationCaseEval,
   TraineeSummary,
 } from '../types';
+import { buildScheduledPatientChatMessage } from '../utils/crmPipeline';
 import {
   evaluateSimulationCase,
   formatResponseTime,
@@ -183,6 +184,17 @@ export function QuickSimulatorDrawer({
     }
   }, [open, selected?.msgs.length, selected?.typing]);
 
+  useEffect(() => {
+    const typingList = patients.filter((p) => p.typing);
+    if (!typingList.length) return;
+    const t = window.setTimeout(() => {
+      setPatients((prev) =>
+        prev.map((p) => (p.typing ? { ...p, typing: false } : p))
+      );
+    }, 3500);
+    return () => window.clearTimeout(t);
+  }, [patients, setPatients]);
+
   if (!open) return null;
 
   const showSuggestions = composer.startsWith('/') && !/\n/.test(composer);
@@ -217,38 +229,46 @@ export function QuickSimulatorDrawer({
     fallbackToast?: string
   ) => {
     window.setTimeout(() => {
-      const scripted = getScriptedReply(targetCase);
-      updatePatient(targetCase.id, (p) => {
-        if (isConversationClosed(p.atend)) return { ...p, typing: false };
-        return {
-          ...p,
-          typing: false,
-          scriptIdx: scripted.nextIdx,
-          msgs: [
-            ...p.msgs,
-            {
-              id: nextMsgId(),
-              from: 'pac' as const,
-              text: scripted.text,
-              t: nowTime(),
-              ts: Date.now(),
-            },
-          ],
-        };
-      });
-      if (fallbackToast) {
-        onToast(fallbackToast);
+      try {
+        const scripted = getScriptedReply(targetCase);
+        updatePatient(targetCase.id, (p) => {
+          if (isConversationClosed(p.atend)) return { ...p, typing: false };
+          return {
+            ...p,
+            typing: false,
+            scriptIdx: scripted.nextIdx,
+            msgs: [
+              ...p.msgs,
+              {
+                id: nextMsgId(),
+                from: 'pac' as const,
+                text: scripted.text,
+                t: nowTime(),
+                ts: Date.now(),
+              },
+            ],
+          };
+        });
+        if (fallbackToast) {
+          onToast(fallbackToast);
+        }
+      } catch {
+        updatePatient(targetCase.id, (p) => (p.typing ? { ...p, typing: false } : p));
       }
     }, delayMs);
   };
 
   const triggerPatientReply = async (targetCase: PatientCase) => {
-    if (isConversationClosed(targetCase.atend)) return;
+    if (isConversationClosed(targetCase.atend)) {
+      updatePatient(targetCase.id, (p) => (p.typing ? { ...p, typing: false } : p));
+      return;
+    }
 
     if (
       targetCase.sc.silent &&
       targetCase.opCount < targetCase.sc.silent + (targetCase.key === 'andamento' ? 1 : 0)
     ) {
+      updatePatient(targetCase.id, (p) => (p.typing ? { ...p, typing: false } : p));
       return;
     }
 
@@ -418,6 +438,9 @@ export function QuickSimulatorDrawer({
     sendToChat: boolean;
     mode?: 'new' | 'reschedule';
     pagamento?: 'sem_pagamento' | 'pago';
+    tipo?: string;
+    anamnese?: string;
+    idioma?: string;
     pacienteNome?: string;
     pacienteEmail?: string;
     pacienteCpf?: string;
@@ -432,6 +455,10 @@ export function QuickSimulatorDrawer({
           ? 'Paga'
           : selected.paymentStatus || 'Paga';
     const dataDash = payload.dataBr.replaceAll('/', '-');
+    const nextNome = payload.pacienteNome?.trim() || selected.nome;
+    const nextFirst = nextNome.split(' ')[0] || selected.first;
+    const nextEmail = payload.pacienteEmail?.trim() || selected.email;
+    const nextTipo = payload.tipo || selected.tipo;
     const extraMsgs = [
       ...selected.msgs,
       {
@@ -439,6 +466,7 @@ export function QuickSimulatorDrawer({
         from: 'evt' as const,
         text: `${isNew ? 'Consulta agendada' : 'Reagendamento'}: ${payload.dataBr} às ${payload.hora} · ${payload.medico}`,
         t: nowTime(),
+        ts: Date.now(),
       },
     ];
     if (payload.sendToChat) {
@@ -446,9 +474,16 @@ export function QuickSimulatorDrawer({
         id: nextMsgId(),
         from: 'op' as const,
         label: isNew ? 'Agendamento confirmado' : 'Reagendamento confirmado',
-        text: isNew
-          ? `Sua consulta foi agendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`
-          : `Sua consulta foi reagendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`,
+        text: buildScheduledPatientChatMessage({
+          proc: selected.proc,
+          firstName: nextFirst,
+          dataBr: payload.dataBr,
+          hora: payload.hora,
+          medico: payload.medico,
+          isNew,
+          tipo: nextTipo,
+          link: selected.link,
+        }),
         t: nowTime(),
         ts: Date.now(),
       });
@@ -476,21 +511,20 @@ export function QuickSimulatorDrawer({
         }
       : selected.hist;
 
-    const nextNome = payload.pacienteNome?.trim() || selected.nome;
-    const nextFirst = nextNome.split(' ')[0] || selected.first;
-    const nextEmail = payload.pacienteEmail?.trim() || selected.email;
-
     const nextCase: PatientCase = {
       ...selected,
       nome: nextNome,
       first: nextFirst,
       email: nextEmail,
+      tipo: nextTipo,
       data: dataDash,
       hora: payload.hora,
       medico: payload.medico,
       status: nextStatus,
       manualScheduled: true,
       paymentStatus: nextPayment,
+      pipeline: 'Consulta Médica',
+      crm: 'Agendamento Feito',
       hist: nextHist,
       opCount: payload.sendToChat ? selected.opCount + 1 : selected.opCount,
       msgs: extraMsgs,

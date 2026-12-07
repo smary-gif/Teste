@@ -82,7 +82,15 @@ export function CoachOverlay({
       const left = Math.max(12, Math.min(window.innerWidth - bw - 12, r.left + r.width / 2 - bw / 2));
       const arrowLeft = Math.max(14, Math.min(bw - 30, r.left + r.width / 2 - left - 9));
 
-      setPos({ top, left, below, arrowLeft, visible: true });
+      setPos((prev) =>
+        prev.top === top &&
+        prev.left === left &&
+        prev.below === below &&
+        prev.arrowLeft === arrowLeft &&
+        prev.visible
+          ? prev
+          : { top, left, below, arrowLeft, visible: true }
+      );
     };
 
     place(true);

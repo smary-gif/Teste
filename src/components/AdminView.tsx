@@ -15,6 +15,8 @@ import {
   Square,
   Trash2,
   Upload,
+  UserMinus,
+  UserPlus,
   Users,
   Video,
   Volume2,
@@ -90,6 +92,8 @@ interface AdminViewProps {
   onUpdateVoiceProfile?: (next: AiVoiceProfile | null) => void;
   simEvaluationsByPerson?: Record<string, SimulationCaseEval[]>;
   collaborators?: string[];
+  onAddCollaborator?: (name: string, subsector?: string) => void;
+  onRemoveCollaborator?: (name: string) => void;
   adminTesterNames?: string[];
   onResetSim?: () => void;
   onClearSimEvaluations?: (personName: string) => void;
@@ -143,12 +147,17 @@ export function AdminView({
   onUpdateVoiceProfile,
   simEvaluationsByPerson = {},
   collaborators = [],
+  onAddCollaborator,
+  onRemoveCollaborator,
   adminTesterNames = [],
   onResetSim,
   onClearSimEvaluations,
 }: AdminViewProps) {
   const [tab, setTab] = useState<AdminTab>('geral');
   const [selectedPerfPerson, setSelectedPerfPerson] = useState<string>('');
+  const [newCollabName, setNewCollabName] = useState('');
+  const [newCollabSubsector, setNewCollabSubsector] = useState('Trainee');
+  const [confirmRemoveCollab, setConfirmRemoveCollab] = useState<string | null>(null);
   const [draft, setDraft] = useState<PortalConfig>(() => cloneData(cfg));
   const [subsectorsDraft, setSubsectorsDraft] = useState<Record<string, string>>(() => ({
     ...teamSubsectors,
@@ -697,51 +706,135 @@ export function AdminView({
             </section>
           </div>
 
-          <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold">Trocar Subsetores das Colaboradoras</h2>
+                <h2 className="text-base font-bold">Incluir, Remover e Gerenciar Colaboradoras</h2>
                 <p className="text-xs text-[var(--muted)]">
-                  Alterações aqui atualizam imediatamente o Portal de Apadrinhamento para toda a equipe.
+                  Inclua novas meninas ou remova colaboradoras e ajuste o subsetor de cada uma para toda a equipe.
                 </p>
               </div>
+              {onAddCollaborator && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const clean = newCollabName.trim();
+                    if (!clean) return;
+                    onAddCollaborator(clean, newCollabSubsector);
+                    setNewCollabName('');
+                  }}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={newCollabName}
+                    onChange={(e) => setNewCollabName(e.target.value)}
+                    placeholder="Nome da nova menina..."
+                    aria-label="Nome da nova colaboradora"
+                    className="w-48 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <select
+                    value={newCollabSubsector}
+                    onChange={(e) => setNewCollabSubsector(e.target.value)}
+                    aria-label="Subsetor da nova colaboradora"
+                    className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)]"
+                  >
+                    {SUBSECTOR_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 text-xs font-semibold hover:brightness-105 whitespace-nowrap"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    Incluir menina
+                  </button>
+                </form>
+              )}
             </div>
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {EQUIPE.map((member) => {
-                const canonKey = canonicalPersonKey(member.nome);
+              {(collaborators.length ? collaborators : EQUIPE.map((m) => m.nome)).map((collabName) => {
+                const canonKey = canonicalPersonKey(collabName);
+                const known = EQUIPE.find((m) => canonicalPersonKey(m.nome) === canonKey);
+                const displayApelido = known?.apelido || collabName;
+                const displayFull = known?.nome || collabName;
                 const currentSub =
-                  subsectorsDraft[canonKey] || subsectorsDraft[member.nome] || member.subsetor;
+                  subsectorsDraft[canonKey] ||
+                  subsectorsDraft[displayFull] ||
+                  subsectorsDraft[collabName] ||
+                  known?.subsetor ||
+                  'Trainee';
+                const isConfirming = confirmRemoveCollab === collabName;
                 return (
                   <div
-                    key={member.nome}
+                    key={collabName}
                     className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 flex items-center justify-between gap-2"
                   >
-                    <div className="min-w-0">
-                      <strong className="text-xs block truncate">{member.apelido}</strong>
+                    <div className="min-w-0 flex-1">
+                      <strong className="text-xs block truncate">{displayApelido}</strong>
                       <span className="text-[11px] text-[var(--muted)] block truncate">
-                        {member.nome}
+                        {displayFull}
                       </span>
                     </div>
-                    <select
-                      value={currentSub}
-                      onChange={(e) => {
-                        const nextVal = e.target.value;
-                        setSubsectorsDraft((prev) => {
-                          const next = { ...prev };
-                          delete next[member.nome];
-                          next[canonKey] = nextVal;
-                          return next;
-                        });
-                        setDirty(true);
-                      }}
-                      className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold max-w-[155px]"
-                    >
-                      {Array.from(new Set([...SUBSECTOR_OPTIONS, currentSub])).map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <select
+                        value={currentSub}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          setSubsectorsDraft((prev) => {
+                            const next = { ...prev };
+                            delete next[displayFull];
+                            delete next[collabName];
+                            next[canonKey] = nextVal;
+                            return next;
+                          });
+                          setDirty(true);
+                        }}
+                        className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold max-w-[140px]"
+                      >
+                        {Array.from(new Set([...SUBSECTOR_OPTIONS, currentSub])).map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                      {onRemoveCollaborator && (collaborators.length ? collaborators.length : EQUIPE.length) > 1 && (
+                        isConfirming ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onRemoveCollaborator(collabName);
+                                setConfirmRemoveCollab(null);
+                              }}
+                              className="rounded-lg bg-[var(--danger)] text-white px-2 py-1 text-[10px] font-bold whitespace-nowrap"
+                            >
+                              Sim
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemoveCollab(null)}
+                              className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-1.5 py-1 text-[10px] text-[var(--muted)]"
+                            >
+                              Não
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRemoveCollab(collabName)}
+                            title={`Tirar ${displayApelido} da equipe`}
+                            aria-label={`Remover ${displayApelido}`}
+                            className="h-7 w-7 rounded-lg border border-[var(--line)] bg-[var(--surface)] grid place-items-center text-[var(--danger)] hover:border-[var(--danger)]"
+                          >
+                            <UserMinus className="h-3.5 w-3.5" />
+                          </button>
+                        )
+                      )}
+                    </div>
                   </div>
                 );
               })}

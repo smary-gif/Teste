@@ -395,15 +395,16 @@ async function startServer() {
         return { ...(prevObj || {}), ...(nextObj || {}) };
       };
 
+      const hasIncomingCustom = Array.isArray(incoming.customCollaborators);
       const prevCustom = Array.isArray(existing.customCollaborators)
         ? (existing.customCollaborators as string[])
         : [];
-      const nextCustom = Array.isArray(incoming.customCollaborators)
+      const nextCustom = hasIncomingCustom
         ? (incoming.customCollaborators as string[])
-        : [];
+        : prevCustom;
       const mergedCustom =
-        prevCustom.length || nextCustom.length
-          ? Array.from(new Set([...nextCustom, ...prevCustom]))
+        hasIncomingCustom || prevCustom.length
+          ? Array.from(new Set(nextCustom))
           : undefined;
 
       const merged: Record<string, unknown> = {

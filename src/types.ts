@@ -92,6 +92,7 @@ export interface PortalConfig {
   pacientesSimulados: number;
   treinoInicio: string;
   treinoOrdem: string[];
+  removedCollaborators?: string[];
   roteiroCustom?: RoteiroRule[];
 }
 

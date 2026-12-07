@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Calendar,
@@ -233,9 +233,12 @@ export function DoctorSchedulePicker({
   const canShowFutureSlots =
     mode === 'hoje' || futureAuthMode === 'lideranca_solicitada' || futureAuthMode === 'data_especifica';
 
+  const onAuthChangeRef = useRef(onAuthChange);
+  onAuthChangeRef.current = onAuthChange;
+
   useEffect(() => {
-    onAuthChange?.(canShowFutureSlots);
-  }, [canShowFutureSlots, onAuthChange]);
+    onAuthChangeRef.current?.(canShowFutureSlots);
+  }, [canShowFutureSlots]);
 
   return (
     <div className="space-y-3.5 text-xs">

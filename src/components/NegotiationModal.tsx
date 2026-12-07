@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -85,6 +85,8 @@ type NegTab =
 interface NegotiationModalProps {
   patient: PatientCase;
   initialTab?: NegTab | 'links';
+  initialSubPanel?: null | 'nova_consulta' | 'reagendar';
+  initialNovaTipo?: 'Primeira consulta' | 'Recorrência' | 'Pediátrico';
   onClose: () => void;
   onToast: (msg: string) => void;
   onStartCall?: (patient: PatientCase) => void;
@@ -98,6 +100,9 @@ interface NegotiationModalProps {
     sendToChat: boolean;
     mode?: 'new' | 'reschedule';
     pagamento?: 'sem_pagamento' | 'pago';
+    tipo?: string;
+    anamnese?: string;
+    idioma?: string;
     pacienteNome?: string;
     pacienteEmail?: string;
     pacienteCpf?: string;
@@ -123,6 +128,8 @@ function copyToClipboard(text: string, onToast: (m: string) => void, msg: string
 export function NegotiationModal({
   patient,
   initialTab = 'consultas',
+  initialSubPanel = null,
+  initialNovaTipo,
   onClose,
   onToast,
   onStartCall,
@@ -149,6 +156,16 @@ export function NegotiationModal({
   const [profileName, setProfileName] = useState(patient.nome);
   const [profileTel, setProfileTel] = useState(patient.tel);
   const [profileEmail, setProfileEmail] = useState(patient.email);
+
+  useEffect(() => {
+    setSelectedPipelineName((prev) => (prev === crmState.pipeline ? prev : crmState.pipeline));
+    setSelectedStageName((prev) => (prev === crmState.stage ? prev : crmState.stage));
+  }, [crmState.pipeline, crmState.stage]);
+
+  useEffect(() => {
+    setProfileName((prev) => (prev === patient.nome ? prev : patient.nome));
+    setProfileEmail((prev) => (prev === patient.email ? prev : patient.email));
+  }, [patient.nome, patient.email]);
   const [profileChatLink, setProfileChatLink] = useState(
     `https://useclickchat.com/app/chat?chat=e8cbc041-9143-419b-${String(1000 + (patient.k % 8999))}`
   );
@@ -247,21 +264,37 @@ export function NegotiationModal({
   const [carteirinhaDetailsOpen, setCarteirinhaDetailsOpen] = useState(false);
   const [solSearch, setSolSearch] = useState('');
 
+  const defaultRealDoctor = MEDS.includes(patient.medico)
+    ? patient.medico
+    : MEDS[patient.k % MEDS.length];
+  const initialResolvedTipo =
+    initialNovaTipo || normalizeConsultationTipo(patient.tipo, patient.k);
+
   // Active sub-mode inside Consultas pane
   const [subPanel, setSubPanel] = useState<
     null | 'nova_consulta' | 'reagendar' | 'medico' | 'status' | 'nota' | 'cancelar'
-  >(null);
+  >(initialSubPanel);
   const [novaStep, setNovaStep] = useState<1 | 2>(1);
-  const [novaIdioma, setNovaIdioma] = useState<string>('');
-  const [novaTipoPaciente, setNovaTipoPaciente] = useState<string>('');
-  const [novaSexoMedico, setNovaSexoMedico] = useState<'Todos' | 'Feminino' | 'Masculino'>('Todos');
-  const [novaMedico, setNovaMedico] = useState<string>('');
-  const [novaAnamnese, setNovaAnamnese] = useState<string>(() =>
-    normalizeConsultationTipo(patient.tipo, patient.k) === 'Recorrência'
-      ? 'Anamnese de recorrência'
-      : 'Primeira anamnese'
+  const [novaIdioma, setNovaIdioma] = useState<string>(
+    initialSubPanel === 'nova_consulta' ? 'Português' : ''
   );
-  const [novaPagamento, setNovaPagamento] = useState<'' | 'sem_pagamento' | 'pago'>('');
+  const [novaTipoPaciente, setNovaTipoPaciente] = useState<string>(
+    initialSubPanel === 'nova_consulta' ? initialResolvedTipo : ''
+  );
+  const [novaSexoMedico, setNovaSexoMedico] = useState<'Todos' | 'Feminino' | 'Masculino'>('Todos');
+  const [novaMedico, setNovaMedico] = useState<string>(
+    initialSubPanel === 'nova_consulta' ? defaultRealDoctor : ''
+  );
+  const [novaAnamnese, setNovaAnamnese] = useState<string>(() =>
+    initialResolvedTipo === 'Recorrência'
+      ? 'Anamnese de recorrência'
+      : initialResolvedTipo === 'Pediátrico'
+        ? 'Anamnese pediátrica'
+        : 'Primeira anamnese'
+  );
+  const [novaPagamento, setNovaPagamento] = useState<'' | 'sem_pagamento' | 'pago'>(
+    initialSubPanel === 'nova_consulta' ? 'pago' : ''
+  );
   const [novaDataEspecifica, setNovaDataEspecifica] = useState(false);
 
   const [receitaTarget, setReceitaTarget] = useState<{
@@ -284,17 +317,12 @@ export function NegotiationModal({
   const [schedulingLinkOpen, setSchedulingLinkOpen] = useState(false);
 
   const { todayKey } = getTodayMeta();
-  const [newMedico, setNewMedico] = useState(
-    MEDS.includes(patient.medico) ? patient.medico : MEDS[0]
-  );
+  const [newMedico, setNewMedico] = useState(defaultRealDoctor);
   const [newDateKey, setNewDateKey] = useState(todayKey);
   const [newHora, setNewHora] = useState(() => {
-    const todaySlots = getDoctorSlotsForDate(
-      MEDS.includes(patient.medico) ? patient.medico : MEDS[0],
-      todayKey
-    ).slots;
+    const todaySlots = getDoctorSlotsForDate(defaultRealDoctor, todayKey).slots;
     if (todaySlots.includes(patient.hora)) return patient.hora;
-    return todaySlots[0] || patient.hora || '14:00';
+    return todaySlots[0] || '14:00';
   });
   const [scheduleAuthorized, setScheduleAuthorized] = useState(true);
   const [notifyChat, setNotifyChat] = useState(true);
@@ -302,7 +330,7 @@ export function NegotiationModal({
   const openNovaConsulta = () => {
     const defaultTipo = normalizeConsultationTipo(patient.tipo, patient.k);
     const isPediatric = /pedi[aá]tric/i.test(`${patient.tipo || ''} ${patient.sc?.desc || ''}`);
-    const defaultMed = MEDS.includes(patient.medico) ? patient.medico : patient.medico || MEDS[0];
+    const defaultMed = defaultRealDoctor;
     setNovaStep(1);
     setNovaIdioma('Português');
     setNovaTipoPaciente(isPediatric ? 'Pediátrico' : defaultTipo);
@@ -336,11 +364,9 @@ export function NegotiationModal({
   const links = buildConsultationLinks(patient.proc);
   const schedulingLinkSlug = patient.proc.replace('#', '').toLowerCase() || '00101';
   const schedulingLinkUrl = `https://agendar.clickcannabis.com/${schedulingLinkSlug}`;
-  const medOptions = MEDS.includes(patient.medico) ? MEDS : [patient.medico, ...MEDS];
+  const medOptions = MEDS.includes(patient.medico) ? MEDS : MEDS;
 
-  const isAwaitingScheduling =
-    patient.status === 'Aguardando agendamento' ||
-    (patient.key === 'agendamento' && patient.status === 'Pendente');
+  const isAwaitingScheduling = crmState.awaitingScheduling;
 
   const effectivePatientStatus =
     patient.manualScheduled ||
@@ -842,7 +868,9 @@ export function NegotiationModal({
                 if (novaSexoMedico === 'Masculino') return inferDoctorGender(m) === 'Masculino';
                 return true;
               });
-              const effectiveMed = novaMedico || patient.medico || MEDS[0];
+              const effectiveMed =
+                novaMedico ||
+                (MEDS.includes(patient.medico) ? patient.medico : defaultRealDoctor);
               const effectiveIdioma = novaIdioma || 'Português';
               const effectiveTipo =
                 novaTipoPaciente || normalizeConsultationTipo(patient.tipo, patient.k);
@@ -852,9 +880,10 @@ export function NegotiationModal({
               const autoTodaySlots = effectiveMed
                 ? getDoctorSlotsForDate(effectiveMed, resolvedDateKey).slots
                 : [];
-              const resolvedHora = novaDataEspecifica
-                ? newHora || autoTodaySlots[0] || '15:00'
-                : autoTodaySlots[0] || '15:00';
+              const resolvedHora =
+                newHora && autoTodaySlots.includes(newHora)
+                  ? newHora
+                  : autoTodaySlots[0] || newHora || '15:00';
               const step1Ready = Boolean(
                 effectiveIdioma &&
                   effectiveTipo &&
@@ -903,14 +932,21 @@ export function NegotiationModal({
                   sendToChat: notifyChat,
                   mode: 'new',
                   pagamento: effectivePagamento,
+                  tipo: effectiveTipo,
+                  anamnese: effectiveAnamnese,
+                  idioma: effectiveIdioma,
                 });
                 onAddNote?.(
-                  `Nova consulta agendada (${effectiveTipo} · ${effectiveIdioma} · ${effectiveAnamnese} · ${
+                  `Consulta agendada (${effectiveTipo} · ${effectiveIdioma} · ${effectiveAnamnese} · ${
                     effectivePagamento === 'sem_pagamento' ? 'Sem pagamento' : 'Pago R$ 50'
                   }) com ${effectiveMed} para ${dataBr.replaceAll('-', '/')} às ${resolvedHora}.`,
                   'Nota'
                 );
-                onToast(`Nova consulta concluída para ${dataBr.replaceAll('-', '/')} às ${resolvedHora}.`);
+                onToast(
+                  notifyChat
+                    ? `Consulta salva no CRM e encaminhada ao paciente (${dataBr.replaceAll('-', '/')} às ${resolvedHora}).`
+                    : `Consulta salva no CRM para ${dataBr.replaceAll('-', '/')} às ${resolvedHora}.`
+                );
                 setSubPanel(null);
               };
 
@@ -1234,7 +1270,34 @@ export function NegotiationModal({
                           </button>
                         </div>
 
-                        {novaDataEspecifica && (
+                        {!novaDataEspecifica ? (
+                          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-[var(--ink)]">
+                                Horários de Hoje ({formatDateKeyToBr(todayKey).replaceAll('-', '/')})
+                              </span>
+                              <span className="text-[11px] font-mono-num text-[var(--accent)] font-bold">
+                                Selecionado: {resolvedHora}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
+                              {autoTodaySlots.slice(0, 12).map((slot) => (
+                                <button
+                                  key={slot}
+                                  type="button"
+                                  onClick={() => setNewHora(slot)}
+                                  className={`rounded-lg border py-1.5 text-[11px] font-mono-num font-semibold transition-colors ${
+                                    resolvedHora === slot
+                                      ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                                      : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)]'
+                                  }`}
+                                >
+                                  {slot}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
                           <div className="pt-2">
                             <DoctorSchedulePicker
                               medico={novaMedico || newMedico}
@@ -1262,6 +1325,15 @@ export function NegotiationModal({
                           </div>
                         )}
                       </div>
+                      <label className="flex items-center gap-2 pt-2 font-semibold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={notifyChat}
+                          onChange={(e) => setNotifyChat(e.target.checked)}
+                          className="accent-[var(--accent)]"
+                        />
+                        <span>Encaminhar dados do agendamento (horário, médico e links) no chat do paciente</span>
+                      </label>
                     </div>
                   ) : (
                     /* Step 2: Revisar */
@@ -1491,6 +1563,7 @@ export function NegotiationModal({
                           sendToChat: notifyChat,
                           mode: isAwaitingScheduling ? 'new' : 'reschedule',
                           pagamento: patient.paymentStatus === 'Gratuita' ? 'sem_pagamento' : 'pago',
+                          tipo: normalizedConsultTipo,
                         });
                         setSubPanel(null);
                       }}

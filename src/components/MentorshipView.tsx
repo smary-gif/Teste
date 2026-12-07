@@ -70,35 +70,31 @@ export function MentorshipView({
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
 
-  const extraCollabs = collaborators
-    .filter(
-      (name) =>
-        !EQUIPE.some(
-          (m) => canonicalPersonKey(m.nome) === canonicalPersonKey(name)
-        )
-    )
-    .map((name) => ({
-      apelido: name,
-      nome: name,
-      email: '',
-      subsetor: teamSubsectors[canonicalPersonKey(name)] || teamSubsectors[name] || 'Trainee',
-    }));
+  const baseNames = collaborators.length
+    ? collaborators
+    : EQUIPE.map((m) => m.nome);
 
-  const resolvedMembers = [
-    ...EQUIPE.map((m) => ({
-      ...m,
+  const resolvedMembers = baseNames.map((name) => {
+    const canon = canonicalPersonKey(name);
+    const known = EQUIPE.find((m) => canonicalPersonKey(m.nome) === canon);
+    return {
+      apelido: known?.apelido || name,
+      nome: known?.nome || name,
+      email: known?.email || '',
       subsetor:
-        teamSubsectors[canonicalPersonKey(m.nome)] ||
-        teamSubsectors[m.nome] ||
-        m.subsetor,
-    })),
-    ...extraCollabs,
-  ];
+        teamSubsectors[canon] ||
+        teamSubsectors[known?.nome || name] ||
+        teamSubsectors[name] ||
+        known?.subsetor ||
+        'Trainee',
+    };
+  });
 
   const mentorOptions = Array.from(
     new Set([
       ...ADMIN_DIRECTORY.map((a) => a.label),
       cfg.madrinha.nome || 'Andréia',
+      ...resolvedMembers.map((m) => m.nome),
       ...EQUIPE.map((m) => m.nome),
     ])
   );

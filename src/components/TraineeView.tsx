@@ -11,6 +11,7 @@ import {
   RotateCcw,
   ShieldAlert,
   Unlock,
+  UserMinus,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -55,6 +56,7 @@ interface TraineeViewProps {
   googleLinked?: boolean;
   onChangeCollaborator: (name: string) => void;
   onAddCollaborator: (name: string) => void;
+  onRemoveCollaborator?: (name: string) => void;
   onUpdateProgress: (next: TraineeProgressStore) => void;
   isAdmin: boolean;
   onLaunchPractice: (deptKey?: string) => void;
@@ -135,6 +137,7 @@ export function TraineeView({
   googleLinked = false,
   onChangeCollaborator,
   onAddCollaborator,
+  onRemoveCollaborator,
   onUpdateProgress,
   isAdmin,
   onLaunchPractice,
@@ -166,6 +169,7 @@ export function TraineeView({
   const leadership = cfg.lideranca || DEFAULT_LEADERSHIP;
   const [tab, setTab] = useState<TraineeTab>('visao');
   const [newCollabName, setNewCollabName] = useState('');
+  const [confirmRemoveCollab, setConfirmRemoveCollab] = useState<string | null>(null);
   const [sessions, setSessions] = useState<Partial<Record<TraineeStageKey, QuizSession>>>({});
   const [remainingSecs, setRemainingSecs] = useState<number>(TRN_DAY_TIME_SECONDS);
 
@@ -757,7 +761,7 @@ export function TraineeView({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {!googleLinked && (
+            {(isAdmin || !googleLinked) && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -772,16 +776,16 @@ export function TraineeView({
                   type="text"
                   value={newCollabName}
                   onChange={(e) => setNewCollabName(e.target.value)}
-                  placeholder="Colocar meu nome..."
+                  placeholder={isAdmin ? 'Incluir menina...' : 'Colocar meu nome...'}
                   aria-label="Adicionar nome na equipe"
-                  className="w-40 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                  className="w-44 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
                 />
                 <button
                   type="submit"
                   className="inline-flex items-center gap-1 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--accent)] whitespace-nowrap"
                 >
                   <UserPlus className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  Adicionar
+                  Incluir
                 </button>
               </form>
             )}
@@ -930,6 +934,39 @@ export function TraineeView({
                           >
                             Simular
                           </button>
+                        )}
+                        {isAdmin && onRemoveCollaborator && collaborators.length > 1 && (
+                          confirmRemoveCollab === name ? (
+                            <span className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onRemoveCollaborator(name);
+                                  setConfirmRemoveCollab(null);
+                                }}
+                                className="rounded-lg bg-[var(--danger)] text-white px-2 py-1 text-[11px] font-semibold whitespace-nowrap"
+                              >
+                                Confirmar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveCollab(null)}
+                                className="rounded-lg border border-[var(--line)] px-1.5 py-1 text-[11px] text-[var(--muted)]"
+                              >
+                                Não
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemoveCollab(name)}
+                              title={`Remover ${name} da equipe`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-[11px] font-semibold text-[var(--danger)] hover:border-[var(--danger)] whitespace-nowrap"
+                            >
+                              <UserMinus className="h-3 w-3" />
+                              Tirar
+                            </button>
+                          )
                         )}
                       </div>
                     </td>

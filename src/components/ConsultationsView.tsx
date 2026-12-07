@@ -4106,7 +4106,12 @@ export function ConsultationsView({
           }}
           onConfirm={(payload) => {
             const changedDoc = payload.medico !== modalRow.medico;
-            const confirmMsg = `Consulta reagendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. (${payload.regra})${payload.obs ? `\nObs.: ${payload.obs}` : ''}`;
+            const wasAwaiting = modalRow.status === 'Aguardando agendamento';
+            const cleanProc = modalRow.proc.replace('#', '').toLowerCase() || '00101';
+            const consultLink = `https://sala.clickcannabis.com/consulta/${cleanProc}`;
+            const confirmMsg = wasAwaiting
+              ? `Olá, ${modalRow.nome.split(' ')[0]}! Sua consulta foi agendada com sucesso.\nData: ${payload.dataBr} às ${payload.hora}\nMédico(a): ${payload.medico}\nLink de acesso à sala (disponível 10 min antes): ${consultLink}${payload.obs ? `\nObs.: ${payload.obs}` : ''}`
+              : `Olá, ${modalRow.nome.split(' ')[0]}! Sua consulta foi reagendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. (${payload.regra})\nLink de acesso à sala: ${consultLink}${payload.obs ? `\nObs.: ${payload.obs}` : ''}`;
             onUpdateRow?.(
               modalRow.id,
               {
@@ -4114,23 +4119,23 @@ export function ConsultationsView({
                 dataBr: payload.dataBr,
                 hora: payload.hora,
                 medico: payload.medico,
-                status: 'Reagendada',
+                status: wasAwaiting ? 'Aguardando consulta' : 'Reagendada',
               },
               {
-                evtText: `Reagendada para ${payload.dataBr} às ${payload.hora}${changedDoc ? ` · ${payload.medico}` : ''}`,
-                markPractice: 'd1_2',
+                evtText: `${wasAwaiting ? 'Agendada' : 'Reagendada'} para ${payload.dataBr} às ${payload.hora}${changedDoc ? ` · ${payload.medico}` : ''}`,
+                markPractice: wasAwaiting ? 'd1_1' : 'd1_2',
                 chatMessage: payload.sendToChat
                   ? {
                       patientId: payload.targetChatId,
                       text: confirmMsg,
-                      label: 'Reagendamento confirmado',
+                      label: wasAwaiting ? 'Agendamento confirmado' : 'Reagendamento confirmado',
                     }
                   : undefined,
               }
             );
             setActiveModal(null);
             onToast(
-              `Consulta de ${modalRow.nome} reagendada para ${payload.dataBr} às ${payload.hora}.`
+              `Consulta de ${modalRow.nome} salva no CRM para ${payload.dataBr} às ${payload.hora}.`
             );
           }}
         />

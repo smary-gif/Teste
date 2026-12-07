@@ -81,7 +81,10 @@ import type {
   SolStatus,
   TraineeProgressStore,
 } from './types';
-import { syncPatientRecordWithCrm } from './utils/crmPipeline';
+import {
+  buildScheduledPatientChatMessage,
+  syncPatientRecordWithCrm,
+} from './utils/crmPipeline';
 import { filterValidEvaluations, getCollaboratorOpMessages } from './utils/evaluation';
 import { ATEND_TAB, deptKey, nowTime } from './utils/helpers';
 
@@ -108,22 +111,27 @@ function mergeRespondedCaseLists(
   return Array.from(byId.values());
 }
 
+function sanitizeSavedPatient(p: PatientCase): PatientCase {
+  const base = p.typing ? { ...p, typing: false } : p;
+  return syncPatientRecordWithCrm(base);
+}
+
 function overlaySavedPatients(
   basePatients: PatientCase[],
   savedForPerson: PatientCase[] = []
 ): PatientCase[] {
-  if (!savedForPerson.length) return basePatients.map(syncPatientRecordWithCrm);
+  if (!savedForPerson.length) return basePatients.map(sanitizeSavedPatient);
   const savedById = new Map(savedForPerson.map((p) => [p.id, p]));
   const seen = new Set<string>();
   const merged = basePatients.map((p) => {
     const saved = savedById.get(p.id);
     seen.add(p.id);
     const chosen = saved && getCollaboratorOpMessages(saved.msgs).length > 0 ? saved : p;
-    return syncPatientRecordWithCrm(chosen);
+    return sanitizeSavedPatient(chosen);
   });
   const extras = savedForPerson
     .filter((p) => !seen.has(p.id) && getCollaboratorOpMessages(p.msgs).length > 0)
-    .map(syncPatientRecordWithCrm);
+    .map(sanitizeSavedPatient);
   return extras.length ? [...extras, ...merged] : merged;
 }
 
@@ -233,6 +241,9 @@ export default function App() {
   );
 
   const collaborators = useMemo(() => {
+    const removedKeys = new Set(
+      (cfg.removedCollaborators || []).map((n) => canonicalPersonKey(n)).filter(Boolean)
+    );
     const base = getCollaboratorList(cfg);
     const seen = new Set(base.map((n) => canonicalPersonKey(n)));
     const merged = [...base];
@@ -240,6 +251,7 @@ export default function App() {
       const clean = n.trim();
       if (!clean || isAdminCollaboratorName(clean)) return;
       const key = canonicalPersonKey(clean);
+      if (removedKeys.has(key)) return;
       if (!seen.has(key)) {
         seen.add(key);
         merged.unshift(clean);
@@ -560,8 +572,18 @@ export default function App() {
   }, []);
 
   const applyRemotePortalData = useCallback(
-    (data: Partial<SharedPortalContent>, options?: { authoritative?: boolean }) => {
+    (
+      data: Partial<SharedPortalContent>,
+      options?: { authoritative?: boolean; replaceCollaborators?: boolean }
+    ) => {
       const isAuthoritative = Boolean(options?.authoritative);
+      const replaceCollaborators = Boolean(options?.replaceCollaborators);
+      const effectiveRemovedKeys = new Set(
+        (data.cfg?.removedCollaborators || cfgRef.current.removedCollaborators || [])
+          .map((n) => canonicalPersonKey(n))
+          .filter(Boolean)
+      );
+
       if (data.cfg) {
         const remoteCfg = data.cfg;
         const remoteOrdem = Array.isArray(remoteCfg.treinoOrdem)
@@ -598,6 +620,15 @@ export default function App() {
             remoteEncaminhar.length >= 20
               ? remoteEncaminhar
               : DEFAULT_CONFIG.encaminharDepartamentos.slice();
+          const nextRemoved = Array.isArray(remoteCfg.removedCollaborators)
+            ? Array.from(
+                new Set(
+                  remoteCfg.removedCollaborators
+                    .map((n) => canonicalPersonKey(n))
+                    .filter(Boolean)
+                )
+              )
+            : prev.removedCollaborators || [];
           const nextCfg: PortalConfig = {
             ...prev,
             ...remoteCfg,
@@ -607,178 +638,241 @@ export default function App() {
             subsetores: keepRemoteSubsetores ? remoteCfg.subsetores : DEFAULT_CONFIG.subsetores,
             subsetoresVersion: OFFICIAL_SUBSETORES_VERSION,
             treinoOrdem: remoteOrdem && remoteOrdem.length ? remoteOrdem : prev.treinoOrdem,
+            removedCollaborators: nextRemoved,
             templates: { ...prev.templates, ...(remoteCfg.templates || {}) },
           };
+          if (JSON.stringify(prev) === JSON.stringify(nextCfg)) return prev;
           saveStorage('ct_cfg_v1', nextCfg);
           return nextCfg;
         });
       }
       if (data.teamSubsectors) {
         const normalizedSubs = normalizeTeamSubsectorsMap(data.teamSubsectors);
-        setTeamSubsectors(normalizedSubs);
-        saveStorage('ct_team_subs_v1', normalizedSubs);
+        setTeamSubsectors((prev) => {
+          if (JSON.stringify(prev) === JSON.stringify(normalizedSubs)) return prev;
+          saveStorage('ct_team_subs_v1', normalizedSubs);
+          return normalizedSubs;
+        });
       }
-    if (data.videoOverrides) {
-      const freshOverrides: Record<string, EditableVideoScript> = {};
-      Object.entries(data.videoOverrides).forEach(([k, v]) => {
-        if (v && v.version === OFFICIAL_VIDEO_VERSION) {
-          freshOverrides[k] = v;
-        }
-      });
-      setVideoOverrides(freshOverrides);
-    }
-    if (data.sceneAudioUrls) {
-      setSharedSceneAudios(data.sceneAudioUrls);
-    }
-    if (data.sharedVoiceProfile !== undefined) {
-      setSharedVoiceProfile(data.sharedVoiceProfile);
-    }
-    if (data.opsAccessOverrides) {
-      setOpsAccessOverrides(data.opsAccessOverrides);
-      saveStorage('ct_ops_locks_v1', data.opsAccessOverrides);
-    }
-    if (data.reciclagemAccessOverrides) {
-      setReciclagemAccessOverrides(data.reciclagemAccessOverrides);
-      saveStorage('ct_rec_locks_v1', data.reciclagemAccessOverrides);
-    }
-    if (data.recSimAccessOverrides) {
-      setRecSimAccessOverrides(data.recSimAccessOverrides);
-      saveStorage('ct_rec_sim_locks_v1', data.recSimAccessOverrides);
-    }
-    if (Array.isArray(data.customCollaborators) && data.customCollaborators.length) {
-      const cleaned = data.customCollaborators.filter((n) => !isAdminCollaboratorName(n));
-      setCustomCollaborators((prev) => {
-        const seen = new Set(prev.map((x) => canonicalPersonKey(x)));
-        const next = [...prev];
-        cleaned.forEach((n) => {
-          const k = canonicalPersonKey(n);
-          if (!seen.has(k)) {
-            seen.add(k);
-            next.push(n);
+      if (data.videoOverrides) {
+        const freshOverrides: Record<string, EditableVideoScript> = {};
+        Object.entries(data.videoOverrides).forEach(([k, v]) => {
+          if (v && v.version === OFFICIAL_VIDEO_VERSION) {
+            freshOverrides[k] = v;
           }
         });
-        saveStorage('ct_custom_collabs_v1', next);
-        return next;
-      });
-    }
-    if (data.traineeByPerson) {
-      setTraineeByPerson((prev) => {
-        const next = { ...prev, ...data.traineeByPerson };
-        saveStorage('ct_trn_by_person_v2', next);
-        return next;
-      });
-    }
-    if (data.reciclagemByPerson) {
-      setReciclagemByPerson((prev) => {
-        const next = { ...prev, ...data.reciclagemByPerson };
-        saveStorage('ct_reciclagem_v1', next);
-        return next;
-      });
-    }
-    if (data.trilhaData) {
-      setTrilhaData((prev) => {
-        const next = { ...prev, ...data.trilhaData };
-        saveStorage('ct_trilha_v1', next);
-        return next;
-      });
-    }
-    if (data.cronoRecords) {
-      setCronoRecords((prev) => {
-        const next = { ...prev, ...data.cronoRecords };
-        saveStorage('ct_crono_v1', next);
-        return next;
-      });
-    }
-    if (data.mentorsByPerson) {
-      setMentorsByPerson((prev) => {
-        const next = { ...prev, ...data.mentorsByPerson };
-        saveStorage('ct_apad_mentors_v1', next);
-        return next;
-      });
-    }
-    if (data.mentorshipComments) {
-      setMentorshipComments((prev) => {
-        const next = { ...prev, ...data.mentorshipComments };
-        saveStorage('ct_apad_v1', next);
-        return next;
-      });
-    }
-    if (data.mentorshipChats) {
-      setMentorshipChats((prev) => {
-        const next = { ...prev, ...data.mentorshipChats };
-        saveStorage('ct_mchat_v1', next);
-        return next;
-      });
-    }
-    if (data.simRespondedCasesByPerson) {
-      const curTester = activeSimTesterRef.current;
-      const curTesterKey = canonicalPersonKey(curTester);
-      const matchedEntry = Object.entries(data.simRespondedCasesByPerson).find(
-        ([person]) => person === curTester || canonicalPersonKey(person) === curTesterKey
-      );
-      const remoteForCurTester = matchedEntry?.[1];
-      setSimRespondedCasesByPerson((prev) => {
-        const next = { ...prev };
-        Object.entries(data.simRespondedCasesByPerson || {}).forEach(([person, remoteList]) => {
-          if (!Array.isArray(remoteList)) return;
-          next[person] =
-            isAuthoritative || remoteList.length === 0
-              ? remoteList
-              : mergeRespondedCaseLists(prev[person] || [], remoteList);
+        setVideoOverrides((prev) =>
+          JSON.stringify(prev) === JSON.stringify(freshOverrides) ? prev : freshOverrides
+        );
+      }
+      if (data.sceneAudioUrls) {
+        const nextUrls = data.sceneAudioUrls;
+        setSharedSceneAudios((prev) =>
+          JSON.stringify(prev) === JSON.stringify(nextUrls) ? prev : nextUrls
+        );
+      }
+      if (data.sharedVoiceProfile !== undefined) {
+        const nextVoice = data.sharedVoiceProfile;
+        setSharedVoiceProfile((prev) =>
+          JSON.stringify(prev) === JSON.stringify(nextVoice) ? prev : nextVoice
+        );
+      }
+      if (data.opsAccessOverrides) {
+        const nextOps = data.opsAccessOverrides;
+        setOpsAccessOverrides((prev) => {
+          if (JSON.stringify(prev) === JSON.stringify(nextOps)) return prev;
+          saveStorage('ct_ops_locks_v1', nextOps);
+          return nextOps;
         });
-        saveStorage('ct_sim_chats_by_person_v1', next);
-        return next;
-      });
-      if (Array.isArray(remoteForCurTester)) {
-        if (isAuthoritative) {
-          remoteChatsHydratedRef.current = true;
-          const sig = `${curTester}::${remoteForCurTester
-            .map(
-              (p) =>
-                `${p.id}:${p.msgs.length}:${p.notas.length}:${p.atend}:${p.status}:${p.crm || ''}:${p.dept}`
-            )
-            .join('|')}`;
-          lastSavedSimSigRef.current = sig;
-          setPatients((prev) => {
-            if (remoteForCurTester.length === 0) {
-              const hasLocalResponded = prev.some((p) => getCollaboratorOpMessages(p.msgs).length > 0);
-              return hasLocalResponded ? generatePatients(cfgRef.current) : prev;
-            }
-            return overlaySavedPatients(prev, remoteForCurTester);
+      }
+      if (data.reciclagemAccessOverrides) {
+        const nextRec = data.reciclagemAccessOverrides;
+        setReciclagemAccessOverrides((prev) => {
+          if (JSON.stringify(prev) === JSON.stringify(nextRec)) return prev;
+          saveStorage('ct_rec_locks_v1', nextRec);
+          return nextRec;
+        });
+      }
+      if (data.recSimAccessOverrides) {
+        const nextRecSim = data.recSimAccessOverrides;
+        setRecSimAccessOverrides((prev) => {
+          if (JSON.stringify(prev) === JSON.stringify(nextRecSim)) return prev;
+          saveStorage('ct_rec_sim_locks_v1', nextRecSim);
+          return nextRecSim;
+        });
+      }
+      if (Array.isArray(data.customCollaborators) && (replaceCollaborators || data.customCollaborators.length)) {
+        const cleaned = data.customCollaborators.filter((n) => {
+          const clean = String(n || '').trim();
+          return clean && !isAdminCollaboratorName(clean) && !effectiveRemovedKeys.has(canonicalPersonKey(clean));
+        });
+        setCustomCollaborators((prev) => {
+          let next: string[];
+          if (replaceCollaborators) {
+            const seen = new Set<string>();
+            next = [];
+            cleaned.forEach((n) => {
+              const k = canonicalPersonKey(n);
+              if (!seen.has(k)) {
+                seen.add(k);
+                next.push(n);
+              }
+            });
+          } else {
+            const seen = new Set(prev.map((x) => canonicalPersonKey(x)));
+            next = prev.filter((x) => !effectiveRemovedKeys.has(canonicalPersonKey(x)));
+            cleaned.forEach((n) => {
+              const k = canonicalPersonKey(n);
+              if (!seen.has(k)) {
+                seen.add(k);
+                next.push(n);
+              }
+            });
+          }
+          if (prev.length === next.length && prev.every((v, i) => v === next[i])) {
+            return prev;
+          }
+          saveStorage('ct_custom_collabs_v1', next);
+          return next;
+        });
+      }
+      if (data.traineeByPerson) {
+        setTraineeByPerson((prev) => {
+          const next = { ...prev, ...data.traineeByPerson };
+          if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+          saveStorage('ct_trn_by_person_v2', next);
+          return next;
+        });
+      }
+      if (data.reciclagemByPerson) {
+        setReciclagemByPerson((prev) => {
+          const next = { ...prev, ...data.reciclagemByPerson };
+          if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+          saveStorage('ct_reciclagem_v1', next);
+          return next;
+        });
+      }
+      if (data.trilhaData) {
+        setTrilhaData((prev) => {
+          const next = { ...prev, ...data.trilhaData };
+          if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+          saveStorage('ct_trilha_v1', next);
+          return next;
+        });
+      }
+      if (data.cronoRecords) {
+        setCronoRecords((prev) => {
+          const next = { ...prev, ...data.cronoRecords };
+          if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+          saveStorage('ct_crono_v1', next);
+          return next;
+        });
+      }
+      if (data.mentorsByPerson) {
+        setMentorsByPerson((prev) => {
+          const next = { ...prev, ...data.mentorsByPerson };
+          if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+          saveStorage('ct_apad_mentors_v1', next);
+          return next;
+        });
+      }
+      if (data.mentorshipComments) {
+        setMentorshipComments((prev) => {
+          const next = { ...prev, ...data.mentorshipComments };
+          if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+          saveStorage('ct_apad_v1', next);
+          return next;
+        });
+      }
+      if (data.mentorshipChats) {
+        setMentorshipChats((prev) => {
+          const next = { ...prev, ...data.mentorshipChats };
+          if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+          saveStorage('ct_mchat_v1', next);
+          return next;
+        });
+      }
+      if (data.simRespondedCasesByPerson) {
+        const curTester = activeSimTesterRef.current;
+        const curTesterKey = canonicalPersonKey(curTester);
+        const matchedEntry = Object.entries(data.simRespondedCasesByPerson).find(
+          ([person]) => person === curTester || canonicalPersonKey(person) === curTesterKey
+        );
+        const remoteForCurTester = matchedEntry?.[1];
+        setSimRespondedCasesByPerson((prev) => {
+          const next = { ...prev };
+          Object.entries(data.simRespondedCasesByPerson || {}).forEach(([person, remoteList]) => {
+            if (!Array.isArray(remoteList)) return;
+            const cleanedRemote = remoteList.map((c) =>
+              c?.typing ? { ...c, typing: false } : c
+            );
+            next[person] =
+              isAuthoritative || cleanedRemote.length === 0
+                ? cleanedRemote
+                : mergeRespondedCaseLists(prev[person] || [], cleanedRemote);
           });
-        } else if (!remoteChatsHydratedRef.current && remoteForCurTester.length > 0) {
-          remoteChatsHydratedRef.current = true;
-          setPatients((prev) => overlaySavedPatients(prev, remoteForCurTester));
+          if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+          saveStorage('ct_sim_chats_by_person_v1', next);
+          return next;
+        });
+        if (Array.isArray(remoteForCurTester)) {
+          if (isAuthoritative) {
+            remoteChatsHydratedRef.current = true;
+            setPatients((prev) => {
+              let nextPatients: PatientCase[];
+              if (remoteForCurTester.length === 0) {
+                const hasLocalResponded = prev.some((p) => getCollaboratorOpMessages(p.msgs).length > 0);
+                nextPatients = hasLocalResponded ? generatePatients(cfgRef.current) : prev;
+              } else {
+                nextPatients = overlaySavedPatients(prev, remoteForCurTester);
+              }
+              const nextResponded = nextPatients.filter(
+                (p) => getCollaboratorOpMessages(p.msgs).length > 0
+              );
+              lastSavedSimSigRef.current = `${curTester}::${nextResponded
+                .map(
+                  (p) =>
+                    `${p.id}:${p.msgs.length}:${p.notas.length}:${p.atend}:${p.status}:${p.crm || ''}:${p.dept}`
+                )
+                .join('|')}`;
+              return JSON.stringify(prev) === JSON.stringify(nextPatients) ? prev : nextPatients;
+            });
+          } else if (!remoteChatsHydratedRef.current && remoteForCurTester.length > 0) {
+            remoteChatsHydratedRef.current = true;
+            setPatients((prev) => overlaySavedPatients(prev, remoteForCurTester));
+          }
         }
       }
-    }
-    if (data.simEvaluationsByPerson) {
-      setSimEvaluationsByPerson((prev) => {
-        const next = { ...prev };
-        Object.entries(data.simEvaluationsByPerson || {}).forEach(([person, remoteList]) => {
-          if (!Array.isArray(remoteList)) return;
-          const cleanRemote = filterValidEvaluations(remoteList);
-          if (isAuthoritative || cleanRemote.length === 0) {
-            next[person] = cleanRemote;
-            return;
-          }
-          const localList = filterValidEvaluations(prev[person] || []);
-          const seen = new Set(localList.map((e) => e.id));
-          const merged = [...localList];
-          cleanRemote.forEach((item) => {
-            if (item && !seen.has(item.id)) {
-              seen.add(item.id);
-              merged.push(item);
+      if (data.simEvaluationsByPerson) {
+        setSimEvaluationsByPerson((prev) => {
+          const next = { ...prev };
+          Object.entries(data.simEvaluationsByPerson || {}).forEach(([person, remoteList]) => {
+            if (!Array.isArray(remoteList)) return;
+            const cleanRemote = filterValidEvaluations(remoteList);
+            if (isAuthoritative || cleanRemote.length === 0) {
+              next[person] = cleanRemote;
+              return;
             }
+            const localList = filterValidEvaluations(prev[person] || []);
+            const seen = new Set(localList.map((e) => e.id));
+            const merged = [...localList];
+            cleanRemote.forEach((item) => {
+              if (item && !seen.has(item.id)) {
+                seen.add(item.id);
+                merged.push(item);
+              }
+            });
+            merged.sort((a, b) => a.evaluatedAt - b.evaluatedAt);
+            next[person] = merged;
           });
-          merged.sort((a, b) => a.evaluatedAt - b.evaluatedAt);
-          next[person] = merged;
+          if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
+          saveStorage('ct_sim_evals_v1', next);
+          return next;
         });
-        saveStorage('ct_sim_evals_v1', next);
-        return next;
-      });
-    }
-  }, []);
+      }
+    },
+    []
+  );
 
   const resolveDisplayKeyForCollaborator = useCallback((rawName: string): string => {
     const clean = rawName.trim();
@@ -810,7 +904,10 @@ export default function App() {
           recSimAccessOverrides: settings.recSimAccessOverrides,
           customCollaborators: settings.customCollaborators,
         },
-        { authoritative: true }
+        {
+          authoritative: true,
+          replaceCollaborators: Array.isArray(settings.customCollaborators),
+        }
       );
     },
     [applyRemotePortalData]
@@ -830,10 +927,13 @@ export default function App() {
       const evalsPatch: Record<string, SimulationCaseEval[]> = {};
       const casesPatch: Record<string, PatientCase[]> = {};
       const discoveredCollabs: string[] = [];
+      const removedKeys = new Set(
+        (cfgRef.current.removedCollaborators || []).map((n) => canonicalPersonKey(n)).filter(Boolean)
+      );
 
       docs.forEach((docItem) => {
         const displayKey = resolveDisplayKeyForCollaborator(docItem.personName || docItem.personId);
-        if (!isAdminCollaboratorName(displayKey)) {
+        if (!isAdminCollaboratorName(displayKey) && !removedKeys.has(canonicalPersonKey(displayKey))) {
           discoveredCollabs.push(displayKey);
         }
         if (docItem.traineeProgress) traineePatch[displayKey] = docItem.traineeProgress;
@@ -875,6 +975,7 @@ export default function App() {
       if (Object.keys(subsectorsPatch).length) {
         setTeamSubsectors((prev) => {
           const next = normalizeTeamSubsectorsMap({ ...prev, ...subsectorsPatch });
+          if (JSON.stringify(prev) === JSON.stringify(next)) return prev;
           saveStorage('ct_team_subs_v1', next);
           return next;
         });
@@ -1046,16 +1147,18 @@ export default function App() {
       .join('|')}`;
     if (sig === lastSavedSimSigRef.current) return;
 
+    const respondedClean = responded.map((p) =>
+      p.typing ? { ...p, typing: false } : p
+    );
     const timer = window.setTimeout(() => {
       lastSavedSimSigRef.current = sig;
       setSimRespondedCasesByPerson((prev) => {
-        const mergedPerson = responded;
-        const nextMap = { ...prev, [activeSimTesterName]: mergedPerson };
+        const nextMap = { ...prev, [activeSimTesterName]: respondedClean };
         saveStorage('ct_sim_chats_by_person_v1', nextMap);
         return nextMap;
       });
       void persistSharedContent({
-        simRespondedCasesByPerson: { [activeSimTesterName]: responded },
+        simRespondedCasesByPerson: { [activeSimTesterName]: respondedClean },
       });
     }, 120);
     return () => window.clearTimeout(timer);
@@ -1189,15 +1292,37 @@ export default function App() {
     [showToast]
   );
 
+  const collaboratorsRef = useRef(collaborators);
+  collaboratorsRef.current = collaborators;
+
   const handleAddCollaborator = useCallback(
-    (rawName: string) => {
+    (
+      rawName: string,
+      options?: { subsector?: string; switchActive?: boolean }
+    ) => {
       const clean = rawName.trim();
-      if (!clean) return;
+      if (!clean || isAdminCollaboratorName(clean)) return;
       const targetKey = canonicalPersonKey(clean);
-      const existing = collaborators.find(
-        (c) => canonicalPersonKey(c) === targetKey
-      );
+      const currentList = collaboratorsRef.current;
+      const existing = currentList.find((c) => canonicalPersonKey(c) === targetKey);
       const targetName = existing || clean;
+
+      const curCfg = cfgRef.current;
+      const prevRemoved = curCfg.removedCollaborators || [];
+      if (prevRemoved.some((r) => canonicalPersonKey(r) === targetKey)) {
+        const nextRemoved = prevRemoved.filter((r) => canonicalPersonKey(r) !== targetKey);
+        const nextCfg: PortalConfig = {
+          ...curCfg,
+          removedCollaborators: nextRemoved,
+          treinoOrdem: curCfg.treinoOrdem.some((n) => canonicalPersonKey(n) === targetKey)
+            ? curCfg.treinoOrdem
+            : [targetName, ...curCfg.treinoOrdem],
+        };
+        setCfg(nextCfg);
+        saveStorage('ct_cfg_v1', nextCfg);
+        void persistSharedContent({ cfg: nextCfg });
+      }
+
       if (!existing) {
         setCustomCollaborators((prev) => {
           const next = [
@@ -1209,8 +1334,25 @@ export default function App() {
           return next;
         });
       }
-      setActiveCollaborator(targetName);
-      saveStorage('ct_active_collab_v1', targetName);
+
+      if (options?.subsector?.trim()) {
+        const subVal = options.subsector.trim();
+        setTeamSubsectors((prev) => {
+          const next = normalizeTeamSubsectorsMap({ ...prev, [targetKey]: subVal });
+          saveStorage('ct_team_subs_v1', next);
+          void persistSharedContent({ teamSubsectors: next });
+          return next;
+        });
+        if (isSignedInVerifiedUser() && hasVerifiedAdminRef.current) {
+          void saveCollaboratorRecordToFirestore(targetName, { subsector: subVal }, true);
+        }
+      }
+
+      if (options?.switchActive !== false) {
+        setActiveCollaborator(targetName);
+        saveStorage('ct_active_collab_v1', targetName);
+      }
+
       setTraineeByPerson((prev) => {
         if (prev[targetName]) return prev;
         const fresh = EMPTY_TRAINEE_PROGRESS();
@@ -1227,13 +1369,60 @@ export default function App() {
         void persistSharedContent({ reciclagemByPerson: { [targetName]: freshRec } });
         return next;
       });
-      showToast(`Acesso vinculado a ${targetName}.`);
+      showToast(
+        options?.switchActive === false
+          ? `Colaboradora ${targetName} incluída na equipe!`
+          : `Acesso vinculado a ${targetName}.`
+      );
     },
-    [collaborators, persistSharedContent, showToast]
+    [persistSharedContent, showToast]
   );
 
-  const collaboratorsRef = useRef(collaborators);
-  collaboratorsRef.current = collaborators;
+  const handleRemoveCollaborator = useCallback(
+    (name: string) => {
+      const clean = name.trim();
+      if (!clean) return;
+      const targetKey = canonicalPersonKey(clean);
+      const remaining = collaboratorsRef.current.filter(
+        (c) => canonicalPersonKey(c) !== targetKey
+      );
+
+      setCustomCollaborators((prev) => {
+        const next = prev.filter((x) => canonicalPersonKey(x) !== targetKey);
+        saveStorage('ct_custom_collabs_v1', next);
+        void persistSharedContent({ customCollaborators: next });
+        return next;
+      });
+
+      const curCfg = cfgRef.current;
+      const nextRemoved = Array.from(
+        new Set([...(curCfg.removedCollaborators || []).map((r) => canonicalPersonKey(r)), targetKey])
+      ).filter(Boolean);
+      const nextOrdem = curCfg.treinoOrdem.filter((n) => canonicalPersonKey(n) !== targetKey);
+      const nextCfg: PortalConfig = {
+        ...curCfg,
+        removedCollaborators: nextRemoved,
+        treinoOrdem: nextOrdem,
+      };
+      setCfg(nextCfg);
+      saveStorage('ct_cfg_v1', nextCfg);
+      void persistSharedContent({ cfg: nextCfg });
+
+      if (canonicalPersonKey(activeCollaboratorRef.current) === targetKey) {
+        const fallback = remaining[0] || 'Colaboradora';
+        setActiveCollaborator(fallback);
+        saveStorage('ct_active_collab_v1', fallback);
+      }
+
+      showToast(`Colaboradora ${clean} removida da equipe.`);
+    },
+    [persistSharedContent, showToast]
+  );
+
+  const handleAddCollaboratorRef = useRef(handleAddCollaborator);
+  handleAddCollaboratorRef.current = handleAddCollaborator;
+  const refreshSharedContentRef = useRef(refreshSharedContent);
+  refreshSharedContentRef.current = refreshSharedContent;
 
   useEffect(() => {
     const unsubscribe = initGoogleAuth(
@@ -1247,7 +1436,7 @@ export default function App() {
           setActiveAdminLabel(adminAccount.label);
           setAdminSimPersona(adminAccount.label);
           saveStorage('ct_admin_sim_persona_v1', adminAccount.label);
-          void refreshSharedContent();
+          void refreshSharedContentRef.current();
           if (!adminAutoPromptedRef.current) {
             adminAutoPromptedRef.current = true;
             setAdminMonitorOpen(true);
@@ -1258,7 +1447,7 @@ export default function App() {
         setIsAdmin(false);
         setActiveAdminLabel(null);
         const matched = resolveCollaboratorFromGoogle(profile, collaboratorsRef.current);
-        handleAddCollaborator(matched);
+        handleAddCollaboratorRef.current(matched);
       },
       () => {
         setGoogleUser(null);
@@ -1274,7 +1463,7 @@ export default function App() {
       }
     );
     return unsubscribe;
-  }, [handleAddCollaborator, refreshSharedContent]);
+  }, []);
 
   const handleGoogleSignIn = useCallback(async () => {
     setGoogleAuthLoading(true);
@@ -1816,15 +2005,44 @@ export default function App() {
         medico?: string;
         status?: string;
         nome?: string;
+        proc?: string;
+        tipo?: string;
       }
     ) => {
-      setConsultations((prev) =>
-        prev.map((r) =>
-          r.pid === patientId || `consult_${r.id}` === patientId
-            ? { ...r, ...patch }
-            : r
-        )
-      );
+      setConsultations((prev) => {
+        const matched = prev.some(
+          (r) =>
+            r.pid === patientId ||
+            `consult_${r.id}` === patientId ||
+            (patch.proc && r.proc === patch.proc)
+        );
+        if (matched) {
+          return prev.map((r) =>
+            r.pid === patientId ||
+            `consult_${r.id}` === patientId ||
+            (patch.proc && r.proc === patch.proc)
+              ? { ...r, ...patch, pid: patientId }
+              : r
+          );
+        }
+        if (patch.dataBr && patch.hora && patch.medico) {
+          const newRow: ConsultationRow = {
+            id: `c_sync_${patientId}_${Date.now()}`,
+            pid: patientId,
+            nome: patch.nome || 'Paciente',
+            proc: patch.proc || `#${Date.now().toString().slice(-6)}`,
+            medico: patch.medico,
+            dateKey: patch.dateKey || patch.dataBr.split('/').reverse().join('-'),
+            dataBr: patch.dataBr,
+            hora: patch.hora,
+            tipo: patch.tipo || 'Primeira consulta',
+            status: patch.status || 'Aguardando consulta',
+            anamnese: false,
+          };
+          return [newRow, ...prev];
+        }
+        return prev;
+      });
     },
     []
   );
@@ -2018,17 +2236,48 @@ export default function App() {
       }
     ) => {
       const targetRow = consultations.find((r) => r.id === rowId);
+      const chatMsg = opts?.chatMessage;
+      const matchedPatient = targetRow
+        ? patients.find(
+            (p) =>
+              p.id === targetRow.pid ||
+              p.id === `consult_${targetRow.id}` ||
+              p.proc === targetRow.proc
+          )
+        : undefined;
+      const resolvedLinkedPid =
+        targetRow?.pid ||
+        matchedPatient?.id ||
+        (targetRow && (patch.hora || patch.dataBr || patch.status)
+          ? ensurePatientForConsultationRow(targetRow)
+          : null) ||
+        chatMsg?.patientId ||
+        null;
+
       setConsultations((prev) =>
-        prev.map((r) => (r.id === rowId ? { ...r, ...patch } : r))
+        prev.map((r) =>
+          r.id === rowId
+            ? { ...r, ...patch, pid: r.pid || resolvedLinkedPid }
+            : r
+        )
       );
 
-      const linkedPid = targetRow?.pid;
-      const chatMsg = opts?.chatMessage;
+      if (resolvedLinkedPid || chatMsg) {
+        const nextScheduled = Boolean(patch.hora || patch.dataBr || patch.status === 'Reagendada' || patch.status === 'Aguardando consulta');
+        const nextCrmStage =
+          patch.status === 'Confirmada'
+            ? 'Aguardando Consulta'
+            : patch.status === 'Realizada'
+              ? 'Consulta Realizada'
+              : patch.status === 'Cancelada' || patch.status === 'Faltou'
+                ? 'Consulta Não Aconteceu'
+                : nextScheduled
+                  ? 'Agendamento Feito'
+                  : undefined;
 
-      if (linkedPid || chatMsg) {
         setPatients((prev) =>
           prev.map((p) => {
-            const isLinked = Boolean(linkedPid && p.id === linkedPid);
+            const isLinked = Boolean(resolvedLinkedPid && p.id === resolvedLinkedPid);
             const isChatTarget = Boolean(chatMsg && p.id === chatMsg.patientId);
             if (!isLinked && !isChatTarget) return p;
 
@@ -2059,6 +2308,9 @@ export default function App() {
               hora: isLinked && patch.hora ? patch.hora : p.hora,
               medico: isLinked && patch.medico ? patch.medico : p.medico,
               status: isLinked && patch.status ? patch.status : p.status,
+              manualScheduled: isLinked && nextScheduled ? true : p.manualScheduled,
+              pipeline: isLinked && nextCrmStage ? 'Consulta Médica' : p.pipeline,
+              crm: isLinked && nextCrmStage ? nextCrmStage : p.crm,
               opCount: isChatTarget ? p.opCount + 1 : p.opCount,
               msgs: extraMsgs,
             };
@@ -2070,7 +2322,7 @@ export default function App() {
         handleSignalPractice(opts.markPractice);
       }
     },
-    [consultations, handleSignalPractice]
+    [consultations, patients, ensurePatientForConsultationRow, handleSignalPractice]
   );
 
   const handleRequestCall = useCallback((patient: PatientCase) => {
@@ -2359,7 +2611,10 @@ export default function App() {
                 activeCollaborator={activeCollaborator}
                 googleLinked={Boolean(googleUser)}
                 onChangeCollaborator={handleChangeCollaborator}
-                onAddCollaborator={handleAddCollaborator}
+                onAddCollaborator={(name) =>
+                  handleAddCollaborator(name, { switchActive: !isAdmin })
+                }
+                onRemoveCollaborator={handleRemoveCollaborator}
                 onUpdateProgress={handleUpdateTraineeProgress}
                 isAdmin={isAdmin}
                 onLaunchPractice={handleLaunchPractice}
@@ -2719,6 +2974,10 @@ export default function App() {
               onUpdateVoiceProfile={handleUpdateVoiceProfile}
               simEvaluationsByPerson={simEvaluationsByPerson}
               collaborators={collaborators}
+              onAddCollaborator={(name, subsector) =>
+                handleAddCollaborator(name, { subsector, switchActive: false })
+              }
+              onRemoveCollaborator={handleRemoveCollaborator}
               adminTesterNames={ADMIN_DIRECTORY.map((a) => a.label)}
               onResetSim={() => handleResetSim()}
               onClearSimEvaluations={handleClearSimEvaluations}
@@ -2797,6 +3056,7 @@ export default function App() {
               const nextNome = payload.pacienteNome?.trim() || crmPatient.nome;
               const nextFirst = nextNome.split(' ')[0] || crmPatient.first;
               const nextEmail = payload.pacienteEmail?.trim() || crmPatient.email;
+              const nextTipo = payload.tipo || crmPatient.tipo;
               setPatients((prev) =>
                 prev.map((p) =>
                   p.id !== crmPatient.id
@@ -2806,12 +3066,15 @@ export default function App() {
                         nome: nextNome,
                         first: nextFirst,
                         email: nextEmail,
+                        tipo: nextTipo,
                         data: dataDash,
                         hora: payload.hora,
                         medico: payload.medico,
                         status: nextStatus,
                         manualScheduled: true,
                         paymentStatus: nextPaymentStatus,
+                        pipeline: 'Consulta Médica',
+                        crm: 'Agendamento Feito',
                         opCount: payload.sendToChat ? p.opCount + 1 : p.opCount,
                         msgs: [
                           ...p.msgs,
@@ -2832,9 +3095,16 @@ export default function App() {
                                   label: isNew
                                     ? 'Agendamento confirmado'
                                     : 'Reagendamento confirmado',
-                                  text: isNew
-                                    ? `Sua consulta foi agendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`
-                                    : `Sua consulta foi reagendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`,
+                                  text: buildScheduledPatientChatMessage({
+                                    proc: crmPatient.proc,
+                                    firstName: nextFirst,
+                                    dataBr: payload.dataBr,
+                                    hora: payload.hora,
+                                    medico: payload.medico,
+                                    isNew,
+                                    tipo: nextTipo,
+                                    link: crmPatient.link,
+                                  }),
                                   t: nowTime(),
                                   ts: Date.now(),
                                 },
@@ -2851,12 +3121,14 @@ export default function App() {
                 medico: payload.medico,
                 status: nextStatus,
                 nome: nextNome,
+                proc: crmPatient.proc,
+                tipo: nextTipo,
               });
               handleSignalPractice(isNew ? 'd1_1' : 'd1_2');
               showToast(
-                isNew
-                  ? `Nova consulta de ${nextNome} agendada para ${payload.dataBr} às ${payload.hora}.`
-                  : `Consulta de ${nextNome} reagendada para ${payload.dataBr} às ${payload.hora}.`
+                payload.sendToChat
+                  ? `Consulta salva no CRM e encaminhada ao chat de ${nextNome} (${payload.dataBr} às ${payload.hora}).`
+                  : `Consulta de ${nextNome} salva no CRM (${payload.dataBr} às ${payload.hora}).`
               );
             }}
             onChangeDoctor={(medico, sendToChat) => {
@@ -3047,6 +3319,10 @@ export default function App() {
         }}
         onResetSim={(personName) => handleResetSim(personName)}
         onClearSimEvaluations={handleClearSimEvaluations}
+        onAddCollaborator={(name, subsector) =>
+          handleAddCollaborator(name, { subsector, switchActive: false })
+        }
+        onRemoveCollaborator={handleRemoveCollaborator}
         onRefreshSync={refreshSharedContent}
         onGoView={handleSelectView}
       />

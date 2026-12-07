@@ -15,6 +15,8 @@ import {
   Trash2,
   Unlock,
   UserCheck,
+  UserMinus,
+  UserPlus,
   X,
 } from 'lucide-react';
 import {
@@ -73,6 +75,8 @@ interface AdminMonitorModalProps {
   onEvaluateSimulation?: (evalResult: SimulationCaseEval) => void;
   onResetSim?: (personName?: string) => void;
   onClearSimEvaluations?: (personName: string) => void;
+  onAddCollaborator?: (name: string, subsector?: string) => void;
+  onRemoveCollaborator?: (name: string) => void;
   onRefreshSync: () => Promise<void>;
   onGoView: (view: AppView) => void;
 }
@@ -115,6 +119,8 @@ export function AdminMonitorModal({
   onEvaluateSimulation,
   onResetSim,
   onClearSimEvaluations,
+  onAddCollaborator,
+  onRemoveCollaborator,
   onRefreshSync,
   onGoView,
 }: AdminMonitorModalProps) {
@@ -125,11 +131,16 @@ export function AdminMonitorModal({
   const [gradePatientId, setGradePatientId] = useState<string>('');
   const [showRubricGuide, setShowRubricGuide] = useState<boolean>(false);
   const [confirmClearPerson, setConfirmClearPerson] = useState<string | null>(null);
+  const [showAddCollab, setShowAddCollab] = useState(false);
+  const [newCollabName, setNewCollabName] = useState('');
+  const [newCollabSubsector, setNewCollabSubsector] = useState('Trainee');
+  const [confirmRemovePerson, setConfirmRemovePerson] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setInspectedName((prev) => prev || activeCollaborator);
       setConfirmClearPerson(null);
+      setConfirmRemovePerson(null);
     }
   }, [open, activeCollaborator]);
 
@@ -180,7 +191,7 @@ export function AdminMonitorModal({
 
   useEffect(() => {
     if (!respondedSimulatorCases.length) {
-      setGradePatientId('');
+      if (gradePatientId !== '') setGradePatientId('');
       return;
     }
     if (!respondedSimulatorCases.some((p) => p.id === gradePatientId)) {
@@ -368,18 +379,88 @@ export function AdminMonitorModal({
         <div className="grid grid-cols-1 md:grid-cols-[310px_minmax(0,1fr)] flex-1 min-h-0 overflow-hidden">
           {/* Left: Girl Picker */}
           <div className="border-b md:border-b-0 md:border-r border-[var(--line)] flex flex-col min-h-[220px] max-h-[320px] md:max-h-none bg-[var(--surface-2)]/60">
-            <div className="p-3 border-b border-[var(--line)]">
-              <label className="relative block">
-                <Search className="h-3.5 w-3.5 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar colaboradora ou subsetor..."
-                  aria-label="Buscar colaboradora para acompanhar"
-                  className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] pl-8 pr-3 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
-                />
-              </label>
+            <div className="p-3 border-b border-[var(--line)] space-y-2">
+              <div className="flex items-center gap-1.5">
+                <label className="relative block flex-1">
+                  <Search className="h-3.5 w-3.5 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Buscar colaboradora..."
+                    aria-label="Buscar colaboradora para acompanhar"
+                    className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] pl-8 pr-3 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                </label>
+                {onAddCollaborator && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddCollab((v) => !v)}
+                    title="Incluir nova colaboradora"
+                    className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap ${
+                      showAddCollab
+                        ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                        : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)]'
+                    }`}
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    Incluir
+                  </button>
+                )}
+              </div>
+
+              {onAddCollaborator && showAddCollab && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const clean = newCollabName.trim();
+                    if (!clean) return;
+                    onAddCollaborator(clean, newCollabSubsector);
+                    setInspectedName(clean);
+                    setNewCollabName('');
+                    setShowAddCollab(false);
+                  }}
+                  className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2 space-y-1.5 text-xs"
+                >
+                  <input
+                    type="text"
+                    value={newCollabName}
+                    onChange={(e) => setNewCollabName(e.target.value)}
+                    placeholder="Nome da nova menina..."
+                    aria-label="Nome da nova colaboradora"
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      value={newCollabSubsector}
+                      onChange={(e) => setNewCollabSubsector(e.target.value)}
+                      aria-label="Subsetor inicial"
+                      className="flex-1 min-w-0 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-2 py-1 text-[11px] text-[var(--ink)]"
+                    >
+                      {[
+                        'Trainee',
+                        'Auditoria',
+                        'Chat geral',
+                        'Agendamento e reagendamento',
+                        'Confirmação',
+                        'Suporte aos pacientes',
+                        'Suporte aos médicos',
+                        'Solicitações',
+                      ].map((subOpt) => (
+                        <option key={subOpt} value={subOpt}>
+                          {subOpt}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="submit"
+                      className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap hover:brightness-105"
+                    >
+                      Adicionar
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
 
             <div className="flex-1 overflow-y-auto p-2 space-y-1">
@@ -611,6 +692,41 @@ export function AdminMonitorModal({
                     <UserCheck className="h-3.5 w-3.5" />
                     Acompanhar no Portal
                   </button>
+                  {onRemoveCollaborator && collaborators.length > 1 && (
+                    confirmRemovePerson === selectedName ? (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onRemoveCollaborator(selectedName);
+                            setConfirmRemovePerson(null);
+                            const nextTarget =
+                              collaborators.find((c) => c !== selectedName) || '';
+                            if (nextTarget) setInspectedName(nextTarget);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-xl bg-[var(--danger)] text-white px-3 py-1.5 font-semibold whitespace-nowrap"
+                        >
+                          Confirmar remoção
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRemovePerson(null)}
+                          className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-2.5 py-1.5 font-semibold text-[var(--muted)] hover:text-[var(--ink)]"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemovePerson(selectedName)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold text-[var(--danger)] hover:border-[var(--danger)] whitespace-nowrap"
+                      >
+                        <UserMinus className="h-3.5 w-3.5" />
+                        Tirar da equipe
+                      </button>
+                    )
+                  )}
                 </div>
               )}
             </div>

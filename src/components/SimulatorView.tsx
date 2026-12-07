@@ -78,6 +78,7 @@ import type {
   SimulationCaseEval,
 } from '../types';
 import {
+  buildScheduledPatientChatMessage,
   CRM_PIPELINES,
   resolvePatientCrmState,
   syncPatientRecordWithCrm,
@@ -140,6 +141,8 @@ interface SimulatorViewProps {
       medico?: string;
       status?: string;
       nome?: string;
+      proc?: string;
+      tipo?: string;
     }
   ) => void;
   onCaseEvaluated?: (approved: boolean) => void;
@@ -189,6 +192,12 @@ export function SimulatorView({
   const [noteText, setNoteText] = useState('');
   const [pendingAudio, setPendingAudio] = useState<{ url: string; name: string } | null>(null);
   const [negOpen, setNegOpen] = useState(false);
+  const [negInitialSubPanel, setNegInitialSubPanel] = useState<
+    null | 'nova_consulta' | 'reagendar'
+  >(null);
+  const [negInitialTipo, setNegInitialTipo] = useState<
+    'Primeira consulta' | 'Recorrência' | undefined
+  >(undefined);
   const [recipePreviewTarget, setRecipePreviewTarget] =
     useState<PrescriptionPreviewTarget | null>(null);
   const [evalFeedback, setEvalFeedback] = useState<string | null>(null);
@@ -406,9 +415,82 @@ export function SimulatorView({
     setExpandedOrcId(null);
     setNewOrcOpen(false);
     setNewConsultaOpen(false);
+    setNegInitialSubPanel(null);
+    setNegInitialTipo(undefined);
     setEvalFeedback(null);
     setEvalResultDetail(null);
   }, [selectedId]);
+
+  // Auto-recover if any chat stays stuck in "digitando..." without a live controller (or timed out)
+  useEffect(() => {
+    const typingPatients = patients.filter((p) => p.typing);
+    if (!typingPatients.length) return;
+
+    const orphaned = typingPatients.filter((p) => !abortMapRef.current[p.id]);
+    const timers: number[] = [];
+
+    if (orphaned.length > 0) {
+      const tOrphan = window.setTimeout(() => {
+        setPatients((prev) =>
+          prev.map((p) => {
+            if (!p.typing || abortMapRef.current[p.id]) return p;
+            if (isConversationClosed(p.atend)) return { ...p, typing: false };
+            const lastNonEvt = [...p.msgs].reverse().find((m) => m.from !== 'evt');
+            const silentThreshold = (p.sc.silent || 0) + (p.key === 'andamento' ? 1 : 0);
+            const shouldReply =
+              lastNonEvt?.from === 'op' && (!p.sc.silent || p.opCount >= silentThreshold);
+            if (!shouldReply) {
+              return { ...p, typing: false };
+            }
+            try {
+              const lastOp = [...p.msgs].reverse().find((m) => m.from === 'op')?.text || '';
+              const scripted = resolveScriptedReply(p, lastOp, cfg.roteiroCustom || []);
+              return {
+                ...p,
+                typing: false,
+                scriptIdx: scripted.nextIdx,
+                msgs: [
+                  ...p.msgs,
+                  {
+                    id: nextMsgId(),
+                    from: 'pac' as const,
+                    text: scripted.text,
+                    t: nowTime(),
+                    ts: Date.now(),
+                  },
+                ],
+              };
+            } catch {
+              return { ...p, typing: false };
+            }
+          })
+        );
+      }, 450);
+      timers.push(tOrphan);
+    }
+
+    const tFailsafe = window.setTimeout(() => {
+      setPatients((prev) =>
+        prev.map((p) => {
+          if (!p.typing) return p;
+          delete abortMapRef.current[p.id];
+          return { ...p, typing: false };
+        })
+      );
+    }, 3500);
+    timers.push(tFailsafe);
+
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [patients, cfg.roteiroCustom, setPatients]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(abortMapRef.current).forEach((ctl) => ctl.abort());
+      abortMapRef.current = {};
+    };
+  }, []);
 
   useEffect(() => {
     msgsEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -446,41 +528,66 @@ export function SimulatorView({
     delayMs = 750,
     fallbackToast?: string
   ) => {
-    window.setTimeout(() => {
-      if (ctl.signal.aborted) return;
-      const scripted = getScriptedReply(targetCase);
-      updatePatient(targetCase.id, (p) => {
-        if (isConversationClosed(p.atend)) return { ...p, typing: false };
-        return {
-          ...p,
-          typing: false,
-          scriptIdx: scripted.nextIdx,
-          unread: p.id !== selectedId,
-          msgs: [
-            ...p.msgs,
-            {
-              id: nextMsgId(),
-              from: 'pac' as const,
-              text: scripted.text,
-              t: nowTime(),
-              ts: Date.now(),
-            },
-          ],
-        };
-      });
-      if (fallbackToast) {
-        onToast(fallbackToast);
+    const timerId = window.setTimeout(() => {
+      if (abortMapRef.current[targetCase.id] === ctl) {
+        delete abortMapRef.current[targetCase.id];
+      }
+      if (ctl.signal.aborted) {
+        updatePatient(targetCase.id, (p) => (p.typing ? { ...p, typing: false } : p));
+        return;
+      }
+      try {
+        const scripted = getScriptedReply(targetCase);
+        updatePatient(targetCase.id, (p) => {
+          if (isConversationClosed(p.atend)) return { ...p, typing: false };
+          return {
+            ...p,
+            typing: false,
+            scriptIdx: scripted.nextIdx,
+            unread: p.id !== selectedId,
+            msgs: [
+              ...p.msgs,
+              {
+                id: nextMsgId(),
+                from: 'pac' as const,
+                text: scripted.text,
+                t: nowTime(),
+                ts: Date.now(),
+              },
+            ],
+          };
+        });
+        if (fallbackToast) {
+          onToast(fallbackToast);
+        }
+      } catch {
+        updatePatient(targetCase.id, (p) => (p.typing ? { ...p, typing: false } : p));
       }
     }, delayMs);
+
+    ctl.signal.addEventListener(
+      'abort',
+      () => {
+        window.clearTimeout(timerId);
+        if (abortMapRef.current[targetCase.id] === ctl) {
+          delete abortMapRef.current[targetCase.id];
+        }
+      },
+      { once: true }
+    );
   };
 
   const triggerPatientReply = async (targetCase: PatientCase) => {
-    if (isConversationClosed(targetCase.atend)) return;
+    if (isConversationClosed(targetCase.atend)) {
+      updatePatient(targetCase.id, (p) => (p.typing ? { ...p, typing: false } : p));
+      return;
+    }
 
     if (
       targetCase.sc.silent &&
       targetCase.opCount < targetCase.sc.silent + (targetCase.key === 'andamento' ? 1 : 0)
     ) {
+      updatePatient(targetCase.id, (p) => (p.typing ? { ...p, typing: false } : p));
       return;
     }
 
@@ -850,7 +957,11 @@ export function SimulatorView({
     }
   };
 
-  const handleForwardResource = (text: string, label: string) => {
+  const handleForwardResource = (
+    text: string,
+    label: string,
+    patientPatch?: Partial<PatientCase>
+  ) => {
     if (!selected) return;
     const newMsg = {
       id: nextMsgId(),
@@ -862,6 +973,7 @@ export function SimulatorView({
     };
     const nextCase: PatientCase = {
       ...selected,
+      ...(patientPatch || {}),
       opCount: selected.opCount + 1,
       msgs: [...selected.msgs, newMsg],
     };
@@ -880,6 +992,9 @@ export function SimulatorView({
     sendToChat: boolean;
     mode?: 'new' | 'reschedule';
     pagamento?: 'sem_pagamento' | 'pago';
+    tipo?: string;
+    anamnese?: string;
+    idioma?: string;
     pacienteNome?: string;
     pacienteEmail?: string;
     pacienteCpf?: string;
@@ -894,6 +1009,10 @@ export function SimulatorView({
           ? 'Paga'
           : selected.paymentStatus || 'Paga';
     const dataDash = payload.dataBr.replaceAll('/', '-');
+    const nextNome = payload.pacienteNome?.trim() || selected.nome;
+    const nextFirst = nextNome.split(' ')[0] || selected.first;
+    const nextEmail = payload.pacienteEmail?.trim() || selected.email;
+    const nextTipo = payload.tipo || selected.tipo;
     const extraMsgs = [
       ...selected.msgs,
       {
@@ -901,6 +1020,7 @@ export function SimulatorView({
         from: 'evt' as const,
         text: `${isNew ? 'Consulta agendada' : 'Reagendamento'}: ${payload.dataBr} às ${payload.hora} · ${payload.medico}`,
         t: nowTime(),
+        ts: Date.now(),
       },
     ];
     if (payload.sendToChat) {
@@ -908,9 +1028,16 @@ export function SimulatorView({
         id: nextMsgId(),
         from: 'op' as const,
         label: isNew ? 'Agendamento confirmado' : 'Reagendamento confirmado',
-        text: isNew
-          ? `Sua consulta foi agendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`
-          : `Sua consulta foi reagendada para ${payload.dataBr} às ${payload.hora} com ${payload.medico}. Qualquer dúvida estamos à disposição!`,
+        text: buildScheduledPatientChatMessage({
+          proc: selected.proc,
+          firstName: nextFirst,
+          dataBr: payload.dataBr,
+          hora: payload.hora,
+          medico: payload.medico,
+          isNew,
+          tipo: nextTipo,
+          link: selected.link,
+        }),
         t: nowTime(),
         ts: Date.now(),
       });
@@ -938,21 +1065,20 @@ export function SimulatorView({
         }
       : selected.hist;
 
-    const nextNome = payload.pacienteNome?.trim() || selected.nome;
-    const nextFirst = nextNome.split(' ')[0] || selected.first;
-    const nextEmail = payload.pacienteEmail?.trim() || selected.email;
-
     const nextCase: PatientCase = {
       ...selected,
       nome: nextNome,
       first: nextFirst,
       email: nextEmail,
+      tipo: nextTipo,
       data: dataDash,
       hora: payload.hora,
       medico: payload.medico,
       status: nextStatus,
       manualScheduled: true,
       paymentStatus: nextPayment,
+      pipeline: 'Consulta Médica',
+      crm: 'Agendamento Feito',
       hist: nextHist,
       opCount: payload.sendToChat ? selected.opCount + 1 : selected.opCount,
       msgs: extraMsgs,
@@ -965,12 +1091,14 @@ export function SimulatorView({
       medico: payload.medico,
       status: nextStatus,
       nome: nextNome,
+      proc: selected.proc,
+      tipo: nextTipo,
     });
     onSignalPractice(isNew ? 'd1_1' : 'd1_2');
     onToast(
-      isNew
-        ? `Consulta agendada para ${payload.dataBr} às ${payload.hora}.`
-        : `Consulta reagendada para ${payload.dataBr} às ${payload.hora}.`
+      payload.sendToChat
+        ? `Consulta salva no CRM e encaminhada ao chat (${payload.dataBr} às ${payload.hora}).`
+        : `Consulta salva no CRM (${payload.dataBr} às ${payload.hora}).`
     );
     if (payload.sendToChat && !isConversationClosed(selected.atend)) {
       void triggerPatientReply(nextCase);
@@ -1367,14 +1495,11 @@ export function SimulatorView({
       return;
     }
     if (title === 'Mensagem Direta | Confirmação de Agendamento Consulta') {
-      updatePatient(selected.id, (p) => ({
-        ...p,
-        status: 'Confirmada',
-      }));
       onSyncConsultation?.(selected.id, { status: 'Confirmada' });
       handleForwardResource(
         getDialogPreviewText(title, selected),
-        'Confirmação de Agendamento'
+        'Confirmação de Agendamento',
+        { status: 'Confirmada' }
       );
       return;
     }
@@ -1536,7 +1661,7 @@ export function SimulatorView({
         </header>
 
         {/* Main 5-Region ClickChat Workspace */}
-        <div className="grid grid-cols-1 lg:grid-cols-[auto_auto_minmax(0,1fr)_auto] lg:h-[min(790px,calc(100vh-140px))] min-h-[610px] divide-y lg:divide-y-0 lg:divide-x divide-[var(--line)]">
+        <div className="grid grid-cols-1 lg:grid-cols-[auto_auto_minmax(0,1fr)_auto] lg:h-[min(760px,calc(100vh-156px))] min-h-[420px] lg:min-h-[440px] divide-y lg:divide-y-0 lg:divide-x divide-[var(--line)]">
           {/* Coluna 0: Filtros */}
           <aside
             className={`bg-[var(--surface)] flex flex-col min-h-0 transition-all ${
@@ -2317,7 +2442,7 @@ export function SimulatorView({
           </section>
 
           {/* Coluna 2: Conversa / ClickChat Doodle Canvas */}
-          <section className="flex flex-col min-h-0 h-[560px] lg:h-auto relative overflow-hidden">
+          <section className="flex flex-col min-h-0 h-[min(560px,calc(100vh-170px))] lg:h-full relative overflow-hidden">
             {chatTopTab !== 'chat' ? (
               <div className="flex-1 flex flex-col min-h-0 bg-[var(--surface-2)]">
                 <div className="px-4 py-3 border-b border-[var(--line)] bg-[var(--surface)] flex items-center justify-between">
@@ -2906,7 +3031,7 @@ export function SimulatorView({
                 )}
 
                 {/* Chat Messages Area */}
-                <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 chat-doodle-bg">
+                <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3 chat-doodle-bg">
                   {displayedMsgs.map((m) => {
                     if (m.from === 'evt') {
                       const isInternalNote = m.label === 'Nota interna';
@@ -5410,6 +5535,10 @@ export function SimulatorView({
                                           type="button"
                                           onClick={() => {
                                             setNewConsultaOpen(false);
+                                            setNegInitialTipo(
+                                              t === 'Primeira' ? 'Primeira consulta' : 'Recorrência'
+                                            );
+                                            setNegInitialSubPanel('nova_consulta');
                                             setNegOpen(true);
                                             onToast(`Iniciando agendamento (${t}) — R$ 50,00.`);
                                           }}
@@ -5582,7 +5711,15 @@ export function SimulatorView({
                                             ) : c.isAwaiting ? (
                                               <button
                                                 type="button"
-                                                onClick={() => setNegOpen(true)}
+                                                onClick={() => {
+                                                  setNegInitialTipo(
+                                                    /recorr[eê]ncia/i.test(selected.tipo)
+                                                      ? 'Recorrência'
+                                                      : 'Primeira consulta'
+                                                  );
+                                                  setNegInitialSubPanel('nova_consulta');
+                                                  setNegOpen(true);
+                                                }}
                                                 className="rounded-lg bg-[#0e5a36] text-white px-2.5 py-1 text-[11px] font-semibold hover:brightness-110 inline-flex items-center gap-1"
                                               >
                                                 <Calendar className="h-3 w-3" />
@@ -5926,9 +6063,15 @@ export function SimulatorView({
 
       {negOpen && selected && (
         <NegotiationModal
-          key={selected.id}
+          key={`${selected.id}_${negInitialSubPanel || 'default'}_${negInitialTipo || ''}`}
           patient={selected}
-          onClose={() => setNegOpen(false)}
+          initialSubPanel={negInitialSubPanel}
+          initialNovaTipo={negInitialTipo}
+          onClose={() => {
+            setNegOpen(false);
+            setNegInitialSubPanel(null);
+            setNegInitialTipo(undefined);
+          }}
           onToast={onToast}
           onStartCall={onStartCall}
           onOpenSolicitation={(pid, mode) => {
