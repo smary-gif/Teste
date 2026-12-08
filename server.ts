@@ -510,7 +510,7 @@ async function startServer() {
       return;
     }
 
-    const { patient, history, phaseText } = req.body as {
+    const { patient, history, phaseText, customRulesText } = req.body as {
       patient?: {
         nome: string;
         isMed?: boolean;
@@ -522,9 +522,12 @@ async function startServer() {
         scenarioDesc: string;
         origem?: string;
         nivel?: string;
+        atend?: string;
+        status?: string;
       };
       history?: Array<{ from: string; text: string }>;
       phaseText?: string;
+      customRulesText?: string;
     };
 
     if (!patient || !Array.isArray(history)) {
@@ -535,11 +538,11 @@ async function startServer() {
     const who = patient.isMed ? '[Médico(a)] ' : '[Paciente] ';
     const convo = history
       .filter((m) => m.from !== 'evt')
-      .slice(-14)
+      .slice(-16)
       .map((m) => {
         if (m.from === 'pac') return `${who}${m.text}`;
-        if (m.from === 'op') return `[Clínica] ${m.text}`;
-        return `[Clínica - mensagem automática] ${m.text}`;
+        if (m.from === 'op') return `[Atendente] ${m.text}`;
+        return `[Sistema - mensagem automática] ${m.text}`;
       })
       .join('\n');
 
@@ -556,25 +559,34 @@ async function startServer() {
       ? '\nREGRA DE REALISMO DO PACIENTE (CRÍTICA): Você é um paciente comum conversando no WhatsApp e NÃO conhece sistemas, fluxos internos nem atalhos da clínica. NUNCA cite nem peça termos internos como "nota interna", "Pipeline", "CRM", "ClickChat", "ClickAgendamento", "Negociação", "Intervenção", "Trello", "Slack", "#receitas-pendentes", "Solicitação Aberta", "Liderança", "Pós-vendas → Recorrência", nomes de funcionários internos (Gabriela, Bianca, Brenda, Michele, Lya, Fanie, Katlen, Stephanye) ou comandos com barra (/devido, /importante, /confirmacao, /acesso, /aguarde, /sem receita, /24 horas, /site fora). Fale sempre como um cliente comum ("meu atendimento", "meu cadastro", "nova cobrança", "equipe responsável"); a atendente é quem deve te auxiliar e explicar o que precisa.'
       : '';
 
+    const recognitionRules =
+      '\nANÁLISE SEMÂNTICA OBRIGATÓRIA DA ÚLTIMA RESPOSTA DA ATENDENTE (CRÍTICA):' +
+      '\n1) Identifique exatamente qual foi a pergunta, dúvida ou solicitação apresentada pelo paciente/médico na conversa.' +
+      '\n2) Reconheça respostas válidas MESMO quando a atendente usar palavras ou construção de frase diferentes do roteiro padrão, DESDE QUE apresente orientação, esclarecimento, regra ou encaminhamento coerente e pertinente à dúvida (inclusive se ela terminar a explicação com uma pergunta educada).' +
+      '\n3) DISTINÇÃO ENTRE PERGUNTA OPERACIONAL LEGÍTIMA vs. ECO DA PERGUNTA (MUITO IMPORTANTE):' +
+      '\n   - Se a atendente fizer uma PERGUNTA OPERACIONAL LEGÍTIMA para conduzir o atendimento (ex.: "Gostaria de reagendar para qual dia e horário?", "Qual é o seu CPF e nome completo?", "Pode mandar print do erro ou foto do frasco?", "Você já preencheu a anamnese?", "Consegue testar pelo celular?") OU uma pergunta educada de fechamento após já ter respondido ("Ajudo em algo mais?", "Mais alguma dúvida?", "Ficou tudo claro?"), ISSO NÃO É ECO (defina isEchoOrQuestionOnly = false). Em "reply", RESPONDA naturalmente à pergunta que ela fez (ex.: se for fechamento após explicação, diga "Não, era só isso mesmo! Muito obrigado!"; se pedir dia/horário/dados, informe naturalmente e mantenha eventuais dúvidas ainda não respondidas). NUNCA acuse que ela "não respondeu" ou "repetiu a pergunta" quando ela fez uma pergunta de atendimento ou de encerramento.' +
+      '\n   - SOMENTE defina isEchoOrQuestionOnly = true quando a atendente literalmente repetir, copiar, reformular a própria pergunta do paciente sem avançar o atendimento, enviar apenas saudação/despedida vazia ("ok", "vou ver", "qualquer dúvida estou à disposição") quando ainda há dúvida aberta sem resposta, mandar texto aleatório sem sentido ou responder assunto totalmente desconexo. Nesses casos (isEchoOrQuestionOnly = true), answeredDemand = false, isClosing = false e NUNCA agradeça; cobre a orientação objetiva.' +
+      '\n4) REJEITE RESPOSTAS ERRADAS DE PROTOCOLO: Se enviar link do Google Meet sem proibição, trocar e-mail sem pedir CPF/nome do titular, liberar receita sem assinatura, dar falta antes dos 5 minutos ou com médico atrasado, ou indicar dosagem em gotas no chat: answeredDemand = false, isEchoOrQuestionOnly = false, isClosing = false, e questione com naturalidade.' +
+      '\n5) Defina answeredDemand = true e isClosing = true SOMENTE quando a atendente tiver efetivamente respondido, orientado ou encaminhado de maneira coerente e suficiente todas as dúvidas abertas (inclusive ao responder a "Ajudo em algo mais?" após já ter resolvido o caso).';
+
     const extraProtocolRules =
-      '\nREGRA DE CONVERSA FLUIDA (CRÍTICA): VOCÊ (seja paciente OU médico) NUNCA deve explicar, ensinar ou recitar as regras da clínica no lugar da atendente! Não escreva frases do tipo "Entendi a regra de X: [explicação completa da política]" nem ensine prazos/procedimentos para quem está te atendendo. Você apenas traz a dúvida/demanda do seu perfil, faz perguntas naturais e, quando a atendente explicar corretamente, responde apenas com confirmação curta e natural (ex.: "Ah, perfeito! Muito obrigado por explicar.", "Certo, combinado! Vou fazer assim.").' +
-      '\nREGRA DE REAÇÃO A RESPOSTAS ERRADAS OU SEM SENTIDO (CRÍTICA): Avalie o que a atendente acabou de responder. Se a atendente der uma resposta errada, incompleta ou sem sentido (ex.: enviar um link do Google Meet sem autorização, aceitar trocar e-mail sem pedir CPF/nome do titular, prometer liberar receita sem assinatura, concordar em dar falta quando o médico atrasou, indicar dosagem em gotas no chat, ou mandar texto aleatório/incompreensível), NUNCA diga "Entendi!" nem agradeça encerrando! Reaja na hora questionando com naturalidade (ex.: "Ué, mas pode mandar link do Google Meet assim?", "Mas você não precisa confirmar meus dados antes?", "Desculpa, não entendi bem o que você quis dizer. Pode me explicar melhor?").' +
-      '\nREGRA DE POSOLOGIA/ORÇAMENTO: Se você estiver perguntando sobre orçamento pós-receita ou posologia e a atendente explicar que não indica dosagem ali e que vai encaminhar para a equipe responsável (ou para avaliação do médico), aceite e agradeça brevemente sem insistir.' +
-      '\nREGRA DE REAGENDAMENTO (2H): Reagendamento sem custo exige aviso ANTES das 2 horas de antecedência; se solicitar depois (faltando < 2h ou após o horário), conta como falta — reaja de forma natural de paciente, sem usar códigos internos e sem recitar a regra.';
+      '\nREGRA DE CONVERSA FLUIDA: VOCÊ nunca deve ensinar ou recitar as regras da clínica no lugar da atendente. Apenas traga sua dúvida de forma natural e reaja ao que ela respondeu.' +
+      '\nREGRA DE POSOLOGIA/ORÇAMENTO: Se a atendente explicar que não indica dosagem ali e encaminhar para a equipe responsável (ou avaliação do médico), aceite e agradeça (answeredDemand = true, isClosing = true).' +
+      '\nREGRA DE REAGENDAMENTO (2H): Reagendamento sem custo exige aviso ANTES das 2 horas de antecedência; se pedir depois (< 2h ou após o horário), conta como falta.';
 
     const extraBehavioral =
       (patient.nivel === 'Avançado (Reciclagem)'
-        ? '\nNível do caso: DIFÍCIL (Reciclagem de veteranas) — questione com naturalidade se a atendente não explicar o porquê ou pular etapas; só aceite quando ela conduzir e explicar de verdade.'
+        ? '\nNível do caso: DIFÍCIL (Reciclagem) — questione com naturalidade se a atendente não explicar o porquê ou pular etapas; só aceite quando ela conduzir e explicar de verdade.'
         : patient.origem === 'Reclame Aqui'
           ? '\nCanal/Origem: RECLAME AQUI — seja direto e firme; só acalme e aceite quando a atendente demonstrar que checou seu histórico, explicou com empatia e deu solução/prazo real.'
           : '') +
       realismRule +
       nfNonInsistenceRule +
+      recognitionRules +
       extraProtocolRules;
 
-    const prompt = `${role} Isto é um treinamento corporativo de atendentes (do nível básico ao avançado). Escreva SOMENTE a próxima mensagem ${
-      patient.isMed ? 'do(a) médico(a)' : 'do paciente'
-    }: 1 ou 2 frases curtas, português do Brasil, tom natural de WhatsApp, sem aspas e sem prefixo. Nunca fale como a equipe da clínica e nunca saia do personagem. Se a equipe fizer uma pergunta objetiva, responda de forma coerente com o seu perfil. IMPORTANTE: Quem deve explicar o processo e conduzir o atendimento é SEMPRE a atendente — nunca confirme entendimento nem aceite se ela deu uma resposta errada, pulou uma verificação obrigatória ou enviou algo sem nexo.
+    const prompt = `${role} Isto é um treinamento corporativo de atendentes. Analise a conversa e responda em JSON estruturado.
+Em "reply", escreva SOMENTE a próxima mensagem ${patient.isMed ? 'do(a) médico(a)' : 'do paciente'}: 1 ou 2 frases curtas, português do Brasil, tom natural de WhatsApp, sem aspas e sem prefixo. Nunca saia do personagem.
 
 Nome: ${patient.nome}.${
       patient.isMed
@@ -585,25 +597,72 @@ Nome: ${patient.nome}.${
             ? ' Pagamento aprovado e aguardando contato para agendar a consulta (ainda sem data/horário definido).'
             : ` Consulta hoje (${patient.data}) às ${patient.hora} com ${patient.medico}.`
     }
-Setor do atendimento: ${patient.dept}.
-Perfil e situação: ${patient.scenarioDesc}${extraBehavioral}${phaseText ? `\nMomento atual: ${phaseText}` : ''}
+Setor: ${patient.dept} | Status consulta: ${patient.status || 'Em andamento'} | Atendimento: ${patient.atend || 'Em Atendimento'}.
+Perfil e situação: ${patient.scenarioDesc}${extraBehavioral}${customRulesText ? `\nCritérios do Roteiro Padrão:\n${customRulesText}` : ''}${phaseText ? `\nMomento atual: ${phaseText}` : ''}
 
 Conversa até agora:
-${convo}
-
-Próxima mensagem ${patient.isMed ? 'do(a) médico(a)' : 'do paciente'}:`;
+${convo}`;
 
     try {
       const response = await generateWithRetryAndFallback(ai, {
         contents: prompt,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              reply: {
+                type: Type.STRING,
+                description: 'Próxima mensagem natural curta do paciente ou médico em português do Brasil.',
+              },
+              answeredDemand: {
+                type: Type.BOOLEAN,
+                description: 'True apenas se a atendente respondeu de forma coerente e pertinente à dúvida apresentada (mesmo com outras palavras). False se repetiu a pergunta, fugiu do assunto, deu resposta errada ou não esclareceu.',
+              },
+              isEchoOrQuestionOnly: {
+                type: Type.BOOLEAN,
+                description: 'True se a atendente apenas repetiu, copiou ou reformulou a pergunta do paciente ou devolveu outra pergunta sem responder/orientar.',
+              },
+              isClosing: {
+                type: Type.BOOLEAN,
+                description: 'True somente se answeredDemand for true e todas as dúvidas do caso estiverem esclarecidas/solucionadas.',
+              },
+            },
+            required: ['reply', 'answeredDemand', 'isEchoOrQuestionOnly', 'isClosing'],
+          },
         },
       });
-      const reply = (response.text || '')
+      const rawText = (response.text || '{}').trim();
+      let parsed: {
+        reply?: string;
+        answeredDemand?: boolean;
+        isEchoOrQuestionOnly?: boolean;
+        isClosing?: boolean;
+      } = {};
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        parsed = {
+          reply: rawText.replace(/^\s*\[?(Paciente|Médico\(a\))\]?:?\s*/i, '').trim(),
+          answeredDemand: false,
+          isEchoOrQuestionOnly: false,
+          isClosing: false,
+        };
+      }
+      const reply = String(parsed.reply || '')
         .replace(/^\s*\[?(Paciente|Médico\(a\))\]?:?\s*/i, '')
         .trim();
-      res.json({ reply });
+      const isEcho = Boolean(parsed.isEchoOrQuestionOnly);
+      const answeredDemand = isEcho ? false : Boolean(parsed.answeredDemand);
+      const isClosing = answeredDemand && !isEcho ? Boolean(parsed.isClosing) : false;
+
+      res.json({
+        reply,
+        answeredDemand,
+        isEchoOrQuestionOnly: isEcho,
+        isClosing,
+      });
     } catch (err) {
       const parsed = extractApiError(err);
       res.status(parsed.status).json({ error: parsed.message });
@@ -670,12 +729,13 @@ Pergunta da pessoa em treinamento: ${question.trim()}`;
       return;
     }
 
-    const { patient, messages, notes, atendStatus, dept } = req.body as {
-      patient?: { nome: string; dept: string; scenarioDesc: string; status: string };
-      messages?: Array<{ from: string; text: string; label?: string }>;
+    const { patient, messages, notes, atendStatus, dept, customRulesText } = req.body as {
+      patient?: { nome: string; dept: string; scenarioDesc: string; status: string; isMed?: boolean; manualScheduled?: boolean };
+      messages?: Array<{ from: string; text: string; label?: string; seeded?: boolean }>;
       notes?: Array<{ tipo: string; text: string }>;
       atendStatus?: string;
       dept?: string;
+      customRulesText?: string;
     };
 
     if (!patient || !Array.isArray(messages)) {
@@ -684,19 +744,42 @@ Pergunta da pessoa em treinamento: ${question.trim()}`;
     }
 
     const transcript = messages
-      .map((m) => `[${m.from}${m.label ? ` · ${m.label}` : ''}]: ${m.text}`)
+      .map((m) => {
+        const tag =
+          m.from === 'op'
+            ? m.seeded
+              ? '[Equipe anterior (pré-conversa)]'
+              : '[Colaboradora avaliada]'
+            : m.from === 'pac'
+              ? patient.isMed
+                ? '[Médico(a)]'
+                : '[Paciente]'
+              : `[${m.from}]`;
+        return `${tag}${m.label ? ` (${m.label})` : ''}: ${m.text}`;
+      })
       .join('\n');
     const notesText = (notes || []).map((n) => `- (${n.tipo}) ${n.text}`).join('\n') || 'Nenhuma nota registrada.';
 
-    const prompt = `Você é uma instrutora rigorosa de treinamento corporativo (padrão Trainee Hard). Avalie o atendimento simulado abaixo segundo as normas da clínica:
-- Regra das 2 horas: o paciente deve solicitar reagendamento ANTES das 2h de antecedência; se pedir depois (< 2h ou após o horário), configura FALTA (usar /devido na 1ª consulta ou encaminhar para Pós-vendas no retorno; exceção < 1h só com justificativa/atestado e análise da coordenação).
-- Tolerância de até 5 minutos (/importante no agendamento/confirmação).
-- Confirmação (/confirmacao após paciente confirmar) e acesso (/acesso, /aguarde, /aguarde2, /faltou).
-- Casos de orçamento pós-consulta e posologia pós-receita não ficam retidos no Chat geral/Agendamento: encaminhar para Pós-venda / Receita e orçamento (e jamais orientar dose no chat).
-- Registrar notas internas claras de contato/ocorrência e definir o status/departamento corretos.
+    const prompt = `Você é uma instrutora rigorosa e justa de treinamento corporativo (ClickCannabis · Padrão Trainee Hard). Avalie o atendimento simulado abaixo analisando o CONTEXTO COMPLETO DA CONVERSA e especialmente as mensagens de [Colaboradora avaliada].
 
-Setor original: ${patient.dept} | Setor atual: ${dept} | Status atendimento: ${atendStatus}
-Cenário: ${patient.scenarioDesc}
+CRITÉRIOS OBRIGATÓRIOS DE RECONHECIMENTO E AVALIAÇÃO:
+1. Identifique a pergunta, dúvida ou solicitação apresentada pelo paciente/médico fictício.
+2. Reconheça e considere integralmente as respostas da colaboradora MESMO quando ela usar construção de frase diferente da esperada no roteiro padrão, ou quando responder em mais de um turno (ex.: primeiro pergunta dia/horário/dados e depois explica a regra), desde que a explicação, orientação, regra ou encaminhamento ao longo da conversa seja coerente, correto e pertinente à dúvida. Perguntas operacionais legítimas (como pedir dia/horário, CPF, print, foto) NÃO são eco nem repetição.
+3. NÃO classifique como respondido nem como resolvido (answeredPassed = false, solvedPassed = false, isEchoOrCopyDetected = true) APENAS quando a colaboradora:
+   - Apenas repetir, copiar ou reformular a pergunta do paciente (mesmo usando as mesmas palavras-chave do cenário) sem apresentar resposta efetiva nem pergunta operacional útil;
+   - Enviar apenas saudação, confirmação vaga ("vou verificar", "ok") ou despedida sem responder a dúvida;
+   - Apresentar resposta sem relação com o assunto ou que não esclareça a dúvida apresentada até o fim da conversa;
+   - Violar regras clínicas/operacionais: enviar Google Meet fora da sala oficial, indicar dosagem em gotas no chat, liberar receita sem assinatura, trocar e-mail sem CPF/titular, autorizar falta antes de 5 min ou com médico atrasado, ou vazar jargão interno ("pipeline", "nota interna", "/atalho" cru, "ClickChat", "Trello").
+4. Normas de referência:
+   - Regra 2h: reagendamento sem custo só antes de 2h de antecedência; depois (< 2h ou após horário) é falta (/devido na 1ª consulta ou Pós-vendas no retorno). Tolerância: 5 min.
+   - Confirmação: confirmar presença (/confirmacao), link 10 min antes (/acesso, /aguarde, /aguarde2, /faltou).
+   - Nota Fiscal: split 2 notas (R$ 45 médico + R$ 5 ClickCannabis).
+   - Flores in natura: não prescreve (só óleos, gomas e soft gels).
+   - Orçamento pós-receita / Posologia: encaminhar para Pós-vendas / Receita e orçamento (jamais indicar gotas no chat).
+   - Anamnese: obrigatória antes da consulta. Laudo/prontuário: se não emite laudo diretamente, orientar abertura de solicitação de prontuário médico (comprova o que foi relatado em consulta para trabalho/CNH/perícia; prazo padrão 5 dias úteis). Validade de receita / retorno: 6 meses (180 dias). Exames: solicitação aberta (3 dias úteis).
+
+Setor original: ${patient.dept} | Setor atual: ${dept || patient.dept} | Status consulta: ${patient.status} | Status atendimento: ${atendStatus || 'Em Atendimento'} | Agendado manualmente no CRM: ${patient.manualScheduled ? 'Sim' : 'Não'}
+Cenário: ${patient.scenarioDesc}${customRulesText ? `\nRegras adicionais do Roteiro Padrão:\n${customRulesText}` : ''}
 
 Transcrição:
 ${transcript}
@@ -704,19 +787,87 @@ ${transcript}
 Notas internas:
 ${notesText}
 
-Dê um parecer objetivo em português do Brasil com:
-1) Veredito curto (Aprovado no caso / Precisa ajustar).
-2) O que foi feito corretamente.
-3) O que faltou ou violou o protocolo (seja exigente).`;
+Pontue rigorosamente:
+- answeredScore (0 a 35): "Respondeu o que foi perguntado" (passed=true apenas se >= 28 e respondeu de fato todas as dúvidas sem repetir/copiar pergunta e sem erro de protocolo).
+- solvedScore (0 a 30): "Caso do paciente solucionado" (passed=true apenas se >= 22, answeredPassed=true e o problema foi efetivamente resolvido/encaminhado e concluído sem pendência aberta).
+- clarityScore (0 a 15): "Acolhimento e clareza sem jargão" (passed=true se >= 12 e comunicação cordial sem jargão interno).`;
 
     try {
       const response = await generateWithRetryAndFallback(ai, {
         contents: prompt,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              answeredScore: { type: Type.INTEGER, description: 'Pontuação de 0 a 35 para clareza e pertinência da resposta às dúvidas.' },
+              answeredPassed: { type: Type.BOOLEAN },
+              answeredDetail: { type: Type.STRING, description: 'Explicação curta e objetiva (1 frase) do porquê passou ou não.' },
+              solvedScore: { type: Type.INTEGER, description: 'Pontuação de 0 a 30 para resolução efetiva do caso.' },
+              solvedPassed: { type: Type.BOOLEAN },
+              solvedDetail: { type: Type.STRING, description: 'Explicação curta (1 frase) se o caso foi solucionado ou ficou pendente.' },
+              clarityScore: { type: Type.INTEGER, description: 'Pontuação de 0 a 15 para acolhimento e ausência de jargão interno.' },
+              clarityPassed: { type: Type.BOOLEAN },
+              clarityDetail: { type: Type.STRING, description: 'Explicação curta (1 frase) sobre tom e clareza.' },
+              isEchoOrCopyDetected: { type: Type.BOOLEAN, description: 'True se a colaboradora apenas repetiu, copiou ou reformulou a pergunta do paciente ou não respondeu o assunto.' },
+              feedback: { type: Type.STRING, description: 'Parecer curto objetivo com pontos fortes e o que ajustar.' },
+            },
+            required: [
+              'answeredScore',
+              'answeredPassed',
+              'answeredDetail',
+              'solvedScore',
+              'solvedPassed',
+              'solvedDetail',
+              'clarityScore',
+              'clarityPassed',
+              'clarityDetail',
+              'isEchoOrCopyDetected',
+              'feedback',
+            ],
+          },
         },
       });
-      res.json({ feedback: (response.text || '').trim() });
+      const parsed = JSON.parse((response.text || '{}').trim()) as {
+        answeredScore?: number;
+        answeredPassed?: boolean;
+        answeredDetail?: string;
+        solvedScore?: number;
+        solvedPassed?: boolean;
+        solvedDetail?: string;
+        clarityScore?: number;
+        clarityPassed?: boolean;
+        clarityDetail?: string;
+        isEchoOrCopyDetected?: boolean;
+        feedback?: string;
+      };
+      const isEcho = Boolean(parsed.isEchoOrCopyDetected);
+      const answeredScore = isEcho
+        ? Math.min(8, Math.max(0, Number(parsed.answeredScore ?? 5)))
+        : Math.min(35, Math.max(0, Math.round(Number(parsed.answeredScore ?? 0))));
+      const answeredPassed = !isEcho && Boolean(parsed.answeredPassed) && answeredScore >= 25;
+      const solvedScore =
+        isEcho || !answeredPassed
+          ? Math.min(10, Math.max(0, Number(parsed.solvedScore ?? 8)))
+          : Math.min(30, Math.max(0, Math.round(Number(parsed.solvedScore ?? 0))));
+      const solvedPassed = answeredPassed && !isEcho && Boolean(parsed.solvedPassed) && solvedScore >= 22;
+      const clarityScore = Math.min(15, Math.max(0, Math.round(Number(parsed.clarityScore ?? 10))));
+      const clarityPassed = Boolean(parsed.clarityPassed) && clarityScore >= 12;
+
+      res.json({
+        answeredScore,
+        answeredPassed,
+        answeredDetail: String(parsed.answeredDetail || '').trim(),
+        solvedScore,
+        solvedPassed,
+        solvedDetail: String(parsed.solvedDetail || '').trim(),
+        clarityScore,
+        clarityPassed,
+        clarityDetail: String(parsed.clarityDetail || '').trim(),
+        isEchoOrCopyDetected: isEcho,
+        feedback: String(parsed.feedback || '').trim(),
+      });
     } catch (err) {
       const parsed = extractApiError(err);
       res.status(parsed.status).json({ error: parsed.message });

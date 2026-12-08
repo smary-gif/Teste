@@ -36,6 +36,7 @@ import type {
   CronoRecord,
   PatientCase,
   ReciclagemPersonProgress,
+  RoteiroRule,
   SimulationCaseEval,
   TraineeProgressStore,
   TraineeStageKey,
@@ -44,6 +45,7 @@ import type {
 import {
   computeSimPerformanceStats,
   evaluateSimulationCase,
+  evaluateSimulationCaseWithAI,
   filterValidEvaluations,
   formatResponseTime,
   getCollaboratorOpMessages,
@@ -72,6 +74,8 @@ interface AdminMonitorModalProps {
   simRespondedCasesByPerson?: Record<string, PatientCase[]>;
   activeSimTesterName?: string;
   patients?: PatientCase[];
+  aiConfigured?: boolean;
+  customRules?: RoteiroRule[];
   onEvaluateSimulation?: (evalResult: SimulationCaseEval) => void;
   onResetSim?: (personName?: string) => void;
   onClearSimEvaluations?: (personName: string) => void;
@@ -116,6 +120,8 @@ export function AdminMonitorModal({
   simRespondedCasesByPerson = {},
   activeSimTesterName = '',
   patients = [],
+  aiConfigured = false,
+  customRules = [],
   onEvaluateSimulation,
   onResetSim,
   onClearSimEvaluations,
@@ -126,6 +132,7 @@ export function AdminMonitorModal({
 }: AdminMonitorModalProps) {
   const [search, setSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [gradingBusy, setGradingBusy] = useState(false);
   const [inspectedName, setInspectedName] = useState<string>(activeCollaborator);
   const [gradeDeptFilter, setGradeDeptFilter] = useState<string>('Todos');
   const [gradePatientId, setGradePatientId] = useState<string>('');
@@ -306,25 +313,34 @@ export function AdminMonitorModal({
     }
   };
 
-  const handleGradeSelectedNow = () => {
-    if (!onEvaluateSimulation || !gradePatientId) return;
+  const handleGradeSelectedNow = async () => {
+    if (!onEvaluateSimulation || !gradePatientId || gradingBusy) return;
     const p = respondedSimulatorCases.find((item) => item.id === gradePatientId);
     if (!p) return;
-    const evalRes = evaluateSimulationCase(
-      p,
-      activeAdminLabel || 'ADM',
-      selectedName
-    );
-    onEvaluateSimulation(evalRes);
+    setGradingBusy(true);
+    try {
+      const evalRes = aiConfigured
+        ? await evaluateSimulationCaseWithAI(p, activeAdminLabel || 'ADM', selectedName, customRules)
+        : evaluateSimulationCase(p, activeAdminLabel || 'ADM', selectedName);
+      onEvaluateSimulation(evalRes);
+    } finally {
+      setGradingBusy(false);
+    }
   };
 
-  const handleGradeAllResponded = () => {
-    if (!onEvaluateSimulation || !respondedSimulatorCases.length) return;
-    respondedSimulatorCases.forEach((p) => {
-      onEvaluateSimulation(
-        evaluateSimulationCase(p, activeAdminLabel || 'ADM', selectedName)
-      );
-    });
+  const handleGradeAllResponded = async () => {
+    if (!onEvaluateSimulation || !respondedSimulatorCases.length || gradingBusy) return;
+    setGradingBusy(true);
+    try {
+      for (const p of respondedSimulatorCases) {
+        const evalRes = aiConfigured
+          ? await evaluateSimulationCaseWithAI(p, activeAdminLabel || 'ADM', selectedName, customRules)
+          : evaluateSimulationCase(p, activeAdminLabel || 'ADM', selectedName);
+        onEvaluateSimulation(evalRes);
+      }
+    } finally {
+      setGradingBusy(false);
+    }
   };
 
   return (
@@ -931,10 +947,11 @@ export function AdminMonitorModal({
                         {respondedCasesCount > 0 && (
                           <button
                             type="button"
-                            onClick={handleGradeAllResponded}
-                            className="rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold hover:brightness-95 whitespace-nowrap"
+                            disabled={gradingBusy}
+                            onClick={() => void handleGradeAllResponded()}
+                            className="rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold hover:brightness-95 whitespace-nowrap disabled:opacity-60"
                           >
-                            Avaliar respondidos ({respondedCasesCount})
+                            {gradingBusy ? 'Avaliando...' : `Avaliar respondidos (${respondedCasesCount})`}
                           </button>
                         )}
                         {onResetSim && (
@@ -1009,10 +1026,11 @@ export function AdminMonitorModal({
                           </select>
                           <button
                             type="button"
-                            onClick={handleGradeSelectedNow}
-                            className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 text-[11px] font-semibold hover:brightness-105 whitespace-nowrap"
+                            disabled={gradingBusy}
+                            onClick={() => void handleGradeSelectedNow()}
+                            className="rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] px-3 py-1.5 text-[11px] font-semibold hover:brightness-105 whitespace-nowrap disabled:opacity-60"
                           >
-                            Levantar nota
+                            {gradingBusy ? 'Avaliando...' : 'Levantar nota'}
                           </button>
                         </>
                       ) : priorFiltered.length > 0 ? (

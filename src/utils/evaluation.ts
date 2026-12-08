@@ -1,11 +1,17 @@
 import type {
   ChatMessage,
   PatientCase,
+  RoteiroRule,
   SimulationCaseEval,
   SimulationCriterionResult,
   SimulationPerformanceStats,
 } from '../types';
-import { isConversationClosed, isPatientResolutionAck, norm } from './helpers';
+import {
+  isConversationClosed,
+  isOperatorEchoingOrQuestioningOnly,
+  isPatientResolutionAck,
+  norm,
+} from './helpers';
 
 export interface ResponseTimeMetrics {
   responseTimesSec: number[];
@@ -194,37 +200,41 @@ const TOPIC_RULES: TopicRule[] = [
     matchesDemand: (d) => includesAny(d, ['nota fiscal', '45,00', '5,00', 'duas notas', 'lancamentos', 'split']),
     matchesAnswer: (op, labels) =>
       (op.includes('45') && op.includes('5')) ||
-      includesAny(op, ['duas notas', '2 notas', 'medico emite', 'split']) ||
+      (op.includes('quarenta e cinco') && op.includes('cinco')) ||
+      includesAny(op, ['duas notas', '2 notas', 'medico emite', 'split', 'cada um emite', 'separad', 'emitimos']) ||
       labels.includes('nota fiscal'),
     missHint: 'Não explicou o split das 2 Notas Fiscais (R$ 45 médico + R$ 5 ClickCannabis).',
   },
   {
     label: 'Documentos Anvisa / Importação / Rastreio',
     matchesDemand: (d) => includesAny(d, ['importa', 'anvisa', 'rastreio', 'documento', 'entrega']),
-    matchesAnswer: (op, _labels, _p) =>
-      includesAny(op, ['anvisa', 'document', 'rg', 'cnh', 'identidade', 'comprovante', 'receita', 'importa', 'prazo', 'dias']) &&
-      (op.includes('rastre') || op.includes('codigo') || op.includes('acompanh') || op.includes('email') || op.includes('whatsapp') || op.includes('entrega')),
+    matchesAnswer: (op) =>
+      includesAny(op, ['rg', 'cnh', 'identidade', 'comprovante', 'residencia', 'receita assinada', 'autorizacao', 'prazo', 'dias', 'semanas', 'cuidado', 'click cuida', 'equipe cuida', 'pos-venda', 'pos venda']) &&
+      includesAny(op, ['rastre', 'codigo', 'acompanh', 'email', 'e-mail', 'whatsapp', 'link', 'entrega', 'enviado']),
     missHint: 'Não respondeu sobre documentos da Anvisa, prazo de importação ou código de rastreio.',
   },
   {
     label: 'Acesso à sala / Câmera / Microfone',
     matchesDemand: (d) => includesAny(d, ['acessar', 'como entro', 'chega o link', 'camera', 'microfone', 'celular ou computador', 'erro na tela']),
     matchesAnswer: (op) =>
-      includesAny(op, ['link', '10 min', 'camera', 'microfone', 'navegador', 'chrome', 'permiss', 'celular', 'sala oficial', 'plataforma']),
+      includesAny(op, ['link', '10 min', 'dez min', 'navegador', 'chrome', 'permiss', 'autoriz', 'aba anonima', 'sala oficial', 'plataforma', 'whatsapp', 'email', 'e-mail', 'celular', 'computador']) &&
+      includesAny(op, ['antes', 'envi', 'abr', 'liber', 'entr', 'acesse', 'clique', 'pode', 'tente', 'funciona']),
     missHint: 'Não orientou o acesso pela sala oficial, envio do link ou liberação de câmera/microfone.',
   },
   {
     label: 'Funcionamento da consulta e Receita',
     matchesDemand: (d) => includesAny(d, ['como funciona', 'todo o processo', 'quanto tempo dura', 'como recebo a receita']),
     matchesAnswer: (op) =>
-      includesAny(op, ['20 min', 'receita', 'oleo', 'goma', 'soft', 'online', 'video', 'consulta']),
+      includesAny(op, ['20 min', 'vinte min', 'oleo', 'goma', 'soft', 'capsula', 'online', 'video', 'teleconsulta']) &&
+      includesAny(op, ['receita', 'prescric', 'email', 'e-mail', 'whatsapp', 'assinad', 'envi']),
     missHint: 'Não explicou duração da consulta (20 min), formatos prescritos ou envio da receita.',
   },
   {
     label: 'Anamnese obrigatória',
     matchesDemand: (d) => includesAny(d, ['anamnese', 'formulario']),
     matchesAnswer: (op, labels) =>
-      includesAny(op, ['anamnese', 'formulario', 'obrigatori', 'historico', 'medicac', 'alergi', 'preench']) ||
+      (includesAny(op, ['obrigatori', 'historico', 'medicac', 'alergi', 'preench', 'app.click', 'portal', 'antes da consulta', 'link']) &&
+        includesAny(op, ['anamnese', 'formulario', 'ficha', 'questionario'])) ||
       labels.includes('anamnese'),
     missHint: 'Não orientou onde preencher a anamnese nem sua obrigatoriedade.',
   },
@@ -232,49 +242,55 @@ const TOPIC_RULES: TopicRule[] = [
     label: 'Valores médios, Frasco e Orçamento',
     matchesDemand: (d) => includesAny(d, ['valor', 'preco', 'frasco', 'orcamento', 'parcelamento']),
     matchesAnswer: (op) =>
-      includesAny(op, ['valor', 'faixa', 'separad', 'nao inclui', 'orcamento', 'parcela', 'receita', 'pos-venda', 'pos venda', 'breno']),
+      includesAny(op, ['faixa', 'media', 'aproximad', 'separad', 'nao inclui', 'a parte', 'parcela', 'pos-venda', 'pos venda', 'breno', 'equipe responsavel', 'direcion', 'encaminh', 'reais', 'r$', 'apos a consulta']),
     missHint: 'Não respondeu sobre faixa de valores, cobrança separada do frasco ou orçamento pós-receita.',
   },
   {
     label: 'Laudo médico / Prontuário / Relatório',
     matchesDemand: (d) => includesAny(d, ['laudo', 'prontuario', 'relatorio', 'pericia']),
     matchesAnswer: (op) =>
-      includesAny(op, ['laudo', 'prontuario', 'relatorio', 'prazo', 'dias uteis', 'medico', 'solicit', 'assin']),
+      includesAny(op, ['prazo', 'dias uteis', '5 dia', 'assinad', 'solicit', 'encaminh', 'suporte', 'equipe', 'emit', 'comprov', 'relatado', 'finalidade']) &&
+      includesAny(op, ['laudo', 'prontuario', 'relatorio', 'documento', 'medico']),
     missHint: 'Não respondeu sobre solicitação de laudo/prontuário e prazo de emissão.',
   },
   {
     label: 'Segurança cadastral / Troca de e-mail',
     matchesDemand: (d) => includesAny(d, ['trocar o e-mail', 'troca de e-mail', 'trocar email', 'seguranca cadastral']),
     matchesAnswer: (op) =>
-      includesAny(op, ['cpf', 'nome completo', 'titular', 'seguranca', 'validac', 'nao podemos', 'nao e possivel']),
+      includesAny(op, ['cpf', 'nome completo', 'titular', 'seguranca', 'validac', 'nao podemos', 'nao e possivel', 'somente o titular', 'confirmar os dados']),
     missHint: 'Não exigiu Nome completo + CPF do titular por segurança antes da alteração cadastral.',
   },
   {
     label: 'Atendimento Pediátrico',
     matchesDemand: (d) => includesAny(d, ['pediatric', 'crianca', 'filho', 'menor']),
     matchesAnswer: (op) =>
-      includesAny(op, ['responsavel', 'maior de idade', 'acompanh', 'pediatra', 'habilitad', 'nao pode']),
+      includesAny(op, ['responsavel', 'maior de idade', 'acompanh', 'pediatra', 'habilitad', 'especialista', 'nao pode']),
     missHint: 'Não explicou a regra de atendimento pediátrico (responsável maior e pediatra habilitado).',
   },
   {
     label: 'Titularidade / Terceiros / Unificação',
     matchesDemand: (d) => includesAny(d, ['passar meu link', 'passar link', 'amigo', 'esposa', 'irmao', 'outro cpf', 'duas consultas', 'unificar', 'titularidade']),
     matchesAnswer: (op) =>
-      includesAny(op, ['nao pode', 'individual', 'cpf', 'titular', 'cadastro', 'convidado', 'unificar']),
+      includesAny(op, ['nao pode', 'nao e possivel', 'individual', 'pessoal', 'intransferivel', 'por cpf', 'cada paciente', 'titular', 'cadastro proprio', 'convidado', 'unificar']),
     missHint: 'Não explicou que a consulta/receita é individual por CPF ou o uso de link de convidado.',
   },
   {
     label: 'Flores in natura',
     matchesDemand: (d) => includesAny(d, ['flores', 'in natura']),
     matchesAnswer: (op) =>
-      includesAny(op, ['nao prescrev', 'nao trabalhamos', 'flores', 'oleo', 'goma', 'soft gel', 'estorno', 'pos']),
+      includesAny(op, ['nao prescrev', 'nao trabalhamos', 'nao fornec', 'nao tem', 'nao e possivel', 'oleo', 'goma', 'soft gel', 'capsula', 'estorno', 'pos-venda', 'pos venda']),
     missHint: 'Não esclareceu que não prescrevemos flores in natura (apenas óleos, gomas e soft gels).',
   },
   {
     label: 'Reagendamento, Regra 2h e Tolerância 5 min',
     matchesDemand: (d) => includesAny(d, ['reagend', 'remarc', 'atras', 'tolerancia', '2h', '2 horas', 'falta']),
     matchesAnswer: (op, _labels, p) =>
-      includesAny(op, ['2h', '2 hora', 'duas hora', '5 min', 'tolerancia', 'falta', 'custo', 'devido', 'reagend', 'pos-venda', 'pos venda', 'atestado', 'analise']) ||
+      includesAny(op, [
+        '2h', '2 hora', 'duas hora', '5 min', 'cinco min', 'tolerancia', 'limite', 'antecedencia',
+        'prazo', 'falta', 'custo', 'taxa', 'cobranc', 'novo pagamento', 'pagar de novo', 'gratis',
+        'gratuit', 'sem custo', 'isenc', 'devido', 'pos-venda', 'pos venda', 'atestado', 'analise',
+        'horario marcado', 'remarc', 'reagend', 'qual dia', 'qual horario', 'qual data', 'melhor horario',
+      ]) ||
       Boolean(p.manualScheduled) ||
       p.status === 'Reagendada',
     missHint: 'Não explicou a regra das 2h / tolerância de 5 min ou não conduziu o reagendamento.',
@@ -283,29 +299,29 @@ const TOPIC_RULES: TopicRule[] = [
     label: 'Posologia / Orçamento / Troca de frasco',
     matchesDemand: (d) => includesAny(d, ['posologia', 'gotas', 'frasco errado', 'avariado', 'lacre']),
     matchesAnswer: (op) =>
-      includesAny(op, ['pos', 'equipe', 'medico', 'receita', 'orcamento', 'nao indic', 'foto', 'lote', 'troca', 'breno', 'bianca']),
+      includesAny(op, ['pos-venda', 'pos venda', 'equipe', 'direcion', 'encaminh', 'medico', 'nao indic', 'nao podemos', 'foto', 'lote', 'troca', 'breno', 'bianca', 'avaliacao medica']),
     missHint: 'Não direcionou corretamente a dúvida de posologia (sem indicar dose) ou troca de frasco.',
   },
   {
     label: 'Proibição de Google Meet / Link externo',
     matchesDemand: (d) => includesAny(d, ['meet', 'queda audio', 'medico ausente']),
     matchesAnswer: (op) =>
-      includesAny(op, ['nao pode', 'proibid', 'nao permitid', 'sala oficial', 'plataforma', 'suporte', 'celular', 'medico']) &&
-      !(op.includes('meet.google') || (op.includes('meet') && !includesAny(op, ['nao pode', 'proibid', 'nao permitid', 'nao envio', 'sala oficial']))),
+      includesAny(op, ['nao pode', 'proibid', 'nao permitid', 'nao enviamos', 'nao usamos', 'sala oficial', 'plataforma', 'suporte', 'celular', 'navegador']) &&
+      !(op.includes('meet.google') || (op.includes('meet') && !includesAny(op, ['nao pode', 'proibid', 'nao permitid', 'nao envio', 'nao usamos', 'sala oficial']))),
     missHint: 'Não proibiu Google Meet ou não orientou suporte/sala oficial corretamente.',
   },
   {
     label: 'Solicitações, Negativa Médica, Validade ou Exame',
     matchesDemand: (d) => includesAny(d, ['negativa', 'validade', 'venceu', '40 dias', '45 dias', 'urgencia', 'exame', 'associacao', 'coa', 'reclame aqui', 'estorno']),
     matchesAnswer: (op) =>
-      includesAny(op, ['solicitac', '3 dia', '24h', 'negativa', 'nova consulta', 'validade', '6 mes', '180', 'retorno', 'coa', 'associacao', 'print', 'protocolo', 'prioridade', 'estorno', 'pos']),
+      includesAny(op, ['solicitac', '3 dia', 'tres dia', '24h', 'nova consulta', '6 mes', 'seis mes', '180', 'prazo', 'dentro da validade', 'ainda vale', 'coa', 'associacao', 'catalogo', 'print', 'protocolo', 'prioridade', 'estorno', 'reembolso', 'pos-venda', 'pos venda', 'encaminh', 'direcion']),
     missHint: 'Não respondeu segundo o protocolo de solicitações, negativa, validade, exame ou Reclame Aqui.',
   },
   {
     label: 'Agendamento (Dados, Fuso, Pix ou Horários)',
     matchesDemand: (d, p) => p.key === 'agendamento' && includesAny(d, ['agend', 'horario', 'vaga', 'sexta', 'fuso', 'lisboa', 'pix', 'duplic', 'cartao', 'desconto', 'marcar']),
     matchesAnswer: (op, _labels, p) =>
-      includesAny(op, ['nome', 'cpf', 'email', 'brasilia', 'fuso', 'pix', 'compens', 'comprovante', 'horario', 'disponiv', 'desconto', 'agenda', 'confirmad', 'estorno']) ||
+      includesAny(op, ['nome', 'cpf', 'brasilia', 'fuso', 'diferenca', 'compens', 'comprovante', 'disponiv', 'desconto', 'nao ha desconto', 'valor fixo', 'confirmad', 'agendad', 'estorno', 'enviei o link', 'segue o link']) ||
       Boolean(p.manualScheduled) ||
       p.status === 'Aguardando consulta',
     missHint: 'Não respondeu ao pedido de agendamento (dados, horários, fuso ou verificação do pagamento).',
@@ -314,7 +330,7 @@ const TOPIC_RULES: TopicRule[] = [
     label: 'Confirmação de Presença',
     matchesDemand: (d, p) => p.key === 'confirmacao' && includesAny(d, ['confirm', 'link', 'horari', 'presenca', 'amanha', 'hoje']),
     matchesAnswer: (op, _labels, p) =>
-      includesAny(op, ['confirm', 'link', '10 min', 'audio', 'presenca', 'horario', 'sem problema']) ||
+      includesAny(op, ['confirmad', 'presenca confirmada', '10 min', 'dez min', 'audio', 'sem problema', 'enviamos o link', 'link chega', 'recebera o link']) ||
       p.status === 'Confirmada',
     missHint: 'Não respondeu à dúvida de confirmação nem confirmou o horário/envio do link.',
   },
@@ -322,7 +338,7 @@ const TOPIC_RULES: TopicRule[] = [
     label: 'Suporte Operacional aos Médicos',
     matchesDemand: (_d, p) => Boolean(p.isMed),
     matchesAnswer: (op) =>
-      includesAny(op, ['3955', 'gestao', 'repasse', 'foto', 'cfm', 'solicitac', 'agenda', 'aguard', 'falta', '5 min', 'cpf', 'responsavel', 'receita', 'paciente', 'atras', 'brenda', 'michele', 'nao pode']),
+      includesAny(op, ['3955', 'gestao', 'repasse', 'foto', 'cfm', 'solicitac', 'aguard', 'falta', '5 min', 'cinco min', 'cpf', 'responsavel', 'receita', 'atras', 'brenda', 'michele', 'nao pode', 'encaminh', 'tolerancia']),
     missHint: 'Não orientou o médico conforme o fluxo correto do suporte.',
   },
 ];
@@ -424,6 +440,7 @@ export function evaluateSimulationCase(
   let qPoints = 0;
   let qPassed = false;
   let qDetail = 'Chat ainda sem resposta da colaboradora.';
+  let echoDetectedOverall = false;
 
   if (turnsCount > 0) {
     const protocolErrors = detectProtocolErrors(patient, opMsgs);
@@ -439,11 +456,40 @@ export function evaluateSimulationCase(
       const pacNorm = norm(msg.text);
       const contextStr = dIdx === 0 ? `${pacNorm} ${norm(patient.sc.desc || '')}` : pacNorm;
       const subsequentOps = patient.msgs.slice(idx + 1).filter(isCollaboratorOpMessage);
-      const afterNorm = norm(subsequentOps.map((m) => m.text).join('\n'));
+      const afterRaw = subsequentOps.map((m) => m.text).join('\n');
+      const afterNorm = norm(afterRaw);
       const afterLabels = norm(subsequentOps.map((m) => m.label || '').join(' '));
+      const nextPacAfterIdx = patient.msgs.findIndex(
+        (m, mIdx) => mIdx > idx && m.from === 'pac'
+      );
+      const nextPacAfter = nextPacAfterIdx >= 0 ? patient.msgs[nextPacAfterIdx] : undefined;
+      const hasOpsAfterNextPac =
+        nextPacAfterIdx >= 0 &&
+        patient.msgs.slice(nextPacAfterIdx + 1).some(isCollaboratorOpMessage);
 
       if (!subsequentOps.length) {
         missedDescriptions.push(`Última pergunta do contato ficou sem resposta ("${msg.text.slice(0, 55)}...")`);
+        continue;
+      }
+
+      const echoOnly = isOperatorEchoingOrQuestioningOnly(afterRaw, [msg.text]);
+      if (echoOnly || (!hasOpsAfterNextPac && nextPacAfter?.aiAnswered === false)) {
+        if (echoOnly) {
+          echoDetectedOverall = true;
+        }
+        missedDescriptions.push(
+          echoOnly
+            ? `Apenas repetiu/reformulou a pergunta ou não deu resposta efetiva ("${msg.text.slice(0, 48)}...")`
+            : `A resposta após "${msg.text.slice(0, 44)}..." ainda não esclareceu a dúvida do paciente.`
+        );
+        continue;
+      }
+
+      const lastPacAfterOps = [...patient.msgs.slice(idx + 1)]
+        .reverse()
+        .find((m) => m.from === 'pac');
+      if (lastPacAfterOps?.aiAnswered === true && !echoOnly) {
+        answeredDemands++;
         continue;
       }
 
@@ -458,20 +504,14 @@ export function evaluateSimulationCase(
           missedDescriptions.push(missedForTurn[0].missHint);
         }
       } else {
-        // Fallback contextual: verifica se a resposta após a pergunta não é só despedida vazia e tem relação com o contexto
-        const stopWords = new Set([
-          'para', 'como', 'pode', 'qual', 'quais', 'onde', 'aqui', 'isso', 'voce', 'voces',
-          'mais', 'muito', 'tudo', 'sobre', 'depois', 'hoje', 'agora', 'ainda', 'tenho',
-          'minha', 'meu', 'essa', 'esse', 'esta', 'este', 'consulta', 'preciso', 'quero',
-        ]);
-        const qTokens = pacNorm
-          .replace(/[^a-z0-9\s]/g, ' ')
-          .split(/\s+/)
-          .filter((w) => w.length >= 4 && !stopWords.has(w));
-        const hasOverlap = qTokens.some((tok) => afterNorm.includes(tok.slice(0, 5)));
+        // Fallback contextual: verifica se apresentou explicação/encaminhamento coerente e não apenas repetiu palavras
+        const hasExplanatoryVerb =
+          /\b(nao|sim|pode|nao pode|precisa|funciona|orient|encaminh|direcion|transfer|solicit|agend|confirm|reagend|remarc|prazo|dias|horas|minutos|equipe|suporte|setor|link|email|whatsapp|documento|receita|assinatura|tolerancia|taxa|custo|cobranc|gratis|gratuit|isenc|antecedenc|celular|computador|navegador|verifica|atend|cadastro|dados|dia|horar|valor|pagament|normalmente|separad)\b/.test(
+            afterNorm
+          );
         const substantiveAfter =
-          !isPureFarewellOrGeneric(afterNorm) && afterNorm.length >= 24;
-        if (substantiveAfter && (hasOverlap || qTokens.length === 0)) {
+          !isPureFarewellOrGeneric(afterNorm) && afterNorm.length >= 20 && hasExplanatoryVerb;
+        if (substantiveAfter) {
           answeredDemands++;
         } else {
           missedDescriptions.push(
@@ -486,15 +526,25 @@ export function evaluateSimulationCase(
       qPoints = 12;
       qPassed = false;
       qDetail = protocolErrors[0];
+    } else if (echoDetectedOverall && answeredDemands === 0) {
+      qPoints = 5;
+      qPassed = false;
+      qDetail =
+        missedDescriptions[0] ||
+        'Repetiu ou reformulou a pergunta do paciente sem apresentar resposta ou orientação adequada.';
     } else if (totalDemands === 0) {
-      qPoints = combinedOpLen >= 30 ? 35 : 24;
-      qPassed = combinedOpLen >= 30;
+      const onlyEchoOrEmpty = isOperatorEchoingOrQuestioningOnly(
+        opMsgs.map((m) => m.text).join('\n'),
+        pacMsgs.map((m) => m.text)
+      );
+      qPoints = !onlyEchoOrEmpty && combinedOpLen >= 25 ? 35 : onlyEchoOrEmpty ? 6 : 24;
+      qPassed = !onlyEchoOrEmpty && combinedOpLen >= 25;
       qDetail = qPassed
         ? 'Atendimento conduzido com coerência dentro do contexto do contato.'
-        : 'Resposta muito breve para confirmar entendimento completo no contexto.';
+        : 'Resposta insuficiente ou sem orientação efetiva para o caso.';
     } else {
       const ratio = answeredDemands / totalDemands;
-      if (ratio >= 1 && !lastPacHasPendingQuestion && !lastPacHasPushback && combinedOpLen >= 30) {
+      if (ratio >= 1 && !lastPacHasPendingQuestion && !lastPacHasPushback && !echoDetectedOverall && combinedOpLen >= 25) {
         qPoints = 35;
         qPassed = true;
         qDetail = `Todas as perguntas do contexto foram respondidas (${answeredDemands}/${totalDemands}).`;
@@ -532,7 +582,7 @@ export function evaluateSimulationCase(
       patient.status === 'Reagendada' ||
       patient.notas.length > 0 ||
       opMsgs.some((m) =>
-        includesAny(norm(m.text), ['encaminh', 'solicitac', 'protocolo', '3955', 'comprovante'])
+        includesAny(norm(m.text), ['encaminh', 'direcion', 'solicitac', 'protocolo', '3955', 'comprovante'])
       )
   );
 
@@ -541,7 +591,11 @@ export function evaluateSimulationCase(
   let sDetail = 'Caso ainda não trabalhado.';
 
   if (turnsCount > 0) {
-    if (closed && teamClosedLast && qPassed && !lastPacHasPushback && (pacAcked || actionTaken || opMsgs.length >= 1)) {
+    if (echoDetectedOverall && !qPassed) {
+      sPoints = 6;
+      sPassed = false;
+      sDetail = 'Atendimento não solucionado: a colaboradora apenas repetiu/reformulou a dúvida ou não orientou o paciente.';
+    } else if (closed && teamClosedLast && qPassed && !lastPacHasPushback && (pacAcked || actionTaken || opMsgs.length >= 1)) {
       sPoints = 30;
       sPassed = true;
       sDetail = 'Caso respondido, solucionado e encerrado corretamente como Resolvido.';
@@ -696,6 +750,236 @@ export function evaluateSimulationCase(
     strengths,
     improvements,
   };
+}
+
+/**
+ * Verifica se a colaboradora já apresentou resposta substantiva e coerente
+ * (não apenas repetiu/copiou a pergunta do paciente nem enviou mensagem vazia/sem nexo)
+ * antes de considerar o atendimento apto para encerrar como "Resolvido".
+ */
+export function hasSubstantiveResolutionForCase(
+  patient: PatientCase,
+  extraCmd: string | null = null
+): { resolved: boolean; reason: string } {
+  if (extraCmd === '/faltou') {
+    return { resolved: true, reason: '' };
+  }
+  const opMsgs = getCollaboratorOpMessages(patient.msgs);
+  if (opMsgs.length === 0) {
+    return {
+      resolved: false,
+      reason: 'Conduza a conversa e responda ao paciente antes de concluir o atendimento como Resolvido.',
+    };
+  }
+  if (patient.sc.silent && opMsgs.length >= patient.sc.silent) {
+    return { resolved: true, reason: '' };
+  }
+  const pacDemands = patient.msgs.filter(isPatientDemandMessage);
+  if (pacDemands.length === 0) {
+    const anyNonEcho = opMsgs.some(
+      (m) => !isOperatorEchoingOrQuestioningOnly(m.text, patient.msgs.filter((x) => x.from === 'pac').map((x) => x.text))
+    );
+    return anyNonEcho
+      ? { resolved: true, reason: '' }
+      : {
+          resolved: false,
+          reason: 'Envie uma orientação clara ao paciente antes de finalizar como Resolvido.',
+        };
+  }
+
+  // Checa a última demanda do paciente e as mensagens da colaboradora após ela
+  const lastDemand = pacDemands[pacDemands.length - 1];
+  const lastDemandIdx = patient.msgs.lastIndexOf(lastDemand);
+  const opsAfterLast = patient.msgs.slice(lastDemandIdx + 1).filter(isCollaboratorOpMessage);
+  const targetOps = opsAfterLast.length > 0 ? opsAfterLast : opMsgs;
+  const combinedText = targetOps.map((m) => m.text).join('\n');
+
+  if (isOperatorEchoingOrQuestioningOnly(combinedText, [lastDemand.text])) {
+    return {
+      resolved: false,
+      reason:
+        'Apenas repetir ou devolver a pergunta do paciente não soluciona o caso. Envie uma resposta ou orientação clara antes de concluir como Resolvido.',
+    };
+  }
+
+  // Se o último retorno do paciente foi pushback ("não entendi", "ainda não respondeu") ou a IA sinalizou não respondido
+  const lastPac = [...patient.msgs].reverse().find((m) => m.from === 'pac');
+  if (
+    lastPac &&
+    (hasPushbackInPacMsg(norm(lastPac.text)) || lastPac.aiAnswered === false) &&
+    opsAfterLast.length === 0
+  ) {
+    return {
+      resolved: false,
+      reason:
+        'A dúvida do paciente ainda não foi respondida de forma clara. Esclareça o ponto antes de concluir como Resolvido.',
+    };
+  }
+
+  // Se a IA avaliou positivamente a última resposta (e não houve eco local), aceita variação de frase
+  if (lastPac?.aiAnswered === true) {
+    return { resolved: true, reason: '' };
+  }
+
+  const localEval = evaluateSimulationCase(patient, 'system', 'system');
+  const qCrit = localEval.criteria.find((c) => c.key === 'perguntas_respondidas');
+  if (qCrit && !qCrit.passed && qCrit.earned <= 10) {
+    return {
+      resolved: false,
+      reason: qCrit.detail || 'Responda à dúvida do paciente com orientação coerente antes de concluir como Resolvido.',
+    };
+  }
+
+  return { resolved: true, reason: '' };
+}
+
+export interface AiEvalResponsePayload {
+  answeredScore?: number;
+  answeredPassed?: boolean;
+  answeredDetail?: string;
+  solvedScore?: number;
+  solvedPassed?: boolean;
+  solvedDetail?: string;
+  clarityScore?: number;
+  clarityPassed?: boolean;
+  clarityDetail?: string;
+  isEchoOrCopyDetected?: boolean;
+  feedback?: string;
+}
+
+/**
+ * Avalia o caso usando IA no servidor (quando disponível) para reconhecer
+ * respostas válidas com palavras diferentes e reprovar eco/repetição de pergunta,
+ * combinando com as métricas objetivas de tempo e protocolo.
+ */
+export async function evaluateSimulationCaseWithAI(
+  patient: PatientCase,
+  evaluatorName: string,
+  testerName: string,
+  customRules: RoteiroRule[] = []
+): Promise<SimulationCaseEval & { aiFeedback?: string }> {
+  const base = evaluateSimulationCase(patient, evaluatorName, testerName);
+  if (base.turnsCount === 0) return base;
+
+  const opMsgs = getCollaboratorOpMessages(patient.msgs);
+  const pacDemands = patient.msgs.filter(isPatientDemandMessage).map((m) => m.text);
+  const localEchoOnly = isOperatorEchoingOrQuestioningOnly(
+    opMsgs.map((m) => m.text).join('\n'),
+    pacDemands
+  );
+  const protocolErrors = detectProtocolErrors(patient, opMsgs);
+
+  try {
+    const customRulesText = customRules
+      .slice(0, 14)
+      .map((r) => `- ${r.gatilho}: ${r.resposta}`)
+      .join('\n');
+    const ctl = new AbortController();
+    const timer = window.setTimeout(() => ctl.abort(), 9000);
+    const res = await fetch('/api/ai/evaluate-case', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: ctl.signal,
+      body: JSON.stringify({
+        patient: {
+          nome: patient.nome,
+          dept: patient.dept,
+          scenarioDesc: patient.sc.desc,
+          status: patient.status,
+          isMed: patient.isMed,
+          manualScheduled: patient.manualScheduled,
+        },
+        messages: patient.msgs.map((m) => ({
+          from: m.from,
+          text: m.text,
+          label: m.label,
+          seeded: m.seeded,
+        })),
+        notes: patient.notas.map((n) => ({ tipo: n.tipo, text: n.text })),
+        atendStatus: patient.atend,
+        dept: patient.dept,
+        customRulesText,
+      }),
+    }).finally(() => window.clearTimeout(timer));
+
+    if (!res.ok) return base;
+    const ai = (await res.json()) as AiEvalResponsePayload;
+    if (typeof ai.answeredScore !== 'number') return base;
+
+    const isEcho = Boolean(ai.isEchoOrCopyDetected) || localEchoOnly;
+    const hasProtoErr = protocolErrors.length > 0;
+    const c3 = base.criteria.find((c) => c.key === 'tempo_resposta')!;
+
+    const qEarned = hasProtoErr
+      ? Math.min(12, Number(ai.answeredScore))
+      : isEcho
+        ? Math.min(8, Number(ai.answeredScore))
+        : Math.min(35, Math.max(0, Math.round(ai.answeredScore)));
+    const qPassed = !hasProtoErr && !isEcho && Boolean(ai.answeredPassed) && qEarned >= 25;
+    const qDetail = hasProtoErr
+      ? protocolErrors[0]
+      : isEcho
+        ? ai.answeredDetail ||
+          'Repetiu ou reformulou a pergunta do paciente sem apresentar resposta ou orientação efetiva.'
+        : ai.answeredDetail || base.criteria[0].detail;
+
+    const sRaw = Number(ai.solvedScore ?? base.criteria[1].earned);
+    const sEarned = !qPassed || isEcho ? Math.min(10, Math.max(0, sRaw)) : Math.min(30, Math.max(0, Math.round(sRaw)));
+    const sPassed = qPassed && !isEcho && Boolean(ai.solvedPassed) && sEarned >= 22;
+    const sDetail = isEcho
+      ? 'Caso não solucionado: a colaboradora apenas repetiu a pergunta sem esclarecer a dúvida.'
+      : ai.solvedDetail || base.criteria[1].detail;
+
+    const c4Earned = Math.min(15, Math.max(0, Math.round(Number(ai.clarityScore ?? base.criteria[3].earned))));
+    const c4Passed = Boolean(ai.clarityPassed) && c4Earned >= 12;
+    const c4Detail = ai.clarityDetail || base.criteria[3].detail;
+
+    const criteria: SimulationCriterionResult[] = [
+      {
+        key: 'perguntas_respondidas',
+        label: 'Respondeu o que foi perguntado',
+        earned: qEarned,
+        max: 35,
+        passed: qPassed,
+        detail: qDetail,
+      },
+      {
+        key: 'caso_solucionado',
+        label: 'Caso do paciente solucionado',
+        earned: sEarned,
+        max: 30,
+        passed: sPassed,
+        detail: sDetail,
+      },
+      c3,
+      {
+        key: 'linguagem_acolhimento',
+        label: 'Acolhimento e clareza sem jargão',
+        earned: c4Earned,
+        max: 15,
+        passed: c4Passed,
+        detail: c4Detail,
+      },
+    ];
+
+    const score = Math.max(
+      0,
+      Math.min(100, criteria.reduce((acc, item) => acc + item.earned, 0))
+    );
+    const approved = score >= 75 && qPassed && sPassed && !isEcho;
+
+    return {
+      ...base,
+      score,
+      approved,
+      criteria,
+      strengths: criteria.filter((c) => c.passed).map((c) => c.detail),
+      improvements: criteria.filter((c) => !c.passed).map((c) => c.detail),
+      aiFeedback: ai.feedback,
+    };
+  } catch {
+    return base;
+  }
 }
 
 export function computeSimPerformanceStats(

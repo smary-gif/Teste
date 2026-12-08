@@ -3313,6 +3313,8 @@ export default function App() {
         simRespondedCasesByPerson={simRespondedCasesByPerson}
         activeSimTesterName={activeSimTesterName}
         patients={patients}
+        aiConfigured={aiConfigured}
+        customRules={cfg.roteiroCustom}
         onEvaluateSimulation={(evalRes) => {
           handleSaveSimulationEval(evalRes);
           handleCaseEvaluated(evalRes.approved);

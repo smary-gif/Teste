@@ -257,6 +257,185 @@ export function isPatientClosingReply(
   return isPatientResolutionAck(replyText);
 }
 
+const ANTI_ECHO_STOPWORDS = new Set([
+  'para', 'como', 'pode', 'posso', 'consegue', 'consigo', 'qual', 'quais', 'onde',
+  'aqui', 'isso', 'essa', 'esse', 'esta', 'este', 'voce', 'voces', 'mais', 'muito',
+  'tudo', 'sobre', 'depois', 'antes', 'hoje', 'agora', 'ainda', 'tenho', 'minha',
+  'meu', 'seus', 'suas', 'dela', 'dele', 'porque', 'porquê', 'por', 'que', 'com',
+  'sem', 'dos', 'das', 'nos', 'nas', 'uma', 'uns', 'umas', 'pelo', 'pela', 'pelos',
+  'pelas', 'entao', 'assim', 'mesmo', 'mesma', 'preciso', 'quero', 'queria', 'gostaria',
+  'favor', 'caso', 'duvida', 'duvidas', 'atendimento', 'consulta', 'paciente',
+  'clinica', 'click', 'clickcannabis', 'olhar', 'verificar', 'ver', 'fazer', 'falar',
+]);
+
+const EXPLANATORY_CUE_REGEX =
+  /\b(nao|nunca|jamais|proibid|permitid|apenas|somente|obrigatori|prazo|tolerancia|regra|funciona|orient|encaminh|direcion|transfer|solicit|agend|reagend|remarc|confirm|emite|emitimos|emissao|duas notas|split|assinatura|validade|anamnese|rastre|comprov|identidade|rg|cnh|cpf|titular|individual|convidado|oleo|goma|soft|capsula|pos-venda|pos venda|equipe|suporte|sala oficial|plataforma|navegador|chrome|celular|computador|camera|microfone|instabilidade|atestado|analise|estorno|reembols|isenc|taxa|custo|cobranc|gratis|gratuit|pagamento|antecedencia|2 horas|2h|duas hora|5 min|cinco min|10 min|dez min|20 min|vinte min|3 dias|5 dias|6 meses|180 dias|3955|normalmente|separad|prontuario|relatado|finalidade|canabidiol)\b/i;
+
+const OPERATIONAL_FOLLOWUP_QUESTION_REGEX =
+  /\b(cpf|nome completo|e-mail|email|endereco|cep|melhor dia|melhor horario|qual horario|qual dia|qual data|para qual dia|para qual data|para qual horario|para quando|que dia|que horas|gostaria de reagendar|gostaria de agendar|prefere agendar|prefere reagendar|pode confirmar|consegue confirmar|esta tudo certo|print|comprovante|atestado|declaracao|foto|lote|protocolo|ja preencheu|ja tentou|consegue tentar|consegue acessar|pelo celular|aba anonima|outro navegador|qual erro|o que aparece|posso verificar|posso encaminhar|posso abrir|quer que eu encaminhe|ajudo em algo mais|posso ajudar em algo mais|te ajudo em algo mais|algo mais|mais alguma duvida|alguma outra duvida|ficou alguma duvida|ficou claro|ficou tudo claro|tudo esclarecido|consegui esclarecer|era so isso)\b/i;
+
+export function isClosingCheckInQuestion(text: string): boolean {
+  const n = norm(text).trim();
+  if (!n) return false;
+  return /\b(ajudo em algo mais|posso ajudar em algo mais|posso te ajudar com algo mais|te ajudo em algo mais|algo mais|mais alguma duvida|alguma outra duvida|ficou alguma duvida|tem mais alguma duvida|ficou claro|ficou tudo claro|tudo esclarecido|consegui esclarecer|era so isso|posso encerrar|podemos finalizar)\b/i.test(
+    n
+  );
+}
+
+const TRAILING_TAG_QUESTION_REGEX =
+  /(?:,\s*|\s+-\s+|\s+)(tudo bem|pode ser|combinado|certo|ok|beleza|fechou|entendeu|ficou claro|de acordo|tudo certo|por favor|por gentileza|pode confirmar)\s*\?+$/i;
+
+function stripBoilerplateText(rawNorm: string): string {
+  return rawNorm
+    .replace(
+      /\b(oi|ola|bom dia|boa tarde|boa noite|tudo bem|td bem|perfeito|certo|combinado|obrigad[oa]|por gentileza|por favor|pode ser|caso resolvido|atendimento concluido|qualquer duvida|qualquer coisa|estamos a disposicao|fico a disposicao|estou a disposicao|sempre a disposicao|a disposicao|disponha|por nada|de nada|tenha um[a]? (otim[oa]|bom|boa|excelente) (dia|tarde|noite|semana|consulta)|ate logo|ate mais|tchau)\b/gi,
+      ' '
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractStemTokens(textNorm: string, minLen = 4): string[] {
+  return textNorm
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= minLen && !ANTI_ECHO_STOPWORDS.has(w))
+    .map((w) => w.slice(0, 5));
+}
+
+function extractInformativeWords(textNorm: string): string[] {
+  return textNorm
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(
+      (w) =>
+        w.length > 0 &&
+        (/\d+/.test(w) ||
+          w === 'nao' ||
+          w === 'sim' ||
+          w === 'so' ||
+          w === 'nf' ||
+          w === 'dia' ||
+          w === 'cpf' ||
+          w === 'rg' ||
+          w === 'cnh' ||
+          (w.length >= 4 && !ANTI_ECHO_STOPWORDS.has(w)))
+    );
+}
+
+/**
+ * Detecta quando a colaboradora apenas repetiu, copiou, parafraseou a pergunta do paciente,
+ * devolveu apenas uma dúvida sem responder ou enviou só saudação/despedida vazia.
+ * Reconhece perguntas operacionais legítimas (dia/horário, CPF, print, celular/aba anônima),
+ * perguntas de fechamento ("Ajudo em algo mais?") e explicações válidas com cortesia ao final.
+ */
+export function isOperatorEchoingOrQuestioningOnly(
+  opText: string,
+  patientDemandTexts: string[]
+): boolean {
+  const rawTrimmed = String(opText || '').trim();
+  const rawNorm = norm(rawTrimmed);
+  if (!rawNorm) return true;
+
+  if (/(.)\1{4,}/.test(rawNorm)) return true;
+
+  if (isClosingCheckInQuestion(rawTrimmed)) {
+    return false;
+  }
+
+  const cleanedOp = stripBoilerplateText(rawNorm);
+  if (!cleanedOp || cleanedOp.replace(/[^a-z0-9]/g, '').length < 6) {
+    return true;
+  }
+
+  // Divide sentenças e remove perguntas de cortesia ao final (", tudo bem?", ", pode ser?")
+  // para não confundir explicações completas com perguntas vazias.
+  const rawSentences = rawTrimmed
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => (TRAILING_TAG_QUESTION_REGEX.test(s) ? s.replace(TRAILING_TAG_QUESTION_REGEX, '.').trim() : s));
+  const questionSentences = rawSentences.filter((s) => s.includes('?'));
+  const declarativeSentences = rawSentences.filter((s) => !s.includes('?'));
+  const cleanedDecl = stripBoilerplateText(norm(declarativeSentences.join(' ')));
+  const declInfoWords = extractInformativeWords(cleanedDecl);
+  const hasSubstantiveDecl =
+    declInfoWords.length >= 3 ||
+    (declInfoWords.length >= 1 && EXPLANATORY_CUE_REGEX.test(cleanedDecl));
+
+  const pacCleanList = patientDemandTexts
+    .map((t) => stripBoilerplateText(norm(t)))
+    .filter((t) => t.length >= 6);
+  const opAlpha = cleanedOp.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+
+  // Substring direta ou cópia idêntica da pergunta do paciente sem conteúdo explicativo novo
+  for (const pacClean of pacCleanList) {
+    const pacAlpha = pacClean.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!pacAlpha || !opAlpha) continue;
+
+    if (opAlpha === pacAlpha) return true;
+
+    if (pacAlpha.length >= 18 && opAlpha.includes(pacAlpha)) {
+      const remainder = opAlpha.replace(pacAlpha, ' ').trim();
+      if (extractInformativeWords(remainder).length < 3) {
+        return true;
+      }
+    }
+    if (opAlpha.length >= 18 && pacAlpha.includes(opAlpha)) {
+      return true;
+    }
+  }
+
+  const pacStemSet = new Set(pacCleanList.flatMap((t) => extractStemTokens(t)));
+  const opInfoWords = extractInformativeWords(cleanedOp);
+
+  const novelWords = opInfoWords.filter((w) => {
+    if (/^\d+$/.test(w) || w === 'nao' || w === 'sim' || w === 'nf') return true;
+    return !pacStemSet.has(w.slice(0, 5));
+  });
+  const sharedWords = opInfoWords.filter((w) => pacStemSet.has(w.slice(0, 5)));
+  const hasCue = EXPLANATORY_CUE_REGEX.test(cleanedOp);
+
+  // 1. Se enviou apenas pergunta(s) sem frase declarativa explicativa nem conteúdo novo suficiente
+  if (questionSentences.length > 0 && !hasSubstantiveDecl) {
+    if (OPERATIONAL_FOLLOWUP_QUESTION_REGEX.test(rawNorm)) {
+      return false;
+    }
+    if (novelWords.length >= 4 && hasCue) {
+      return false;
+    }
+    return true;
+  }
+
+  // 2. Compara o conteúdo informativo da resposta com as perguntas anteriores do paciente
+  if (pacCleanList.length === 0) {
+    return false;
+  }
+
+  const startsWithDirectPolar = /^(sim|nao|claro|infelizmente|pode|nao pode)\b/i.test(cleanedOp);
+
+  // Alta sobreposição com a pergunta do paciente + quase nenhuma palavra nova nem termo explicativo
+  if (sharedWords.length >= 2 && novelWords.length <= 1 && !hasCue && !startsWithDirectPolar) {
+    return true;
+  }
+  if (sharedWords.length >= 3 && novelWords.length <= 2 && !hasCue && !startsWithDirectPolar) {
+    return true;
+  }
+
+  // Reformulação do tipo "Sobre sua dúvida de [pergunta do paciente]" sem resposta real
+  if (
+    /^(sobre|quanto a|em relacao a|a respeito de|referente a|voce perguntou|voce quer saber|sua duvida)\b/i.test(
+      cleanedOp
+    ) &&
+    novelWords.length <= 2 &&
+    !hasCue
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 export function fillTemplate(template: string, p: PatientCase): string {
   return String(template || '')
     .replaceAll('{$first_name}', p.first)

@@ -20,6 +20,10 @@ import {
   deptKey,
   fillTemplate,
   getTodayMeta,
+  isClosingCheckInQuestion,
+  isOperatorClosingMessage,
+  isOperatorEchoingOrQuestioningOnly,
+  isPatientResolutionAck,
   norm,
   normalizeConsultationTipo,
   nowTime,
@@ -2055,6 +2059,79 @@ export function resolveScriptedReply(
     }
   }
 
+  // 2.2 Se o paciente já aceitou/agradeceu a explicação e a atendente fez fechamento ou perguntou "Ajudo em algo mais?"
+  const lastPacMsgObj = [...p.msgs].reverse().find((m) => m.from === 'pac');
+  const patientAlreadyResolved = Boolean(
+    lastPacMsgObj &&
+      (lastPacMsgObj.aiClosing === true ||
+        (isPatientResolutionAck(lastPacMsgObj.text) && !lastPacMsgObj.text.includes('?')))
+  );
+  const opAskedClosingCheckIn = isClosingCheckInQuestion(lastOperatorText);
+  const opSentFarewell = isOperatorClosingMessage(lastOperatorText, null);
+
+  if (patientAlreadyResolved && (opAskedClosingCheckIn || opSentFarewell || opNorm.length <= 65)) {
+    const naturalCloseReplies = [
+      'Não, por enquanto era só isso mesmo! Muito obrigado(a) pelo atendimento!',
+      'Tudo certo por aqui, não preciso de mais nada. Muito obrigado(a) e um ótimo dia!',
+      'Era só essa dúvida mesmo! Agradeço muito pela atenção!',
+    ];
+    const chosenClose =
+      naturalCloseReplies.find((c) => Boolean(pickFresh(c))) || naturalCloseReplies[0];
+    return {
+      text: chosenClose,
+      nextIdx: idxMap,
+      isLast: true,
+    };
+  }
+
+  if (!patientAlreadyResolved && opAskedClosingCheckIn) {
+    const priorOps = p.msgs.filter((m) => m.from === 'op' && !m.seeded);
+    const hasEarlierSubstantiveOp = priorOps.some(
+      (m) =>
+        m.text.trim() !== lastOperatorText.trim() &&
+        !isOperatorEchoingOrQuestioningOnly(m.text, [activeQuestionText])
+    );
+    if (hasEarlierSubstantiveOp) {
+      return {
+        text: 'Ficou tudo claro sim, não preciso de mais nada! Muito obrigado(a)!',
+        nextIdx: idxMap,
+        isLast: true,
+      };
+    }
+    return {
+      text: 'Na verdade ainda preciso esclarecer aquela dúvida que enviei acima — consegue me orientar sobre isso?',
+      nextIdx: idxMap,
+      isLast: false,
+    };
+  }
+
+  // 2.5 Anti-eco: se a colaboradora apenas repetiu, copiou ou reformulou a pergunta do paciente (ou enviou resposta vazia/vaga sem explicar)
+  const opLooksPureQuestionOrEcho =
+    !patientAlreadyResolved &&
+    !opConfirmedAppointment &&
+    !opSentSchedulingLink &&
+    lastOperatorText.trim().length > 0 &&
+    isOperatorEchoingOrQuestioningOnly(lastOperatorText, [activeQuestionText]);
+  if (opLooksPureQuestionOrEcho) {
+    const echoReplies = p.isMed
+      ? [
+          'Isso ainda não respondeu o que eu perguntei acima — qual é o procedimento correto?',
+          'Você só repetiu a minha dúvida, mas ainda não me passou a orientação de como proceder. Pode me explicar certinho?',
+        ]
+      : [
+          'Desculpa, isso ainda não esclareceu a dúvida que enviei acima. Pode me orientar como devo proceder?',
+          'Ainda fiquei sem resposta objetiva sobre o que perguntei acima — consegue me explicar por aqui?',
+          'Você apenas repetiu a minha pergunta, mas ainda não me respondeu — como funciona certinho para o meu caso?',
+        ];
+    const chosenEcho =
+      echoReplies.find((c) => Boolean(pickFresh(c))) || echoReplies[echoReplies.length - 1];
+    return {
+      text: chosenEcho,
+      nextIdx: idxMap,
+      isLast: false,
+    };
+  }
+
   // 3. Motor contextual completo (valida erros da atendente e responde de forma natural sem palestrar regras)
   const contextualChecks: Array<{ match: () => boolean; reply: string; isClosing?: boolean }> = [
     // Paciente recebeu o link de agendamento, mas consulta AINDA NÃO foi confirmada/agendada
@@ -2405,22 +2482,37 @@ export function resolveScriptedReply(
       reply:
         'Perfeito! Obrigado por encaminhar meu exame para o médico avaliar, fico no aguardo!',
     },
-    // Dúvidas gerais: Laudo, Importação, Orçamento/Posologia, Anamnese, Acesso
+    // Dúvidas gerais: Laudo / Prontuário, Importação, Orçamento/Posologia, Anamnese, Acesso
     {
       match: () =>
         !p.isMed &&
         (isCaseLaudo || opNorm.includes('laudo') || opNorm.includes('relatorio') || opNorm.includes('prontuario')) &&
-        (opNorm.includes('laudo') || opNorm.includes('relatorio') || opNorm.includes('prontuario') || opNorm.includes('5 dias')),
+        (opNorm.includes('5 dia') ||
+          opNorm.includes('dias uteis') ||
+          opNorm.includes('prazo') ||
+          opNorm.includes('assin') ||
+          opNorm.includes('comprovar') ||
+          opNorm.includes('relatado') ||
+          opNorm.includes('finalidade')),
       reply:
-        'Perfeito, ficou bem claro! Muito obrigado pela explicação sobre o laudo!',
+        'Perfeito, ficou bem claro! Pode solicitar o envio do prontuário médico então, por favor. Muito obrigado!',
       isClosing: true,
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        (isCaseLaudo || opNorm.includes('laudo') || opNorm.includes('relatorio') || opNorm.includes('prontuario')) &&
+        (opNorm.includes('solicit') || opNorm.includes('encaminh') || opNorm.includes('prontuario')),
+      reply:
+        'Entendi! Pode abrir a solicitação do prontuário médico para mim sim — e qual é o prazo médio para ficar pronto?',
+      isClosing: false,
     },
     {
       match: () =>
         !p.isMed &&
         isCaseImportacao &&
         !(lastPacNorm.includes('documento') || lastPacNorm.includes('rastre')) &&
-        (opNorm.includes('anvisa') || opNorm.includes('importa') || opNorm.includes('autoriz')) &&
+        (opNorm.includes('anvisa') || opNorm.includes('importa') || opNorm.includes('autoriz') || opNorm.includes('click cuida') || opNorm.includes('equipe')) &&
         (opNorm.includes('prazo') ||
           opNorm.includes('dia') ||
           opNorm.includes('semana') ||
@@ -2435,13 +2527,13 @@ export function resolveScriptedReply(
         !p.isMed &&
         (isCaseImportacao || isCaseProcesso) &&
         (lastPacNorm.includes('documento') || lastPacNorm.includes('rastre')) &&
-        (opNorm.includes('document') ||
-          opNorm.includes('rg') ||
+        (opNorm.includes('rg') ||
           opNorm.includes('cnh') ||
           opNorm.includes('identidade') ||
           opNorm.includes('comprovante') ||
           opNorm.includes('residencia') ||
-          opNorm.includes('receita')) &&
+          opNorm.includes('receita assinada') ||
+          opNorm.includes('documento com foto')) &&
         (opNorm.includes('rastre') ||
           opNorm.includes('codigo') ||
           opNorm.includes('acompanh') ||
@@ -2462,11 +2554,16 @@ export function resolveScriptedReply(
           opNorm.includes('receita e orcamento') ||
           opNorm.includes('posologia') ||
           opNorm.includes('gotas')) &&
-        (opNorm.includes('orcamento') ||
-          opNorm.includes('posologia') ||
-          opNorm.includes('nao podemos indicar') ||
+        (opNorm.includes('nao podemos indicar') ||
+          opNorm.includes('nao indic') ||
           opNorm.includes('equipe') ||
-          opNorm.includes('encaminh')),
+          opNorm.includes('encaminh') ||
+          opNorm.includes('direcion') ||
+          opNorm.includes('breno') ||
+          opNorm.includes('pos-venda') ||
+          opNorm.includes('pos venda') ||
+          opNorm.includes('apos a consulta') ||
+          opNorm.includes('separad')),
       reply:
         'Ah, entendi! Muito obrigado por explicar e encaminhar meu atendimento para a equipe certa!',
       isClosing: true,
@@ -2476,7 +2573,7 @@ export function resolveScriptedReply(
         !p.isMed &&
         (isCaseAnamnese || isCaseProcesso || opNorm.includes('app.clickcannabis.com/anamnese')) &&
         opNorm.includes('anamnese') &&
-        (opNorm.includes('preencher') || opNorm.includes('link') || opNorm.includes('obrigatoria') || opNorm.includes('historico')),
+        (opNorm.includes('preencher') || opNorm.includes('link') || opNorm.includes('obrigatoria') || opNorm.includes('historico') || opNorm.includes('portal')),
       reply:
         'Perfeito, já localizei aqui e vou preencher tudo certinho antes da consulta. Muito obrigado!',
       isClosing: true,
@@ -2484,17 +2581,24 @@ export function resolveScriptedReply(
     {
       match: () =>
         !p.isMed &&
-        ((opNorm.includes('10 min') && opNorm.includes('link')) || opNorm.includes('como acessar') || opNorm.includes('celular ou computador')),
+        ((opNorm.includes('10 min') && opNorm.includes('link')) ||
+          (opNorm.includes('link') && (opNorm.includes('celular') || opNorm.includes('computador') || opNorm.includes('navegador') || opNorm.includes('sala oficial')))),
       reply:
         'Tudo certo! Vou entrar pelo link certinho quando enviarem e liberar câmera e microfone. Obrigado!',
       isClosing: true,
     },
-    // Flores in natura vs óleos/gomas (somente quando o assunto for flores/produto!)
+    // Flores in natura vs óleos/gomas (exige negar flores in natura ou citar alternativas reais)
     {
       match: () =>
         !p.isMed &&
         (isCaseFlores || isCaseProcesso || opNorm.includes('flores') || opNorm.includes('in natura')) &&
-        (opNorm.includes('flores') || opNorm.includes('in natura') || opNorm.includes('oleos') || opNorm.includes('gomas')),
+        (opNorm.includes('nao prescrev') ||
+          opNorm.includes('nao trabalhamos') ||
+          opNorm.includes('nao fornec') ||
+          opNorm.includes('oleo') ||
+          opNorm.includes('goma') ||
+          opNorm.includes('soft') ||
+          opNorm.includes('capsula')),
       reply:
         'Ah, certo! Obrigado por esclarecer quais produtos vocês trabalham. E como sigo agora?',
     },
@@ -2512,14 +2616,47 @@ export function resolveScriptedReply(
           opNorm.includes('dados cadastrais')),
       reply: `Claro! Meu nome completo é ${p.nome}, CPF 000.111.222-33 e e-mail ${p.email}. Endereço fictício: Av. Paulista 1000, CEP 01310-100.`,
     },
-    // Reagendamento 2h (antes das 2h vs depois = falta)
+    // Atendente pergunta qual dia/horário/data para reagendar ou agendar (responde com naturalidade em vez de travar)
+    {
+      match: () =>
+        !p.isMed &&
+        (p.key === 'reagendamento' || caseNorm.includes('remarcar') || caseNorm.includes('reagend')) &&
+        /(qual dia|qual data|qual horario|melhor dia|melhor horario|para quando|que dia|que horas|gostaria de (re)?agendar|prefere)/.test(
+          opNorm
+        ),
+      reply:
+        /(falta|2h|2 hora|duas hora|antecedenc|taxa|cobranc|novo pagamento|custo|devido|isenc|pos-venda|pos venda|sem custo|gratis|gratuit)/.test(
+          opNorm
+        )
+          ? 'Entendi! Pode verificar para amanhã às 10:00, por favor?'
+          : 'Gostaria de remarcar para amanhã às 10:00, se tiver disponível! Mas só confirmando: não vou precisar pagar de novo por causa do horário, né?',
+    },
+    {
+      match: () =>
+        !p.isMed &&
+        p.key === 'agendamento' &&
+        /(qual dia|qual data|qual horario|melhor dia|melhor horario|para quando|que dia|que horas|gostaria de agendar|prefere)/.test(
+          opNorm
+        ),
+      reply: `Prefiro para hoje às 15:00 ou amanhã de manhã se tiver! Meu nome completo é ${p.nome}, CPF 000.111.222-33 e e-mail ${p.email}.`,
+    },
+    // Reagendamento 2h (antes das 2h vs depois = falta / taxa / cobrança com sinônimos naturais)
     {
       match: () =>
         !p.isMed &&
         p.key === 'reagendamento' &&
-        (opNorm.includes('falta') || opNorm.includes('depois') || opNorm.includes('menos de 2')),
+        (opNorm.includes('falta') ||
+          opNorm.includes('depois') ||
+          opNorm.includes('menos de 2') ||
+          opNorm.includes('2h') ||
+          opNorm.includes('duas hora') ||
+          opNorm.includes('novo pagamento') ||
+          opNorm.includes('pagar de novo') ||
+          opNorm.includes('cobranc') ||
+          opNorm.includes('taxa') ||
+          opNorm.includes('nao e possivel')),
       reply:
-        'Ah, entendi! Pode me enviar as orientações ou link para eu regularizar e remarcar?',
+        'Ah, entendi como funciona a regra das 2 horas! Pode me enviar as orientações ou o link para eu regularizar e remarcar?',
     },
     {
       match: () =>
@@ -2527,22 +2664,21 @@ export function resolveScriptedReply(
         !isCasePediatrico &&
         (opNorm.includes('/importante') ||
           (opNorm.includes('tolerancia') && opNorm.includes('5')) ||
-          (opNorm.includes('2 horas') && opNorm.includes('reagend')) ||
+          ((opNorm.includes('2 hora') || opNorm.includes('2h') || opNorm.includes('duas hora')) &&
+            (opNorm.includes('reagend') || opNorm.includes('remarc') || opNorm.includes('antecedenc'))) ||
           opNorm.includes('antes das 2')),
       reply:
         p.critico || p.origem === 'Reclame Aqui'
           ? 'Tudo bem, entendi os prazos! Vocês conseguem confirmar se ficou tudo alinhado no meu atendimento?'
           : 'Combinado, tudo entendido! Muito obrigado pela orientação.',
     },
-    // Câmera / Microfone / Acesso à sala
+    // Câmera / Microfone / Acesso à sala (exige orientar permissão/aba anônima/celular)
     {
       match: () =>
         !p.isMed &&
         (opNorm.includes('/acesso') ||
-          opNorm.includes('camera') ||
-          opNorm.includes('microfone') ||
-          opNorm.includes('aba anonima') ||
-          opNorm.includes('permiss')),
+          ((opNorm.includes('camera') || opNorm.includes('microfone')) &&
+            (opNorm.includes('permiss') || opNorm.includes('autoriz') || opNorm.includes('aba anonima') || opNorm.includes('chrome') || opNorm.includes('celular')))),
       reply: 'Vou verificar as permissões de câmera e microfone aqui ou tentar pelo celular no link oficial!',
     },
     // Médico atrasado / Aguardando na sala
@@ -2580,17 +2716,19 @@ export function resolveScriptedReply(
           opNorm.includes('data futura')),
       reply: 'Ah, certo! Podem solicitar essa liberação para a data que eu preciso então, por favor?',
     },
-    // Solicitações específicas: Associação COA, Negativa, Validade > 1 mês
+    // Solicitações específicas: Associação COA, Negativa, Validade > 1 mês (exige explicação real, não só eco)
     {
       match: () =>
         !p.isMed &&
         (isCaseAssociacao || isCaseNegativa || isCaseValidade) &&
-        (opNorm.includes('negativa') ||
-          opNorm.includes('coa') ||
+        (opNorm.includes('6 mes') ||
+          opNorm.includes('180') ||
+          opNorm.includes('dentro da validade') ||
+          opNorm.includes('ainda vale') ||
+          opNorm.includes('nova consulta') ||
           opNorm.includes('catalogo') ||
-          opNorm.includes('validade') ||
-          opNorm.includes('retorno') ||
-          opNorm.includes('nova consulta')),
+          opNorm.includes('solicitac') ||
+          opNorm.includes('encaminh')),
       reply: 'Certo, ficou claro como devo seguir! Muito obrigado por esclarecer.',
       isClosing: true,
     },
@@ -2753,7 +2891,7 @@ export function resolveScriptedReply(
       ),
       checkTopic(
         /(laudo|prontuario|relatorio|pericia)/.test(lastPacNorm),
-        /(laudo|prontuario|relatorio|medico|5 dia|assin|solicitac|suporte|equipe|prazo)/.test(
+        /(laudo|prontuario|relatorio|medico|5 dia|assin|solicit|encaminh|suporte|equipe|prazo|comprovar|relatado|finalidade|nao emitimos)/.test(
           opNorm
         ),
         `${prefixSched}vocês emitem laudo médico/prontuário com assinatura digital e qual é o prazo para entrega?`,
@@ -2793,7 +2931,7 @@ export function resolveScriptedReply(
         !p.isMed && /(reagend|remarc|tolerancia|atrasar|2h|2 horas|falta|reclame aqui|estorno|reembolso|devolver|frasco errado|lacre)/.test(
           lastPacNorm
         ),
-        /(reagend|remarc|2 hora|antes|falta|devido|5 min|tolerancia|pos-venda|pos venda|gabriela|bianca|suporte|atestado|analise|isenc|prioridade|protocolo|historico|estorn|troca|foto|equipe|encaminh|desculp|compens|pix|medico|agenda)/.test(
+        /(reagend|remarc|2 hora|2h|duas hora|antes|antecedenc|prazo|falta|devido|5 min|cinco min|tolerancia|pos-venda|pos venda|gabriela|bianca|suporte|atestado|analise|isenc|taxa|custo|cobranc|gratis|gratuit|sem custo|pagar|pagamento|prioridade|protocolo|historico|estorn|troca|foto|equipe|encaminh|desculp|compens|pix|medico|agenda|qual dia|qual data|qual horario|melhor horario|para quando)/.test(
           opNorm
         ),
         `${prefixSched}como funciona a regra para o meu caso e quais são os próximos passos para resolver?`,
@@ -2803,7 +2941,7 @@ export function resolveScriptedReply(
         !p.isMed && /(agend|horario|vaga|sexta|semana que vem|retorno|fuso|lisboa|pix|duplic|cartao|filho de 7 anos)/.test(
           lastPacNorm
         ),
-        /(agend|reagend|horari|data|vaga|disponiv|confirmad|cpf|nome|email|e-mail|medico|pediatr|lideranca|liberac|fuso|brasilia|pix|compens|comprovante|duplic|estorn|equipe|encaminh)/.test(
+        /(agend|reagend|remarc|horari|data|dia|vaga|disponiv|confirm|cpf|nome|email|e-mail|medico|pediatr|lideranca|liberac|fuso|brasilia|pix|compens|comprovante|duplic|estorn|equipe|encaminh|qual dia|qual horario|melhor horario)/.test(
           opNorm
         ),
         'Ainda fiquei sem retorno sobre o horário disponível e os dados necessários para confirmar meu agendamento — consegue verificar?',
@@ -2820,26 +2958,15 @@ export function resolveScriptedReply(
       };
     }
 
-    // Checagem genérica por palavras-chave da pergunta do paciente/médico
-    const stopWords = new Set([
-      'para', 'como', 'pode', 'qual', 'quais', 'onde', 'aqui', 'isso', 'voce', 'voces',
-      'mais', 'muito', 'tudo', 'sobre', 'depois', 'hoje', 'agora', 'ainda', 'tenho',
-      'minha', 'meu', 'essa', 'esse', 'esta', 'este', 'consulta', 'preciso', 'quero',
-      'fazer', 'consigo', 'gostaria', 'entender', 'depoimento', 'quando', 'quanto',
-    ]);
-    const qTokens = lastPacNorm
-      .replace(/[^a-z0-9\s]/g, ' ')
-      .split(/\s+/)
-      .filter((w) => w.length >= 4 && !stopWords.has(w));
-    const hasTopicOverlap = qTokens.some((tok) => opNorm.includes(tok.slice(0, 5)));
+    // Checagem contextual: exige ação/orientação operacional efetiva (apenas repetir palavras da pergunta não resolve)
     const hasOperationalAction =
-      /(prazo|dias|horas|minutos|link|equipe|encaminh|solicitac|suporte|receita|medico|cadastro|cpf|anvisa|rastre|pagamento|estorn|troca|reagend|tolerancia|5 min|2 hora|3955|brenda|michele|lya|fanie|bianca|marcelo|breno)/.test(
+      /(prazo|dias|dia|horas|hora|2h|minutos|minuto|horario|data|link|equipe|encaminh|direcion|transfer|solicitac|suporte|receita|assinad|cadastro|cpf|anvisa|rastre|pagament|pagar|taxa|custo|cobranc|gratis|gratuit|sem custo|isenc|estorn|troca|reagend|remarc|agend|confirm|tolerancia|5 min|2 hora|duas hora|antecedenc|falta|devido|6 mes|180|3955|brenda|michele|lya|fanie|bianca|marcelo|breno|nao podemos|nao e possivel|nao trabalhamos|nao prescrev|obrigatori|funciona|orient|verific|conferi|checar|celular|computador|navegador|permiss|emit|nota|qual dia|qual horario|melhor dia|melhor horario)/.test(
         opNorm
       );
 
     if (
       (opWasScheduling && !/(agend|remarc|reagend|horari|retorno|marcar|vaga)/.test(lastPacNorm)) ||
-      (!hasTopicOverlap && !hasOperationalAction)
+      !hasOperationalAction
     ) {
       const generic1 = `${prefixSched}consegue me responder especificamente sobre essa dúvida acima?`;
       const generic2 = 'Ainda não ficou respondido o que perguntei acima — pode me orientar certinho sobre isso?';

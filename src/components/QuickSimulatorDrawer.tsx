@@ -13,7 +13,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { resolveScriptedReply, TRAIN_DEPTS } from '../data/defaults';
+import { PHASE_TXT, resolveScriptedReply, TRAIN_DEPTS } from '../data/defaults';
 import type {
   PatientCase,
   PortalConfig,
@@ -23,8 +23,10 @@ import type {
 import { buildScheduledPatientChatMessage } from '../utils/crmPipeline';
 import {
   evaluateSimulationCase,
+  evaluateSimulationCaseWithAI,
   formatResponseTime,
   getCollaboratorOpMessages,
+  hasSubstantiveResolutionForCase,
 } from '../utils/evaluation';
 import {
   cmdIs,
@@ -34,6 +36,7 @@ import {
   initials,
   isConversationClosed,
   isOperatorClosingMessage,
+  isOperatorEchoingOrQuestioningOnly,
   isPatientResolutionAck,
   normCmd,
   nowTime,
@@ -86,6 +89,7 @@ export function QuickSimulatorDrawer({
   cfg,
   patients,
   setPatients,
+  aiConfigured = false,
   isAdmin = false,
   reciclagemUnlocked = false,
   activeCollaborator,
@@ -107,9 +111,11 @@ export function QuickSimulatorDrawer({
   const [suggIdx, setSuggIdx] = useState(0);
   const [noteText, setNoteText] = useState('');
   const [evalFeedback, setEvalFeedback] = useState<string | null>(null);
+  const [gradingLoading, setGradingLoading] = useState(false);
   const [negOpen, setNegOpen] = useState(false);
 
   const msgsEndRef = useRef<HTMLDivElement>(null);
+  const abortMapRef = useRef<Record<string, AbortController>>({});
   const seqRef = useRef(9000);
   const nextMsgId = () => `qsim_${Date.now()}_${seqRef.current++}`;
 
@@ -189,11 +195,26 @@ export function QuickSimulatorDrawer({
     if (!typingList.length) return;
     const t = window.setTimeout(() => {
       setPatients((prev) =>
-        prev.map((p) => (p.typing ? { ...p, typing: false } : p))
+        prev.map((p) => {
+          if (!p.typing) return p;
+          delete abortMapRef.current[p.id];
+          return { ...p, typing: false };
+        })
       );
-    }, 3500);
+    }, 12000);
     return () => window.clearTimeout(t);
   }, [patients, setPatients]);
+
+  useEffect(() => {
+    if (!open) {
+      Object.values(abortMapRef.current).forEach((ctl) => ctl.abort());
+      abortMapRef.current = {};
+    }
+    return () => {
+      Object.values(abortMapRef.current).forEach((ctl) => ctl.abort());
+      abortMapRef.current = {};
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -216,23 +237,60 @@ export function QuickSimulatorDrawer({
     if (dept === 'solicitacoes') onSignalPractice('d3_0');
   };
 
+  const getTrailingOpText = (msgs: PatientCase['msgs']): string => {
+    const trailing: string[] = [];
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i].from === 'pac') break;
+      if (msgs[i].from === 'op' && msgs[i].text.trim()) {
+        trailing.unshift(msgs[i].text.trim());
+      }
+    }
+    return trailing.join('\n');
+  };
+
   const getScriptedReply = (
     p: PatientCase
   ): { text: string; nextIdx: Record<string, number>; isLast: boolean } => {
-    const lastOp = [...p.msgs].reverse().find((m) => m.from === 'op')?.text || '';
-    return resolveScriptedReply(p, lastOp, cfg.roteiroCustom || []);
+    const trailingOp = getTrailingOpText(p.msgs);
+    return resolveScriptedReply(p, trailingOp, cfg.roteiroCustom || []);
   };
 
   const deliverScriptedPatientReply = (
     targetCase: PatientCase,
+    ctl: AbortController,
     delayMs = 600,
     fallbackToast?: string
   ) => {
-    window.setTimeout(() => {
+    const timerId = window.setTimeout(() => {
+      if (abortMapRef.current[targetCase.id] === ctl) {
+        delete abortMapRef.current[targetCase.id];
+      }
+      if (ctl.signal.aborted) {
+        updatePatient(targetCase.id, (p) => (p.typing ? { ...p, typing: false } : p));
+        return;
+      }
       try {
+        const trailingOp = getTrailingOpText(targetCase.msgs);
+        const pacMsgsOnly = targetCase.msgs.filter((m) => m.from === 'pac');
+        const lastPacMsgBeforeOp = pacMsgsOnly[pacMsgsOnly.length - 1];
+        const patientAlreadyAccepted = Boolean(
+          lastPacMsgBeforeOp &&
+            (lastPacMsgBeforeOp.aiClosing === true ||
+              (isPatientResolutionAck(lastPacMsgBeforeOp.text) &&
+                !lastPacMsgBeforeOp.text.includes('?')))
+        );
+        const activeDemandTexts = lastPacMsgBeforeOp ? [lastPacMsgBeforeOp.text] : [];
+        const isLocalEcho =
+          !patientAlreadyAccepted &&
+          trailingOp.trim().length > 0 &&
+          isOperatorEchoingOrQuestioningOnly(trailingOp, activeDemandTexts);
         const scripted = getScriptedReply(targetCase);
         updatePatient(targetCase.id, (p) => {
           if (isConversationClosed(p.atend)) return { ...p, typing: false };
+          const alreadyRepliedAfterSnapshot =
+            p.msgs.length > targetCase.msgs.length &&
+            p.msgs.slice(targetCase.msgs.length).some((m) => m.from === 'pac');
+          if (alreadyRepliedAfterSnapshot) return { ...p, typing: false };
           return {
             ...p,
             typing: false,
@@ -245,6 +303,13 @@ export function QuickSimulatorDrawer({
                 text: scripted.text,
                 t: nowTime(),
                 ts: Date.now(),
+                aiAnswered:
+                  patientAlreadyAccepted || scripted.isLast
+                    ? true
+                    : isLocalEcho
+                      ? false
+                      : undefined,
+                aiClosing: isLocalEcho ? false : scripted.isLast,
               },
             ],
           };
@@ -256,6 +321,17 @@ export function QuickSimulatorDrawer({
         updatePatient(targetCase.id, (p) => (p.typing ? { ...p, typing: false } : p));
       }
     }, delayMs);
+
+    ctl.signal.addEventListener(
+      'abort',
+      () => {
+        window.clearTimeout(timerId);
+        if (abortMapRef.current[targetCase.id] === ctl) {
+          delete abortMapRef.current[targetCase.id];
+        }
+      },
+      { once: true }
+    );
   };
 
   const triggerPatientReply = async (targetCase: PatientCase) => {
@@ -272,8 +348,129 @@ export function QuickSimulatorDrawer({
       return;
     }
 
+    abortMapRef.current[targetCase.id]?.abort();
+    const ctl = new AbortController();
+    abortMapRef.current[targetCase.id] = ctl;
+
     updatePatient(targetCase.id, (p) => ({ ...p, typing: true }));
-    deliverScriptedPatientReply(targetCase, 600);
+
+    if (!aiConfigured) {
+      deliverScriptedPatientReply(targetCase, ctl, 600);
+      return;
+    }
+
+    const trailingOp = getTrailingOpText(targetCase.msgs);
+    const pacMsgsOnly = targetCase.msgs.filter((m) => m.from === 'pac');
+    const lastPacMsgBeforeOp = pacMsgsOnly[pacMsgsOnly.length - 1];
+    const patientAlreadyAccepted = Boolean(
+      lastPacMsgBeforeOp &&
+        (lastPacMsgBeforeOp.aiClosing === true ||
+          (isPatientResolutionAck(lastPacMsgBeforeOp.text) &&
+            !lastPacMsgBeforeOp.text.includes('?')))
+    );
+    const activeDemandTexts = lastPacMsgBeforeOp ? [lastPacMsgBeforeOp.text] : [];
+    const isLocalEcho =
+      !patientAlreadyAccepted &&
+      trailingOp.trim().length > 0 &&
+      isOperatorEchoingOrQuestioningOnly(trailingOp, activeDemandTexts);
+
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      ctl.abort();
+    }, 8500);
+    try {
+      const customRulesText = (cfg.roteiroCustom || [])
+        .slice(0, 12)
+        .map((r) => `- ${r.gatilho}: ${r.resposta}`)
+        .join('\n');
+      const res = await fetch('/api/ai/patient-reply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: ctl.signal,
+        body: JSON.stringify({
+          patient: {
+            nome: targetCase.nome,
+            isMed: targetCase.isMed,
+            key: targetCase.key,
+            dept: targetCase.dept,
+            data: targetCase.data,
+            hora: targetCase.hora,
+            medico: targetCase.medico,
+            scenarioDesc: targetCase.sc.desc,
+            origem: targetCase.origem,
+            nivel: targetCase.nivel,
+            atend: targetCase.atend,
+            status: targetCase.status,
+          },
+          history: targetCase.msgs.map((m) => ({ from: m.from, text: m.text })),
+          phaseText: targetCase.key === 'confirmacao' ? PHASE_TXT[targetCase.fase] : undefined,
+          customRulesText,
+        }),
+      });
+      window.clearTimeout(timeoutId);
+
+      if (ctl.signal.aborted && !timedOut) {
+        return;
+      }
+
+      if (!res.ok) {
+        deliverScriptedPatientReply(targetCase, ctl, 0);
+        return;
+      }
+
+      const data = (await res.json()) as {
+        reply?: string;
+        answeredDemand?: boolean;
+        isEchoOrQuestionOnly?: boolean;
+        isClosing?: boolean;
+      };
+
+      const isEcho = Boolean(data.isEchoOrQuestionOnly) || isLocalEcho;
+      const answeredDemand = isEcho ? false : Boolean(data.answeredDemand);
+      const isClosing = answeredDemand && !isEcho && Boolean(data.isClosing);
+      let finalReply = String(data.reply || '').trim();
+
+      if (!finalReply || (isEcho && isPatientResolutionAck(finalReply))) {
+        finalReply = getScriptedReply(targetCase).text;
+      }
+
+      if (abortMapRef.current[targetCase.id] === ctl) {
+        delete abortMapRef.current[targetCase.id];
+      }
+
+      updatePatient(targetCase.id, (p) => {
+        if (isConversationClosed(p.atend)) return { ...p, typing: false };
+        const alreadyRepliedAfterSnapshot =
+          p.msgs.length > targetCase.msgs.length &&
+          p.msgs.slice(targetCase.msgs.length).some((m) => m.from === 'pac');
+        if (alreadyRepliedAfterSnapshot) return { ...p, typing: false };
+        return {
+          ...p,
+          typing: false,
+          msgs: [
+            ...p.msgs,
+            {
+              id: nextMsgId(),
+              from: 'pac' as const,
+              text: finalReply,
+              t: nowTime(),
+              ts: Date.now(),
+              aiAnswered: answeredDemand,
+              aiClosing: isClosing,
+            },
+          ],
+        };
+      });
+    } catch {
+      window.clearTimeout(timeoutId);
+      if (ctl.signal.aborted && !timedOut) {
+        return;
+      }
+      const freshCtl = new AbortController();
+      abortMapRef.current[targetCase.id] = freshCtl;
+      deliverScriptedPatientReply(targetCase, freshCtl, 0);
+    }
   };
 
   const handleSend = () => {
@@ -287,16 +484,18 @@ export function QuickSimulatorDrawer({
     const lastPacMsg = [...selected.msgs].reverse().find((m) => m.from === 'pac');
     const scriptedDone =
       (selected.scriptIdx?.r ?? -1) >= Math.max(0, (selected.sc.replies?.length || 1) - 1);
-    const pacAccepted = lastPacMsg ? isPatientResolutionAck(lastPacMsg.text) : false;
+    const pacAccepted = lastPacMsg
+      ? (lastPacMsg.aiAnswered === true && Boolean(lastPacMsg.aiClosing)) ||
+        (lastPacMsg.aiAnswered !== false && isPatientResolutionAck(lastPacMsg.text))
+      : false;
     const conversationFinished =
       cmd === '/faltou' ||
       Boolean(selected.sc.silent && selected.opCount >= selected.sc.silent) ||
       (selected.opCount >= 1 &&
         Boolean(
           lastPacMsg &&
-            (pacAccepted || (scriptedDone && !lastPacMsg.text.includes('?')))
+            (pacAccepted || (scriptedDone && !lastPacMsg.text.includes('?') && lastPacMsg.aiAnswered !== false))
         ));
-    const immediateClose = cmd === '/faltou' || (opClosed && conversationFinished);
 
     const newMsg = {
       id: nextMsgId(),
@@ -307,16 +506,22 @@ export function QuickSimulatorDrawer({
       ts: Date.now(),
     };
 
-    const nextCase: PatientCase = {
+    const candidateCase: PatientCase = {
       ...selected,
       opCount: selected.opCount + 1,
+      msgs: [...selected.msgs, newMsg],
+    };
+    const resCheck = hasSubstantiveResolutionForCase(candidateCase, cmd);
+    const immediateClose = cmd === '/faltou' || (opClosed && conversationFinished && resCheck.resolved);
+
+    const nextCase: PatientCase = {
+      ...candidateCase,
       typing: immediateClose ? false : selected.typing,
       status: cmd === '/confirmacao' ? 'Confirmada' : selected.status,
       atend: immediateClose ? 'Resolvido' : selected.atend,
       msgs: immediateClose
         ? [
-            ...selected.msgs,
-            newMsg,
+            ...candidateCase.msgs,
             {
               id: nextMsgId(),
               from: 'evt',
@@ -325,9 +530,12 @@ export function QuickSimulatorDrawer({
               ts: Date.now(),
             },
           ]
-        : [...selected.msgs, newMsg],
+        : candidateCase.msgs,
     };
 
+    if (immediateClose) {
+      abortMapRef.current[selected.id]?.abort();
+    }
     updatePatient(selected.id, () => nextCase);
     setComposer('');
 
@@ -376,6 +584,12 @@ export function QuickSimulatorDrawer({
       );
       return;
     }
+    const resCheck = hasSubstantiveResolutionForCase(selected);
+    if (!resCheck.resolved) {
+      onToast(resCheck.reason);
+      return;
+    }
+    abortMapRef.current[selected.id]?.abort();
     updatePatient(selected.id, (p) => ({
       ...p,
       typing: false,
@@ -622,28 +836,40 @@ export function QuickSimulatorDrawer({
     onToast('Nota adicionada no atendimento.');
   };
 
-  const handleRaiseGrade = () => {
-    if (!selected || !isAdmin) return;
+  const handleRaiseGrade = async () => {
+    if (!selected || !isAdmin || gradingLoading) return;
     const hasReply = getCollaboratorOpMessages(selected.msgs).length > 0;
     if (!hasReply) {
       onToast('Responda ao atendimento antes de levantar a nota (avaliamos somente os chats respondidos).');
       return;
     }
-    const res = evaluateSimulationCase(
-      selected,
-      evaluatorName || activeCollaborator,
-      activeCollaborator
-    );
-    const speedLabel = formatResponseTime(res.avgResponseSec);
-    const finalLabel = formatResponseTime(res.resolutionTimeSec);
-    const summaryLines = [
-      `Nota: ${res.score}/100 (${res.approved ? 'Aprovado no caso' : 'Precisa ajustar'}) · Resp. média: ${speedLabel} · Finalização: ${finalLabel}`,
-      ...res.criteria.map((c) => `• ${c.label}: ${c.earned}/${c.max} — ${c.detail}`),
-    ];
-    setEvalFeedback(summaryLines.join('\n'));
-    onEvaluateSimulation?.(res);
-    onCaseEvaluated(res.approved);
-    onToast(`Nota levantada: ${res.score}/100 (${activeCollaborator}).`);
+    setGradingLoading(true);
+    try {
+      const res = aiConfigured
+        ? await evaluateSimulationCaseWithAI(
+            selected,
+            evaluatorName || activeCollaborator,
+            activeCollaborator,
+            cfg.roteiroCustom
+          )
+        : evaluateSimulationCase(
+            selected,
+            evaluatorName || activeCollaborator,
+            activeCollaborator
+          );
+      const speedLabel = formatResponseTime(res.avgResponseSec);
+      const finalLabel = formatResponseTime(res.resolutionTimeSec);
+      const summaryLines = [
+        `Nota: ${res.score}/100 (${res.approved ? 'Aprovado no caso' : 'Precisa ajustar'}) · Resp. média: ${speedLabel} · Finalização: ${finalLabel}`,
+        ...res.criteria.map((c) => `• ${c.label}: ${c.earned}/${c.max} — ${c.detail}`),
+      ];
+      setEvalFeedback(summaryLines.join('\n'));
+      onEvaluateSimulation?.(res);
+      onCaseEvaluated(res.approved);
+      onToast(`Nota levantada: ${res.score}/100 (${activeCollaborator}).`);
+    } finally {
+      setGradingLoading(false);
+    }
   };
 
   return (
@@ -862,11 +1088,12 @@ export function QuickSimulatorDrawer({
                 {isAdmin && (
                   <button
                     type="button"
-                    onClick={handleRaiseGrade}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent)] text-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold hover:brightness-95 whitespace-nowrap"
+                    disabled={gradingLoading}
+                    onClick={() => void handleRaiseGrade()}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent)] text-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold hover:brightness-95 whitespace-nowrap disabled:opacity-60"
                   >
                     <Award className="h-3 w-3" />
-                    Levantar nota
+                    {gradingLoading ? 'Avaliando...' : 'Levantar nota'}
                   </button>
                 )}
               </div>
@@ -1034,11 +1261,12 @@ export function QuickSimulatorDrawer({
                   {isAdmin && (
                     <button
                       type="button"
-                      onClick={handleRaiseGrade}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent)] text-[var(--accent)] px-2.5 py-1 text-xs font-semibold whitespace-nowrap"
+                      disabled={gradingLoading}
+                      onClick={() => void handleRaiseGrade()}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent)] text-[var(--accent)] px-2.5 py-1 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
                     >
                       <Award className="h-3 w-3" />
-                      Levantar nota
+                      {gradingLoading ? 'Avaliando...' : 'Levantar nota'}
                     </button>
                   )}
                   <button

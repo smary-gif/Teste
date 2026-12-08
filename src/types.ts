@@ -105,6 +105,8 @@ export interface ChatMessage {
   t: string;
   ts?: number;
   seeded?: boolean;
+  aiAnswered?: boolean;
+  aiClosing?: boolean;
 }
 
 export interface InternalNote {

@@ -68,7 +68,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { getDepartmentAssignees, resolveScriptedReply } from '../data/defaults';
+import { getDepartmentAssignees, PHASE_TXT, resolveScriptedReply } from '../data/defaults';
 import type {
   AppView,
   AtendStatus,
@@ -85,8 +85,10 @@ import {
 } from '../utils/crmPipeline';
 import {
   evaluateSimulationCase,
+  evaluateSimulationCaseWithAI,
   formatResponseTime,
   getCollaboratorOpMessages,
+  hasSubstantiveResolutionForCase,
 } from '../utils/evaluation';
 import {
   ATEND_LIST,
@@ -99,6 +101,7 @@ import {
   initials,
   isConversationClosed,
   isOperatorClosingMessage,
+  isOperatorEchoingOrQuestioningOnly,
   isPatientResolutionAck,
   norm,
   normCmd,
@@ -168,6 +171,7 @@ export function SimulatorView({
   setDeptFilter,
   listTab,
   setListTab,
+  aiConfigured = false,
   isAdmin = false,
   activeOperatorName = 'Stephanye',
   reciclagemUnlocked = false,
@@ -202,6 +206,7 @@ export function SimulatorView({
     useState<PrescriptionPreviewTarget | null>(null);
   const [evalFeedback, setEvalFeedback] = useState<string | null>(null);
   const [evalResultDetail, setEvalResultDetail] = useState<SimulationCaseEval | null>(null);
+  const [gradingLoading, setGradingLoading] = useState(false);
 
   // ClickChat layout states
   const [chatTopTab, setChatTopTab] = useState<
@@ -477,7 +482,7 @@ export function SimulatorView({
           return { ...p, typing: false };
         })
       );
-    }, 3500);
+    }, 12000);
     timers.push(tFailsafe);
 
     return () => {
@@ -515,11 +520,22 @@ export function SimulatorView({
     if (dept === 'solicitacoes') onSignalPractice('d3_0');
   };
 
+  const getTrailingOpText = (msgs: PatientCase['msgs']): string => {
+    const trailing: string[] = [];
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i].from === 'pac') break;
+      if (msgs[i].from === 'op' && msgs[i].text.trim()) {
+        trailing.unshift(msgs[i].text.trim());
+      }
+    }
+    return trailing.join('\n');
+  };
+
   const getScriptedReply = (
     p: PatientCase
   ): { text: string; nextIdx: Record<string, number>; isLast: boolean } => {
-    const lastOp = [...p.msgs].reverse().find((m) => m.from === 'op')?.text || '';
-    return resolveScriptedReply(p, lastOp, cfg.roteiroCustom || []);
+    const trailingOp = getTrailingOpText(p.msgs);
+    return resolveScriptedReply(p, trailingOp, cfg.roteiroCustom || []);
   };
 
   const deliverScriptedPatientReply = (
@@ -537,9 +553,27 @@ export function SimulatorView({
         return;
       }
       try {
+        const trailingOp = getTrailingOpText(targetCase.msgs);
+        const pacMsgsOnly = targetCase.msgs.filter((m) => m.from === 'pac');
+        const lastPacMsgBeforeOp = pacMsgsOnly[pacMsgsOnly.length - 1];
+        const patientAlreadyAccepted = Boolean(
+          lastPacMsgBeforeOp &&
+            (lastPacMsgBeforeOp.aiClosing === true ||
+              (isPatientResolutionAck(lastPacMsgBeforeOp.text) &&
+                !lastPacMsgBeforeOp.text.includes('?')))
+        );
+        const activeDemandTexts = lastPacMsgBeforeOp ? [lastPacMsgBeforeOp.text] : [];
+        const isLocalEcho =
+          !patientAlreadyAccepted &&
+          trailingOp.trim().length > 0 &&
+          isOperatorEchoingOrQuestioningOnly(trailingOp, activeDemandTexts);
         const scripted = getScriptedReply(targetCase);
         updatePatient(targetCase.id, (p) => {
           if (isConversationClosed(p.atend)) return { ...p, typing: false };
+          const alreadyRepliedAfterSnapshot =
+            p.msgs.length > targetCase.msgs.length &&
+            p.msgs.slice(targetCase.msgs.length).some((m) => m.from === 'pac');
+          if (alreadyRepliedAfterSnapshot) return { ...p, typing: false };
           return {
             ...p,
             typing: false,
@@ -553,6 +587,13 @@ export function SimulatorView({
                 text: scripted.text,
                 t: nowTime(),
                 ts: Date.now(),
+                aiAnswered:
+                  patientAlreadyAccepted || scripted.isLast
+                    ? true
+                    : isLocalEcho
+                      ? false
+                      : undefined,
+                aiClosing: isLocalEcho ? false : scripted.isLast,
               },
             ],
           };
@@ -596,7 +637,126 @@ export function SimulatorView({
     abortMapRef.current[targetCase.id] = ctl;
 
     updatePatient(targetCase.id, (p) => ({ ...p, typing: true }));
-    deliverScriptedPatientReply(targetCase, ctl, 750);
+
+    if (!aiConfigured) {
+      deliverScriptedPatientReply(targetCase, ctl, 750);
+      return;
+    }
+
+    const trailingOp = getTrailingOpText(targetCase.msgs);
+    const pacMsgsOnly = targetCase.msgs.filter((m) => m.from === 'pac');
+    const lastPacMsgBeforeOp = pacMsgsOnly[pacMsgsOnly.length - 1];
+    const patientAlreadyAccepted = Boolean(
+      lastPacMsgBeforeOp &&
+        (lastPacMsgBeforeOp.aiClosing === true ||
+          (isPatientResolutionAck(lastPacMsgBeforeOp.text) &&
+            !lastPacMsgBeforeOp.text.includes('?')))
+    );
+    const activeDemandTexts = lastPacMsgBeforeOp ? [lastPacMsgBeforeOp.text] : [];
+    const isLocalEcho =
+      !patientAlreadyAccepted &&
+      trailingOp.trim().length > 0 &&
+      isOperatorEchoingOrQuestioningOnly(trailingOp, activeDemandTexts);
+
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      ctl.abort();
+    }, 8500);
+    try {
+      const customRulesText = (cfg.roteiroCustom || [])
+        .slice(0, 12)
+        .map((r) => `- ${r.gatilho}: ${r.resposta}`)
+        .join('\n');
+      const res = await fetch('/api/ai/patient-reply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: ctl.signal,
+        body: JSON.stringify({
+          patient: {
+            nome: targetCase.nome,
+            isMed: targetCase.isMed,
+            key: targetCase.key,
+            dept: targetCase.dept,
+            data: targetCase.data,
+            hora: targetCase.hora,
+            medico: targetCase.medico,
+            scenarioDesc: targetCase.sc.desc,
+            origem: targetCase.origem,
+            nivel: targetCase.nivel,
+            atend: targetCase.atend,
+            status: targetCase.status,
+          },
+          history: targetCase.msgs.map((m) => ({ from: m.from, text: m.text })),
+          phaseText: targetCase.key === 'confirmacao' ? PHASE_TXT[targetCase.fase] : undefined,
+          customRulesText,
+        }),
+      });
+      window.clearTimeout(timeoutId);
+
+      if (ctl.signal.aborted && !timedOut) {
+        return;
+      }
+
+      if (!res.ok) {
+        deliverScriptedPatientReply(targetCase, ctl, 0);
+        return;
+      }
+
+      const data = (await res.json()) as {
+        reply?: string;
+        answeredDemand?: boolean;
+        isEchoOrQuestionOnly?: boolean;
+        isClosing?: boolean;
+      };
+
+      const isEcho = Boolean(data.isEchoOrQuestionOnly) || isLocalEcho;
+      const answeredDemand = isEcho ? false : Boolean(data.answeredDemand);
+      const isClosing = answeredDemand && !isEcho && Boolean(data.isClosing);
+      let finalReply = String(data.reply || '').trim();
+
+      if (!finalReply || (isEcho && isPatientResolutionAck(finalReply))) {
+        finalReply = getScriptedReply(targetCase).text;
+      }
+
+      if (abortMapRef.current[targetCase.id] === ctl) {
+        delete abortMapRef.current[targetCase.id];
+      }
+
+      updatePatient(targetCase.id, (p) => {
+        if (isConversationClosed(p.atend)) return { ...p, typing: false };
+        const alreadyRepliedAfterSnapshot =
+          p.msgs.length > targetCase.msgs.length &&
+          p.msgs.slice(targetCase.msgs.length).some((m) => m.from === 'pac');
+        if (alreadyRepliedAfterSnapshot) return { ...p, typing: false };
+        return {
+          ...p,
+          typing: false,
+          unread: p.id !== selectedId,
+          msgs: [
+            ...p.msgs,
+            {
+              id: nextMsgId(),
+              from: 'pac' as const,
+              text: finalReply,
+              t: nowTime(),
+              ts: Date.now(),
+              aiAnswered: answeredDemand,
+              aiClosing: isClosing,
+            },
+          ],
+        };
+      });
+    } catch {
+      window.clearTimeout(timeoutId);
+      if (ctl.signal.aborted && !timedOut) {
+        // Abortado por uma nova mensagem ou encerramento; não envia resposta duplicada
+        return;
+      }
+      const freshCtl = new AbortController();
+      abortMapRef.current[targetCase.id] = freshCtl;
+      deliverScriptedPatientReply(targetCase, freshCtl, 0);
+    }
   };
 
   const handleConcludeConversation = () => {
@@ -610,6 +770,12 @@ export function SimulatorView({
       onToast(
         'Envie sua mensagem final de encerramento para o paciente antes de concluir (a última mensagem deve ser da equipe).'
       );
+      composerRef.current?.focus();
+      return;
+    }
+    const resCheck = hasSubstantiveResolutionForCase(selected);
+    if (!resCheck.resolved) {
+      onToast(resCheck.reason);
       composerRef.current?.focus();
       return;
     }
@@ -699,16 +865,18 @@ export function SimulatorView({
     const lastPacMsg = [...selected.msgs].reverse().find((m) => m.from === 'pac');
     const scriptedDone =
       (selected.scriptIdx?.r ?? -1) >= Math.max(0, (selected.sc.replies?.length || 1) - 1);
-    const pacAccepted = lastPacMsg ? isPatientResolutionAck(lastPacMsg.text) : false;
+    const pacAccepted = lastPacMsg
+      ? (lastPacMsg.aiAnswered === true && Boolean(lastPacMsg.aiClosing)) ||
+        (lastPacMsg.aiAnswered !== false && isPatientResolutionAck(lastPacMsg.text))
+      : false;
     const conversationFinished =
       cmd === '/faltou' ||
       Boolean(selected.sc.silent && selected.opCount >= selected.sc.silent) ||
       (selected.opCount >= 1 &&
         Boolean(
           lastPacMsg &&
-            (pacAccepted || (scriptedDone && !lastPacMsg.text.includes('?')))
+            (pacAccepted || (scriptedDone && !lastPacMsg.text.includes('?') && lastPacMsg.aiAnswered !== false))
         ));
-    const immediateClose = cmd === '/faltou' || (opClosed && conversationFinished);
 
     const newMsg = {
       id: nextMsgId(),
@@ -719,16 +887,22 @@ export function SimulatorView({
       ts: Date.now(),
     };
 
-    const nextCase: PatientCase = {
+    const candidateCase: PatientCase = {
       ...selected,
       opCount: selected.opCount + 1,
+      msgs: [...selected.msgs, newMsg],
+    };
+    const resCheck = hasSubstantiveResolutionForCase(candidateCase, cmd);
+    const immediateClose = cmd === '/faltou' || (opClosed && conversationFinished && resCheck.resolved);
+
+    const nextCase: PatientCase = {
+      ...candidateCase,
       typing: immediateClose ? false : selected.typing,
       status: cmd === '/confirmacao' ? 'Confirmada' : selected.status,
       atend: immediateClose ? 'Resolvido' : selected.atend,
       msgs: immediateClose
         ? [
-            ...selected.msgs,
-            newMsg,
+            ...candidateCase.msgs,
             {
               id: nextMsgId(),
               from: 'evt',
@@ -737,7 +911,7 @@ export function SimulatorView({
               ts: Date.now(),
             },
           ]
-        : [...selected.msgs, newMsg],
+        : candidateCase.msgs,
     };
 
     if (immediateClose) {
@@ -889,6 +1063,14 @@ export function SimulatorView({
           );
           composerRef.current?.focus();
           return;
+        }
+        if (nextAtend === 'Resolvido') {
+          const resCheck = hasSubstantiveResolutionForCase(selected);
+          if (!resCheck.resolved) {
+            onToast(resCheck.reason);
+            composerRef.current?.focus();
+            return;
+          }
         }
         abortMapRef.current[selected.id]?.abort();
       }
@@ -1303,24 +1485,31 @@ export function SimulatorView({
     onResetSingleSim(selected.id);
   };
 
-  const handleRaiseGrade = () => {
-    if (!selected || !isAdmin) return;
+  const handleRaiseGrade = async () => {
+    if (!selected || !isAdmin || gradingLoading) return;
     const hasReply = getCollaboratorOpMessages(selected.msgs).length > 0;
     if (!hasReply) {
       onToast('Responda ao atendimento antes de levantar a nota (avaliamos somente os chats respondidos).');
       return;
     }
     const tester = activeOperatorName || assignedAgent || 'ADM';
-    const result = evaluateSimulationCase(selected, activeOperatorName, tester);
-    setEvalResultDetail(result);
-    const speedLabel = formatResponseTime(result.avgResponseSec);
-    const finalLabel = formatResponseTime(result.resolutionTimeSec);
-    setEvalFeedback(
-      `Nota levantada (${result.score}/100 · ${result.approved ? 'Aprovado no caso' : 'Precisa ajustar'}) · Resp. média: ${speedLabel} · Finalização: ${finalLabel}`
-    );
-    onEvaluateSimulation?.(result);
-    onCaseEvaluated?.(result.approved);
-    onToast(`Nota levantada: ${result.score}/100 (${tester}).`);
+    setGradingLoading(true);
+    try {
+      const result = aiConfigured
+        ? await evaluateSimulationCaseWithAI(selected, activeOperatorName, tester, cfg.roteiroCustom)
+        : evaluateSimulationCase(selected, activeOperatorName, tester);
+      setEvalResultDetail(result);
+      const speedLabel = formatResponseTime(result.avgResponseSec);
+      const finalLabel = formatResponseTime(result.resolutionTimeSec);
+      setEvalFeedback(
+        `Nota levantada (${result.score}/100 · ${result.approved ? 'Aprovado no caso' : 'Precisa ajustar'}) · Resp. média: ${speedLabel} · Finalização: ${finalLabel}`
+      );
+      onEvaluateSimulation?.(result);
+      onCaseEvaluated?.(result.approved);
+      onToast(`Nota levantada: ${result.score}/100 (${tester}).`);
+    } finally {
+      setGradingLoading(false);
+    }
   };
 
   const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -3189,11 +3378,12 @@ export function SimulatorView({
                       {isAdmin && (
                         <button
                           type="button"
-                          onClick={handleRaiseGrade}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent)] text-[var(--accent)] px-3 py-1.5 text-xs font-semibold whitespace-nowrap hover:brightness-95"
+                          disabled={gradingLoading}
+                          onClick={() => void handleRaiseGrade()}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent)] text-[var(--accent)] px-3 py-1.5 text-xs font-semibold whitespace-nowrap hover:brightness-95 disabled:opacity-60"
                         >
                           <Award className="h-3.5 w-3.5" />
-                          Levantar nota
+                          {gradingLoading ? 'Avaliando...' : 'Levantar nota'}
                         </button>
                       )}
                       {onResetSingleSim && (
@@ -3222,7 +3412,9 @@ export function SimulatorView({
                       const pacAcked =
                         selected.opCount >= 1 &&
                         lastNonEvt?.from === 'pac' &&
-                        isPatientResolutionAck(lastNonEvt.text);
+                        lastNonEvt.aiAnswered !== false &&
+                        isPatientResolutionAck(lastNonEvt.text) &&
+                        hasSubstantiveResolutionForCase(selected).resolved;
                       if (!pacAcked) return null;
                       return (
                         <div className="rounded-lg border border-[#86efac] bg-[#f0fdf4] dark:border-[#1c593c] dark:bg-[#0d261a] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] text-[#14532d] dark:text-[#bbf7d0]">
@@ -3464,11 +3656,12 @@ export function SimulatorView({
                       {isAdmin && (
                         <button
                           type="button"
-                          onClick={handleRaiseGrade}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent)] hover:underline"
+                          disabled={gradingLoading}
+                          onClick={() => void handleRaiseGrade()}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent)] hover:underline disabled:opacity-60"
                         >
                           <Award className="h-3 w-3" />
-                          Levantar nota
+                          {gradingLoading ? 'Avaliando...' : 'Levantar nota'}
                         </button>
                       )}
                     </div>
